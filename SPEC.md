@@ -1,0 +1,332 @@
+# SPEC: Jet Engine Test Cell — AME 310 Thermodynamics Virtual Laboratory
+
+> This file is the single source of truth for the project. Read it fully before writing any code.
+> Build in the phases listed in Section 10. Do not start a phase until the previous phase's tests pass.
+
+---
+
+## 1. Project context
+
+This is a course project for AME 310 (Engineering Thermodynamics) at USC, Fall 2026. The instructor has approved a **turbojet engine test cell simulator**, built as a combination of steady-state steady-flow (SSSF) devices: diffuser/inlet → compressor → combustor → turbine → nozzle.
+
+The assignment requires an interactive Python application that functions as a **virtual thermodynamics laboratory** with a game-like interface. The grading weights are:
+
+| Component | Weight |
+|---|---|
+| Thermodynamic theory and governing principles | 20% |
+| Numerical model, validation, and accuracy | 25% |
+| Interactive interface, animations, and visualization | 20% |
+| Investigations and physical interpretation | 20% |
+| Report and presentation | 15% |
+
+**Design principle from the assignment:** "The thermodynamic simulation is the engine, the interactive interface is the laboratory, and the missions are the game." The application must never sacrifice numerical accuracy for visual effects or game mechanics. Performance scores must be based on engineering criteria, not arbitrary game points.
+
+### Hard requirements from the assignment
+- Python only. Recommended: NumPy, SciPy, Matplotlib/Plotly, Streamlit.
+- **The thermodynamic model must be developed separately from the GUI** (separate modules).
+- Main menu, equipment operation controls, Mission Mode, Free-Play Mode, Comparison Mode (≥ 2 cases), Performance Feedback with warning indicators.
+- Required SSSF visualizations: interactive system diagram, inlet/outlet conditions for each device, mass flow and energy transfer calculations, individual component performance, overall system performance, comparison of operating conditions.
+- Modeling assumptions must be clearly stated in the app and the code.
+- Quantitative mass and energy conservation validation.
+- At least five investigations with graphs showing multiple parameter variations.
+- Complete, well-commented source code.
+
+---
+
+## 2. Tech stack
+
+- Python 3.10+
+- `numpy`, `scipy`, `plotly`, `matplotlib` (for report-quality static figures), `streamlit`, `pandas`, `pytest`
+- Create `requirements.txt` with pinned minimum versions.
+- Check the installed Streamlit version before using newer APIs (e.g., `st.fragment(run_every=...)`). If an API is unavailable, use a working fallback and note it in the README.
+
+---
+
+## 3. Project structure
+
+```
+turbojet_lab/
+├── SPEC.md                  # this file
+├── CLAUDE.md                # short pointer to SPEC.md + phase progress log
+├── README.md                # how to install and run; feature overview
+├── THEORY.md                # plain-language walkthrough of every equation and where it lives in code
+├── requirements.txt
+├── thermo/                  # PHYSICS ONLY — must never import streamlit or plotly
+│   ├── __init__.py
+│   ├── constants.py         # gas properties, fuel properties, limits, defaults
+│   ├── atmosphere.py        # ISA standard atmosphere
+│   ├── gas.py               # ideal-gas relations, isentropic relations, entropy
+│   ├── components.py        # diffuser, compressor, combustor, turbine, nozzle functions
+│   ├── engine.py            # run_cycle(): chains components, returns full result object
+│   ├── performance.py       # thrust, TSFC, efficiencies, energy/mass balance residuals
+│   ├── dynamics.py          # quasi-steady spool-up time simulation
+│   └── checks.py            # operating-limit and physical-validity warnings
+├── game/
+│   ├── missions.py          # mission definitions, success criteria, scoring
+│   └── scoring.py           # engineering-based performance feedback
+├── ui/
+│   ├── app.py               # Streamlit entry point / main menu
+│   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation
+│   ├── engine_diagram.py    # animated engine cross-section (HTML/SVG/Canvas component)
+│   └── plots.py             # T-s, P-v, gauges, Sankey, station table
+├── analysis/
+│   ├── validation.py        # runs all validation checks, writes results/validation_report.md
+│   └── investigations.py    # parameter sweeps, writes PNG + CSV to results/
+├── results/                 # generated figures, CSVs, validation report
+└── tests/
+    ├── test_components.py
+    ├── test_engine.py
+    ├── test_conservation.py
+    ├── test_analytical.py
+    └── test_missions.py
+```
+
+---
+
+## 4. Thermodynamic model
+
+### 4.1 Modeling assumptions (display these in the app's "Theory & Assumptions" page and in docstrings)
+1. Steady-state, steady-flow operation of every component (SSSF).
+2. Air and combustion products are ideal gases.
+3. **Default: cold-air-standard** — constant specific heats, cp = 1.005 kJ/kg·K, k = 1.4, R = 0.287 kJ/kg·K throughout.
+4. **Optional "two-gas" model** (toggle): cold section uses air properties above; hot section (combustor exit through nozzle) uses cp = 1.148 kJ/kg·K, k = 1.333, R = 0.287 kJ/kg·K.
+5. Kinetic energy is negligible at compressor inlet/exit, combustor, and turbine exit; it is only significant at the engine inlet (flight speed) and nozzle exit.
+6. Potential energy changes are negligible.
+7. All components except the combustor are adiabatic. Combustion is modeled as heat addition from fuel with lower heating value LHV and combustion efficiency η_b.
+8. Combustor has an optional fractional total-pressure loss (default 0).
+9. Turbine power exactly drives the compressor, with mechanical efficiency η_m (default 1.0).
+10. Nozzle expands the flow fully to ambient pressure (ideally expanded; no pressure thrust).
+11. Fuel mass addition is included by default (flag `include_fuel_mass`); it is turned off when reproducing textbook ideal-cycle examples.
+12. Ambient conditions from the International Standard Atmosphere.
+
+### 4.2 Inputs (one dataclass `EngineInputs` with units in field comments)
+| Parameter | Symbol | Default | Range |
+|---|---|---|---|
+| Altitude | h | 0 m | 0–20,000 m |
+| Ambient temperature offset (hot/cold day) | ΔT_amb | 0 K | −30 to +30 K |
+| Flight speed | V0 | 0 m/s | 0–300 m/s |
+| Air mass flow rate | ṁ_a | 50 kg/s | 5–200 kg/s |
+| Compressor pressure ratio | r_p | 12 | 2–40 |
+| Turbine inlet temperature | T4 | 1400 K | 800–2000 K |
+| Diffuser isentropic efficiency | η_d | 0.95 | 0.7–1.0 |
+| Compressor isentropic efficiency | η_c | 0.85 | 0.6–1.0 |
+| Combustion efficiency | η_b | 0.99 | 0.8–1.0 |
+| Combustor pressure loss fraction | ΔP_b/P3 | 0.0 | 0–0.1 |
+| Turbine isentropic efficiency | η_t | 0.88 | 0.6–1.0 |
+| Mechanical efficiency | η_m | 1.0 | 0.9–1.0 |
+| Nozzle efficiency | η_n | 0.95 | 0.7–1.0 |
+| Fuel LHV | LHV | 43,000 kJ/kg (Jet-A) | — |
+| Gas model | — | "cold_air" | "cold_air" / "two_gas" |
+| Include fuel mass | — | True | bool |
+
+### 4.3 Standard atmosphere (`atmosphere.py`)
+- Troposphere (0–11,000 m): T = 288.15 − 0.0065·h [K]; P = 101.325·(T/288.15)^5.2559 [kPa]
+- Lower stratosphere (11,000–20,000 m): T = 216.65 K; P = 22.632·exp(−(h − 11000)/6341.6) [kPa]
+- Apply ΔT_amb to temperature only.
+
+### 4.4 Station numbering
+0 = ambient freestream, 2 = compressor inlet (diffuser exit), 3 = compressor exit, 4 = turbine inlet, 5 = turbine exit / nozzle inlet, 6 = nozzle exit.
+
+### 4.5 Component equations (temperatures in K, pressures in kPa, energy in kJ/kg, velocities in m/s; convert V²/2 from J/kg to kJ/kg by dividing by 1000 — be meticulous about this)
+
+**Diffuser (0 → 2):** decelerates flow to negligible velocity.
+- T2 = T0 + V0²/(2·cp·1000)
+- T2s = T0 + η_d·(T2 − T0)
+- P2 = P0·(T2s/T0)^(k/(k−1))
+- At V0 = 0: T2 = T0, P2 = P0.
+
+**Compressor (2 → 3):**
+- P3 = r_p·P2
+- T3s = T2·r_p^((k−1)/k)
+- T3 = T2 + (T3s − T2)/η_c
+- w_c = cp_c·(T3 − T2)  [kJ per kg air]
+
+**Combustor (3 → 4):**
+- P4 = P3·(1 − ΔP_b/P3)
+- With fuel mass: energy balance ṁ_a·cp_c·T3 + ṁ_f·η_b·LHV = (ṁ_a + ṁ_f)·cp_h·T4 → f = ṁ_f/ṁ_a = (cp_h·T4 − cp_c·T3)/(η_b·LHV − cp_h·T4)
+- Without fuel mass: f = cp·(T4 − T3)/(η_b·LHV), and the turbine/nozzle mass flow equals ṁ_a.
+- q_in = cp_h·T4·(1+f) − cp_c·T3  (per kg air; reduces to cp(T4−T3) in the no-fuel-mass cold-air case)
+- Define the combustor energy balance so the whole-engine energy balance (Section 6) closes to machine precision for both gas models.
+
+**Turbine (4 → 5):** drives the compressor.
+- (1 + f)·cp_h·(T4 − T5)·η_m = w_c   → T5 = T4 − w_c/((1+f)·cp_h·η_m)
+- T5s = T4 − (T4 − T5)/η_t
+- P5 = P4·(T5s/T4)^(k_h/(k_h−1))
+
+**Nozzle (5 → 6):** expands to ambient.
+- If P5 ≤ P0: the engine cannot produce thrust → flag invalid operating condition (Section 7), set V6 = 0, do not crash.
+- T6s = T5·(P0/P5)^((k_h−1)/k_h)
+- T6 = T5 − η_n·(T5 − T6s)
+- V6 = sqrt(2·cp_h·1000·(T5 − T6))
+- P6 = P0
+
+### 4.6 Performance (`performance.py`)
+- Thrust: F = ṁ_a·[(1 + f)·V6 − V0]  [N]
+- Specific thrust: F/ṁ_a  [N·s/kg]
+- Fuel flow: ṁ_f = f·ṁ_a  [kg/s]
+- TSFC = ṁ_f/F  [report in kg/(N·h) and g/(kN·s)]
+- Compressor power, turbine power [kW]
+- Heat input rate Q̇_in = ṁ_f·η_b·LHV  [kW]
+- Kinetic-energy power gain: ΔKĖ = ½[(ṁ_a + ṁ_f)·V6² − ṁ_a·V0²]  [kW]
+- Thermal efficiency: η_th = ΔKĖ/(ṁ_f·LHV)
+- Propulsive efficiency: η_p = F·V0/ΔKĖ — **undefined at V0 = 0; display "N/A (static test)"**, never divide by zero
+- Overall efficiency: η_o = F·V0/(ṁ_f·LHV)
+
+### 4.7 Entropy and diagrams (`gas.py`)
+- Entropy relative to ambient: s − s0 = cp·ln(T/T0) − R·ln(P/P0)  [kJ/kg·K]
+- Entropy generation for each adiabatic component (diffuser, compressor, turbine, nozzle) must be ≥ 0 (within 1e-12). Negative → physically invalid warning. Skip the combustor (heat addition).
+- For diagrams, generate **intermediate points along each process**, not straight lines between stations:
+  - Compressor, turbine, diffuser, nozzle: interpolate pressure geometrically between endpoints and use a polytropic path consistent with the endpoint states.
+  - Combustor: constant-pressure (or linear pressure drop) heating path.
+  - Also draw the ideal isentropic comparison points (3s, 5s, 6s) as hollow markers.
+- Provide T-s and P-v data (v = R·T/P).
+
+### 4.8 Result object
+`run_cycle(inputs) -> CycleResult` returns a dataclass containing: every station's T, P, s, v, velocity (where relevant), mass flow; f; all component works/heats; all performance metrics; process-path arrays for diagrams; energy and mass balance residuals; list of warnings. It must be a pure function with no side effects.
+
+---
+
+## 5. Transient spool-up (game realism, `dynamics.py`)
+
+The cycle itself is steady (SSSF). For game feel, add a **quasi-steady** throttle response, and clearly label it as such in the UI and THEORY.md:
+
+- Throttle 0–100% maps linearly to commanded T4 between T4_idle = 900 K and the user's max T4 setting.
+- Actual T4 follows the command with a first-order lag: dT4/dt = (T4_cmd − T4)/τ, τ = 2.0 s (adjustable 0.5–5 s).
+- Air mass flow scales with spool: ṁ_a(t) = ṁ_a,design·(0.4 + 0.6·(T4 − T4_idle)/(T4_max − T4_idle)), clipped to [0.4, 1.0]·design.
+- At each time step, call `run_cycle` with the current T4 and ṁ_a (quasi-steady assumption).
+- Integrate with `scipy.integrate.solve_ivp` (RK45) for scripted runs. Provide a fixed-step stepping function for real-time UI use.
+- Numerical stability check: show that time histories agree to < 0.1% when the time step / tolerance is halved (include in validation report).
+
+---
+
+## 6. Validation (`analysis/validation.py`, `tests/`) — this is 25% of the grade
+
+All checks must be automated tests **and** written to `results/validation_report.md` with numbers in tables.
+
+1. **Mass conservation:** ṁ_out − (ṁ_a + ṁ_f) = 0 to machine precision, for ≥ 200 random valid input sets.
+2. **Whole-engine energy balance:** ṁ_a·(cp_c·T0 + V0²/2000) + ṁ_f·η_b·LHV = (ṁ_a + ṁ_f)·(cp_h·T6 + V6²/2000). Report the relative residual (expect ~1e-12) over ≥ 200 random input sets.
+3. **Component energy balances:** each component's inlet enthalpy + work/heat = outlet enthalpy; turbine power = compressor power / η_m.
+4. **Second law:** s_gen ≥ 0 for every adiabatic component across random inputs; s_gen = 0 exactly when that component's efficiency = 1.
+5. **Analytical: ideal Brayton efficiency.** With all efficiencies = 1, V0 = 0, cold-air, no fuel mass: η_th must equal 1 − 1/r_p^((k−1)/k).
+6. **Analytical: optimal pressure ratio.** Same ideal static conditions: specific thrust is maximized at r_p,opt = (T4/T2)^(k/(2(k−1))). Find the numerical optimum with `scipy.optimize.minimize_scalar` and compare.
+7. **Textbook reference case.** Reproduce the ideal jet-propulsion cycle example from Çengel & Boles (gas power cycles chapter). Inputs and expected outputs are below — **if this section still contains placeholders, stop and ask the user to fill them in; never invent textbook numbers.**
+   ```
+   TEXTBOOK REFERENCE CASE (user fills in from the textbook)
+   Edition / example number: ______
+   Inputs: ambient P = ____ kPa, ambient T = ____ K, flight speed = ____ m/s,
+           pressure ratio = ____, turbine inlet T = ____ K, air mass flow = ____ kg/s
+   Expected outputs: T at each state = ____, exit velocity = ____ m/s,
+           propulsive power = ____ kW, propulsive efficiency = ____ %
+   ```
+8. **Limiting behavior:** thrust → 0 as T4 approaches the temperature where turbine work just balances compressor work; higher η values never reduce thrust; higher altitude reduces thrust at fixed ṁ settings.
+9. **Spool-up solver stability** (Section 5).
+
+The UI must have a "Validation" page that runs these checks live and shows pass/fail with residual values.
+
+---
+
+## 7. Warnings and operating limits (`thermo/checks.py`)
+
+Return structured warnings (severity: info / caution / critical, message, affected station). Display them as colored indicators in the UI.
+
+| Condition | Severity |
+|---|---|
+| T4 > turbine blade limit (default 1650 K, adjustable) | critical — "Turbine overtemperature" |
+| T4 within 50 K of limit | caution |
+| T3 > 900 K (compressor discharge limit) | caution |
+| f > 0.068 (approximately stoichiometric for Jet-A) | critical — physically invalid |
+| P5 ≤ P0 (no nozzle pressure ratio → no thrust) | critical — physically invalid |
+| T4 ≤ T3 (combustor would need to remove heat) | critical — physically invalid |
+| Any s_gen < 0 | critical — second-law violation (should never happen; indicates a bug) |
+| Negative thrust | caution — "Engine is producing drag" |
+
+---
+
+## 8. User interface (Streamlit, `ui/`)
+
+Overall look: a dark "engine test cell control room" theme — think instrument panel, not a homework form. Use a consistent color scale for temperature everywhere (blue = cold → orange → white-hot).
+
+### 8.1 Main menu (`app.py`)
+Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available.
+
+### 8.2 Shared engine view (used by Free Play and Missions)
+- **Animated engine cross-section** (`engine_diagram.py`): a side view of a turbojet (inlet cone, compressor stages, combustor cans, turbine stages, nozzle) drawn with SVG or HTML Canvas via `streamlit.components.v1.html`. Each section is colored by its local temperature. Animated flow particles move through the engine with speed proportional to local velocity, density increasing through the compressor. Rotating blades spin at a rate proportional to spool level. A flame glow in the combustor scales with fuel flow. An exhaust plume length scales with V6. Station labels 0, 2, 3, 4, 5, 6 are clickable or hoverable to show station properties.
+- **Gauges** (Plotly indicators): thrust, T4 (with red zone above the blade limit), fuel flow, compressor pressure ratio, TSFC.
+- **Station property table:** T, P, s, v, V, ṁ at every station.
+- **Component performance table:** work/heat, power, isentropic efficiency, s_gen for each device.
+- **Energy flow Sankey diagram:** fuel chemical energy → heat added → compressor work recirculation / turbine work → kinetic energy of jet → heat rejected in exhaust.
+- **T-s diagram and P-v diagram** with process paths, station labels, and ideal (s) points.
+- **Warning panel** with severity-colored indicators.
+
+### 8.3 Equipment controls
+Throttle slider, START ENGINE / SHUTDOWN / RESET buttons, pause/resume for the spool-up simulation, and an "Advanced" expander for component efficiencies, combustor loss, gas model, LHV, and blade temperature limit. Flight condition controls: altitude, flight speed, hot/cold day offset. Every change must be reflected immediately in the diagram, gauges, and plots.
+
+### 8.4 Free-Play mode
+All controls unlocked. A **"Run time history"** button runs a scripted throttle sequence (idle → max → cruise) and shows thrust, T4, ṁ_f, and ṁ_a versus time. A **"Save as case"** button stores the current setup for the Comparison Lab (in `st.session_state`).
+
+### 8.5 Mission mode (`game/missions.py`)
+Each mission has: briefing text (with the physics hint), locked/unlocked controls, a target, constraints, and a scoring function based **only on engineering criteria**. After each attempt, show a debrief: what was achieved, which constraints were met, the score breakdown, and a one-paragraph physical explanation of why the result happened.
+
+Missions (choose numbers so each is achievable; **verify achievability in `tests/test_missions.py` by solving each mission with SciPy**):
+1. **First Light** — Start the engine and reach stable idle with positive thrust. Teaches why low pressure ratio + low T4 can give no thrust.
+2. **Takeoff Thrust** — Reach a target static thrust (±2%) without exceeding the blade temperature limit. Score: accuracy to target + temperature margin.
+3. **Fuel Miser** — Hit a target thrust with the lowest possible TSFC by choosing pressure ratio and T4. Score: TSFC relative to the optimum found by the solver.
+4. **Hot Day at Phoenix** — ΔT_amb = +30 K at sea level: achieve the same thrust as mission 2 without overtemperature. Teaches ambient temperature effects.
+5. **Cruise at 11 km** — Altitude 11,000 m, V0 = 250 m/s: maximize overall efficiency while meeting a minimum thrust. Teaches propulsive vs thermal efficiency.
+6. **Engine Diagnosis** — One component has a hidden degraded efficiency. The player inspects station temperatures/pressures, identifies the faulty component, and enters their diagnosis. Score: correct identification + attempts used.
+
+### 8.6 Comparison Lab
+Select two or more saved cases (or preset comparisons, e.g., "cold air vs two-gas model", "sea level vs 11 km"). Show side-by-side metrics with differences (absolute and %): station pressures and temperatures, mass flows, works, heat input, thrust, TSFC, all efficiencies. Overlay T-s diagrams for the cases.
+
+### 8.7 Theory & Assumptions page
+Renders every governing equation (LaTeX via `st.latex`), the full assumption list from 4.1, and the quasi-steady note for spool-up.
+
+### 8.8 Validation page
+Runs the Section 6 checks and displays pass/fail with residual values and plots (e.g., numerical vs analytical r_p,opt curve).
+
+---
+
+## 9. Investigations (`analysis/investigations.py`)
+
+Generate publication-quality Matplotlib figures (PNG, 300 dpi, labeled axes with units, legends) plus CSV data into `results/`. Each investigation must vary at least one parameter with multiple curves for a second parameter.
+
+1. **Pressure ratio effect:** specific thrust and TSFC vs r_p for T4 = 1200, 1400, 1600, 1800 K (the classic carpet). Mark the analytical optimum.
+2. **Turbine inlet temperature effect:** thrust, TSFC, and η_th vs T4 for several r_p.
+3. **Component efficiency sensitivity:** thrust vs η_c, η_t, η_n each varied 0.7–1.0 (others at default). Identify which component matters most.
+4. **Flight condition effects:** thrust and TSFC vs altitude (0–15 km) for several flight speeds; plus η_p, η_th, η_o vs flight speed.
+5. **Hot vs cold day:** thrust vs ΔT_amb at fixed T4 limit.
+6. **Gas model comparison:** cold-air standard vs two-gas model — percent difference in thrust and TSFC across r_p.
+7. **Spool-up response:** time histories for τ = 0.5, 2, 5 s.
+
+Also write `results/investigations_summary.md` with one short paragraph per investigation describing the trend and the physical reason behind it.
+
+---
+
+## 10. Build phases (follow in order; commit to git after each phase)
+
+1. **Phase 1 — Physics core:** `thermo/` package + `tests/test_components.py`, `test_engine.py`, `test_conservation.py`, `test_analytical.py`. All tests must pass. No UI yet.
+2. **Phase 2 — Validation & investigations:** `analysis/validation.py`, `analysis/investigations.py`, generated `results/`. Ask the user to fill in the textbook case if it's still a placeholder.
+3. **Phase 3 — Basic UI:** main menu, Free Play with controls, station table, T-s/P-v diagrams, gauges, warnings.
+4. **Phase 4 — Animation & visuals:** animated engine cross-section, Sankey diagram, spool-up time simulation, theme polish.
+5. **Phase 5 — Game layer:** missions, scoring, debriefs, Comparison Lab, Theory and Validation pages, `tests/test_missions.py`.
+6. **Phase 6 — Documentation:** README.md, THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report.
+
+After each phase, update the progress log in CLAUDE.md and summarize what was built, what was tested, and anything the user should review.
+
+---
+
+## 11. Code quality rules
+
+- Every function has a docstring stating purpose, inputs with units, outputs with units, and the governing equation it implements.
+- Comment every physics line with the equation it represents.
+- Use SI units consistently (K, kPa, kJ/kg, m/s, kg/s, N, kW). Convert explicitly; never mix J and kJ silently.
+- `thermo/` must not import Streamlit, Plotly, or anything from `ui/` or `game/`.
+- No magic numbers in physics code — put them in `constants.py` with comments.
+- **Never alter physics equations to make a test pass.** If a test fails, find the actual cause; if an equation in this spec seems wrong, stop and explain the issue to the user instead of silently changing it.
+- Handle invalid inputs gracefully (warnings, not crashes).
+
+---
+
+## 12. THEORY.md (for the student's demo preparation)
+
+Write THEORY.md as a study guide for the student who will present this project: walk through each component in order, show its governing equation, explain the physical meaning in plain language, state which assumption it relies on, and give the file and function name where it is implemented. End with a "likely demo questions" section (e.g., "Why does thrust have a maximum with pressure ratio?", "Why is propulsive efficiency undefined in a static test?", "How do you know energy is conserved?") with concise answers.
