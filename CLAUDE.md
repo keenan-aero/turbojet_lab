@@ -6,3 +6,20 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 
 ## Phase progress log
 
+### Phase 1: Physics core (complete, 2026-11-07, commit b8f9086)
+- **Built:** the `thermo/` package and `tests/test_components.py`, `test_engine.py`, `test_conservation.py`, `test_analytical.py`.
+- **Tests:** 222 pass, run with `.venv\Scripts\python -m pytest`. Section 6 items 1-6, 8 and 9 are covered. Item 7 (textbook case) is Phase 2 work and needs the user's numbers.
+- **Spec changes approved by the user (SPEC.md itself is unedited):**
+  - Entropy uses R_s = cp(k-1)/k in its pressure term, because the spec's cp, k and R are not exactly consistent. R = 0.287 stays in v = RT/P.
+  - The whole-engine energy balance includes the shaft loss m_dot_a*w_c*(1/eta_m - 1) on the outflow side.
+  - New `scale_mass_flow_with_density` input, off by default. The altitude claim in 6.8 is tested with it on; with it off, thrust rises to 11 km and is flat above.
+- **Interpretations of the spec, stated to the user:**
+  - "Higher eta never reduces thrust" excludes eta_b: at fixed T4, higher eta_b burns less fuel and thrust falls slightly.
+  - "Thrust goes to 0" in 6.8 is read as T4 approaching the value where P5 = P0.
+  - With `include_fuel_mass=False`, (1+f) is 1 everywhere and f = (cp_h*T4 - cp_c*T3)/(eta_b*LHV).
+  - Two-gas entropy is accumulated station to station, with hot properties from the combustor onward.
+  - When P5 <= P0, V6 = 0, T6 = T5, and nozzle s_gen is None. If T5s <= 0, P5 = 0.
+  - If max T4 <= T4_idle, T4 holds at max with full spool.
+  - `T_blade_limit` was added to `EngineInputs`.
+  - Undefined metrics are None, such as eta_p at V0 = 0.
+- **Environment:** Python 3.12.10 and Git 2.56 were installed with winget. Git identity is set for this repo only.
