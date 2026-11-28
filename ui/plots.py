@@ -1,4 +1,4 @@
-"""Figures and tables for the shared engine view (SPEC 8.2).
+"""Figures and tables for the shared engine view (SPEC 8.2 and 8.4).
 
 Builders only: each function returns a Plotly figure or a pandas table and never
 calls Streamlit, so they can be tested directly. Temperatures are colored with the
@@ -10,8 +10,10 @@ import math
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
 from thermo.engine import COMPONENT_NAMES, IDEAL_POINT_IDS, STATION_IDS
+from thermo.gas import gas_properties
 from ui import theme
 
 N_PER_KN = 1000.0  # N/kN
@@ -34,15 +36,6 @@ COMPONENT_EFFICIENCY_SYMBOL = {
     "nozzle": "\u03b7_n",
 }
 
-# Gauge ranges, scaled with the design air flow so a larger engine still fits.
-THRUST_RANGE_PER_KG_S = 1.4  # kN per kg/s of design air flow
-FUEL_RANGE_PER_KG_S = 0.05  # kg/s of fuel per kg/s of design air flow
-PRESSURE_RATIO_RANGE = (0.0, 40.0)  # -
-TSFC_RANGE = (0.0, 60.0)  # g/(kN*s)
-T4_GAUGE_MIN = 800.0  # K
-T4_GAUGE_HEADROOM = 150.0  # K above the blade limit
-CAUTION_BAND = 50.0  # K below the blade limit (SPEC 7)
-GAUGE_HEIGHT = 200  # px
 DIAGRAM_HEIGHT = 430  # px
 PATH_MARKER_SIZE = 5  # px
 STATION_MARKER_SIZE = 14  # px
@@ -57,102 +50,6 @@ def _finite(value):
 def format_value(value, spec, missing="n/a"):
     """Format a number for display, with None or NaN shown as `missing`."""
     return format(value, spec) if _finite(value) else missing
-
-
-# --- Gauges -----------------------------------------------------------------------------------
-
-
-def _nice_ceiling(value):
-    """Round up to 1, 2 or 5 times a power of ten (a clean gauge end value)."""
-    if value <= 0:
-        return 1.0
-    power = 10.0 ** math.floor(math.log10(value))
-    for step in (1.0, 2.0, 5.0, 10.0):
-        if value <= step * power:
-            return step * power
-    return 10.0 * power
-
-
-def _gauge_title(title, unit, defined):
-    """Return a gauge title with its unit in brackets, marking an undefined reading."""
-    label = f"{title} [{unit}]" if unit else title
-    return label if defined else f"{label}: n/a"
-
-
-def gauge(title, value, value_range, unit, number_format, bar_color, steps=(), threshold=None):
-    """Return one Plotly gauge.
-
-    Inputs:
-        title: label above the dial.
-        value: reading, or None to show an empty dial.
-        value_range: (low, high) of the dial.
-        unit: unit shown in the title, e.g. "kN" ("" for none).
-        number_format: d3 format for the number, e.g. ".1f".
-        bar_color: color of the value bar.
-        steps: Plotly gauge steps (colored bands).
-        threshold: value marked with a line, or None.
-    Output:
-        go.Figure.
-    """
-    gauge_spec = {
-        "axis": {"range": list(value_range), "tickcolor": theme.AXIS, "tickfont": {"color": theme.INK_MUTED, "size": 10}},
-        "bar": {"color": bar_color, "thickness": 0.35},
-        "bgcolor": theme.SURFACE_RAISED,
-        "borderwidth": 0,
-        "steps": list(steps),
-    }
-    if threshold is not None:
-        gauge_spec["threshold"] = {"line": {"color": theme.STATUS_CRITICAL, "width": 3}, "thickness": 0.9, "value": threshold}
-    defined = _finite(value)
-    indicator = go.Indicator(
-        mode="gauge+number" if defined else "gauge",  # no number when the reading is undefined
-        value=value if defined else value_range[0],
-        number={"valueformat": number_format, "font": {"color": theme.INK_PRIMARY, "size": 22}},
-        title={"text": _gauge_title(title, unit, defined), "font": {"color": theme.INK_SECONDARY, "size": 13}},
-        gauge=gauge_spec,
-    )
-    figure = go.Figure(indicator)
-    figure.update_layout(theme.plotly_layout(height=GAUGE_HEIGHT, margin={"l": 25, "r": 25, "t": 45, "b": 10}))
-    return figure
-
-
-def gauges(design, result=None, ambient_T=None):
-    """Return the five instrument gauges of SPEC 8.2.
-
-    Inputs:
-        design: EngineInputs (for the dial ranges and the blade limit).
-        result: CycleResult of the running engine, or None when it is stopped.
-        ambient_T: ambient temperature [K], shown on the T4 dial when stopped.
-    Output:
-        List of go.Figure: thrust, T4, fuel flow, pressure ratio, TSFC.
-    """
-    limit = design.T_blade_limit
-    running = result is not None
-    performance = result.performance if running else None
-    T4 = result.stations["4"].T if running else ambient_T
-    thrust_range = (0.0, _nice_ceiling(THRUST_RANGE_PER_KG_S * design.m_dot_a))
-    fuel_range = (0.0, _nice_ceiling(FUEL_RANGE_PER_KG_S * design.m_dot_a))
-    T4_range = (min(T4_GAUGE_MIN, T4 if _finite(T4) else T4_GAUGE_MIN), max(limit + T4_GAUGE_HEADROOM, 2100.0))
-    tsfc = performance.tsfc_g_per_kN_s if running else None
-    return [
-        gauge("Thrust", performance.thrust / N_PER_KN if running else 0.0, thrust_range, "kN", ".1f", theme.SERIES[0]),
-        gauge(
-            "T4",
-            T4,
-            T4_range,
-            "K",
-            ".0f",
-            theme.temperature_color(T4),
-            steps=[
-                {"range": [limit - CAUTION_BAND, limit], "color": "rgba(250, 178, 25, 0.35)"},
-                {"range": [limit, T4_range[1]], "color": "rgba(208, 59, 59, 0.45)"},
-            ],
-            threshold=limit,
-        ),
-        gauge("Fuel flow", performance.m_dot_f if running else 0.0, fuel_range, "kg/s", ".3f", theme.SERIES[0]),
-        gauge("Pressure ratio", design.r_p if running else 1.0, PRESSURE_RATIO_RANGE, "", ".1f", theme.SERIES[0]),
-        gauge("TSFC", tsfc, TSFC_RANGE, "g/(kN s)", ".2f", theme.SERIES[0]),
-    ]
 
 
 # --- Thermodynamic diagrams -----------------------------------------------------------------------
@@ -507,3 +404,213 @@ def style_balance_rows(table):
 def finite_result(result):
     """Return True when run_cycle produced numbers (not the all-NaN result for uncomputable inputs)."""
     return bool(np.isfinite(result.stations["4"].T))
+
+
+# --- Energy flow (Sankey) ---------------------------------------------------------------------------
+
+ENERGY_COLORS = {  # by meaning, not status: heat chain warm, shaft work cool, useful jet aqua, losses gray
+    "heat": theme.SERIES[1],
+    "work": theme.SERIES[0],
+    "jet": theme.SERIES[2],
+    "loss": theme.INK_MUTED,
+}
+SANKEY_HEIGHT = 400  # px
+SANKEY_DESCRIPTIONS = {
+    "Fuel energy": "chemical energy of the fuel, m_dot_f*LHV",
+    "Heat added": "released in the combustor, m_dot_f*eta_b*LHV",
+    "Combustion loss": "unburned fuel, m_dot_f*(1 - eta_b)*LHV",
+    "Compressor work": "put into the air by the compressor, m_dot_a*w_c (supplied by the turbine)",
+    "Hot gas": "energy of the gas above the inlet air, before the turbine",
+    "Back to compressor": "turbine work that drives the compressor, m_dot_a*w_c (circulates)",
+    "Shaft loss": "bearing and shaft friction, m_dot_a*w_c*(1/eta_m - 1)",
+    "Jet kinetic energy": "useful output: 0.5*(m_dot_e*V6^2 - m_dot_a*V0^2)",
+    "Exhaust heat": "heat rejected with the exhaust, m_dot_e*h6 - m_dot_a*h0",
+}
+SANKEY_MIN_FLOW = 1e-6  # kW, links smaller than this are left out
+
+
+def energy_flows(result):
+    """Return the engine's energy flows for the Sankey diagram (SPEC 8.2).
+
+    Input:
+        result: CycleResult.
+    Output:
+        dict of flows [kW]: fuel, heat_added, combustion_loss, compressor_work,
+        turbine_work, shaft_loss, jet_kinetic, exhaust_heat, and residual =
+        heat_added - (jet_kinetic + exhaust_heat + shaft_loss), which is zero to
+        round-off because the whole-engine energy balance closes.
+    Equations:
+        fuel = m_dot_f*LHV; heat_added = m_dot_f*eta_b*LHV
+        compressor_work = m_dot_a*w_c (supplied by the turbine, returned to the flow)
+        turbine_work = m_dot_a*w_t = compressor_work/eta_m
+        jet_kinetic = 0.5*(m_dot_e*V6^2 - m_dot_a*V0^2)/1000
+        exhaust_heat = m_dot_e*cp_h*T6 - m_dot_a*cp_c*T0 (exhaust enthalpy above the inlet air)
+    """
+    inputs = result.inputs
+    performance = result.performance
+    gas_cold, gas_hot = gas_properties(inputs.gas_model)
+    s0, s6 = result.stations["0"], result.stations["6"]
+    fuel = result.m_dot_f * inputs.LHV  # m_dot_f*LHV [kW]
+    heat_added = performance.heat_input_rate  # m_dot_f*eta_b*LHV [kW]
+    compressor_work = performance.compressor_power  # m_dot_a*w_c [kW]
+    turbine_work = performance.turbine_power  # m_dot_a*w_t [kW]
+    shaft_loss = turbine_work - compressor_work  # W_t - W_c [kW]
+    jet_kinetic = performance.delta_KE_rate  # 0.5*(m_e*V6^2 - m_a*V0^2) [kW]
+    exhaust_heat = s6.m_dot * gas_hot.cp * s6.T - s0.m_dot * gas_cold.cp * s0.T  # m_e*h6 - m_a*h0 [kW]
+    return {
+        "fuel": fuel,
+        "heat_added": heat_added,
+        "combustion_loss": fuel - heat_added,
+        "compressor_work": compressor_work,
+        "turbine_work": turbine_work,
+        "shaft_loss": shaft_loss,
+        "jet_kinetic": jet_kinetic,
+        "exhaust_heat": exhaust_heat,
+        "residual": heat_added - (jet_kinetic + exhaust_heat + shaft_loss),
+    }
+
+
+def sankey_diagram(result):
+    """Return the energy-flow Sankey diagram, or None when a flow is negative or undefined.
+
+    The turbine takes work out of the hot gas and the compressor puts it back into the
+    air, so this work circulates. The diagram shows it twice with the same power: as
+    "Compressor work" entering the gas and "Back to compressor" leaving it. The rest of
+    the turbine work is the shaft loss. Hover a node for its definition.
+
+    Input:
+        result: CycleResult.
+    Output:
+        go.Figure, or None (for example when the engine produces drag, so the jet
+        kinetic-energy gain is negative).
+    """
+    flows = energy_flows(result)
+    links = [  # (source, target, value [kW], color key)
+        ("Fuel energy", "Heat added", flows["heat_added"], "heat"),
+        ("Fuel energy", "Combustion loss", flows["combustion_loss"], "loss"),
+        ("Heat added", "Hot gas", flows["heat_added"], "heat"),
+        ("Compressor work", "Hot gas", flows["compressor_work"], "work"),
+        ("Hot gas", "Back to compressor", flows["compressor_work"], "work"),
+        ("Hot gas", "Shaft loss", flows["shaft_loss"], "loss"),
+        ("Hot gas", "Jet kinetic energy", flows["jet_kinetic"], "jet"),
+        ("Hot gas", "Exhaust heat", flows["exhaust_heat"], "loss"),
+    ]
+    if not all(math.isfinite(value) and value > -SANKEY_MIN_FLOW for _, _, value, _ in links):
+        return None
+    links = [link for link in links if link[2] > SANKEY_MIN_FLOW]
+    names = []
+    for source, target, _, _ in links:
+        for name in (source, target):
+            if name not in names:
+                names.append(name)
+    kind = {"Fuel energy": "heat", "Compressor work": "work"}
+    kind.update({target: color for _, target, _, color in links})
+    inflow = {name: sum(value for _, target, value, _ in links if target == name) for name in names}
+    outflow = {name: sum(value for source, _, value, _ in links if source == name) for name in names}
+    totals = {name: max(inflow[name], outflow[name]) for name in names}
+    figure = go.Figure(
+        go.Sankey(
+            arrangement="snap",
+            valueformat=",.0f",
+            valuesuffix=" kW",
+            node={
+                "label": [f"{name}: {totals[name]:,.0f} kW" for name in names],
+                "customdata": [SANKEY_DESCRIPTIONS[name] for name in names],
+                "hovertemplate": "<b>%{label}</b><br>%{customdata}<extra></extra>",
+                "color": [ENERGY_COLORS[kind[name]] for name in names],
+                "pad": 18,
+                "thickness": 14,
+                "line": {"color": theme.SURFACE, "width": 2},
+            },
+            link={
+                "source": [names.index(source) for source, _, _, _ in links],
+                "target": [names.index(target) for _, target, _, _ in links],
+                "value": [value for _, _, value, _ in links],
+                "color": [_with_alpha(ENERGY_COLORS[color], 0.35) for _, _, _, color in links],
+            },
+            textfont={"color": theme.INK_PRIMARY, "size": 12, "family": theme.FONT_FAMILY},
+        )
+    )
+    figure.update_layout(
+        theme.plotly_layout(
+            height=SANKEY_HEIGHT,
+            title={"text": "Energy flow [kW]", "font": {"color": theme.INK_PRIMARY, "size": 15}},
+            margin={"l": 10, "r": 10, "t": 45, "b": 10},
+        )
+    )
+    return figure
+
+
+def _with_alpha(color, alpha):
+    """Return an rgba() string for a "#rrggbb" color."""
+    red, green, blue = (int(color[index : index + 2], 16) for index in (1, 3, 5))
+    return f"rgba({red}, {green}, {blue}, {alpha})"
+
+
+# --- Time history (SPEC 8.4) -------------------------------------------------------------------------
+
+TIME_HISTORY_HEIGHT = 520  # px
+
+
+def time_history_figure(history, schedule):
+    """Return thrust, T4, fuel flow and air flow against time for a throttle run.
+
+    Inputs:
+        history: thermo.dynamics.TimeHistory.
+        schedule: ((start time [s], throttle fraction [-]), ...); changes are marked
+            with vertical lines.
+    Output:
+        go.Figure with four panels sharing the time axis.
+    """
+    figure = make_subplots(
+        rows=2,
+        cols=2,
+        shared_xaxes=True,
+        vertical_spacing=0.14,
+        horizontal_spacing=0.09,
+        subplot_titles=("Thrust [kN]", "Turbine inlet temperature T4 [K]", "Fuel flow [kg/s]", "Air flow [kg/s]"),
+    )
+    hover = "t = %{x:.2f} s<br>%{y:.4g}<extra></extra>"
+    line = {"color": theme.SERIES[0], "width": 2}
+    panels = (
+        (history.thrust / N_PER_KN, 1, 1),
+        (history.m_dot_f, 2, 1),
+        (history.m_dot_a, 2, 2),
+    )
+    for values, row, col in panels:
+        figure.add_trace(
+            go.Scatter(x=history.t, y=values, line=line, hovertemplate=hover, showlegend=False), row=row, col=col
+        )
+    figure.add_trace(
+        go.Scatter(
+            x=history.t,
+            y=history.T4_cmd,
+            name="commanded T4",
+            line={"color": theme.INK_MUTED, "width": 1.5, "dash": "dash", "shape": "hv"},
+            hovertemplate=hover,
+        ),
+        row=1,
+        col=2,
+    )
+    figure.add_trace(
+        go.Scatter(x=history.t, y=history.T4, name="T4 (lags the command)", line=line, hovertemplate=hover),
+        row=1,
+        col=2,
+    )
+    for start, _ in schedule[1:]:
+        figure.add_vline(x=start, line={"color": theme.AXIS, "width": 1})
+    figure.update_layout(
+        theme.plotly_layout(
+            height=TIME_HISTORY_HEIGHT,
+            hovermode="x unified",
+            legend={"orientation": "h", "x": 0.5, "xanchor": "right", "y": 1.13, "font": {"color": theme.INK_SECONDARY}},
+            margin={"l": 60, "r": 20, "t": 70, "b": 50},
+        )
+    )
+    axis_style = {"gridcolor": theme.GRID, "linecolor": theme.AXIS, "zeroline": False,
+                  "tickfont": {"color": theme.INK_SECONDARY}}
+    figure.update_xaxes(**axis_style)
+    figure.update_yaxes(**axis_style)
+    figure.update_xaxes(title_text="Time [s]", row=2)
+    figure.update_annotations(font={"color": theme.INK_PRIMARY, "size": 13})
+    return figure

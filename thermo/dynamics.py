@@ -207,12 +207,13 @@ def simulate_rk45(
     rtol=RK45_RTOL_DEFAULT,
     atol=RK45_ATOL_DEFAULT,
     n_output=HISTORY_OUTPUT_POINTS,
+    T4_initial=None,
 ):
     """Integrate a scripted throttle run with solve_ivp (RK45).
 
     The integration restarts at each throttle change so the solver never steps
     across a discontinuity in the command. T4 starts in equilibrium with the first
-    throttle setting.
+    throttle setting, or at T4_initial if given (a new command arriving mid-transient).
 
     Inputs:
         design: EngineInputs at maximum throttle.
@@ -222,6 +223,7 @@ def simulate_rk45(
         T4_idle: idle T4 [K].
         rtol [-], atol [K]: solver tolerances.
         n_output: number of output samples [-].
+        T4_initial: T4 at t = 0 [K], or None for equilibrium with the first setting.
     Output:
         TimeHistory.
     Equation:
@@ -232,7 +234,7 @@ def simulate_rk45(
     T4_output = np.empty_like(t_output)
     breakpoints = [time for time, _ in schedule if 0.0 < time < t_end]
     edges = [0.0] + breakpoints + [t_end]
-    T4_now = commanded_T4(schedule[0][1], design.T4, T4_idle)
+    T4_now = commanded_T4(schedule[0][1], design.T4, T4_idle) if T4_initial is None else T4_initial
 
     for segment, (start, end) in enumerate(zip(edges[:-1], edges[1:])):
         T4_cmd = commanded_T4(throttle_at(start, schedule), design.T4, T4_idle)

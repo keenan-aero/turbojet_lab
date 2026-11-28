@@ -10,8 +10,8 @@ heading with its repo-relative path, and every line is numbered. A line too long
 for the page continues on the next row, marked "+" in the number column instead of
 a number, so the line numbers always match the file.
 
-Files included: every .py file, requirements.txt, requirements-dev.txt and
-README.md. They are listed with `git ls-files` (tracked files plus untracked files
+Files included: every .py and .js file (the engine animation is JavaScript),
+requirements.txt, requirements-dev.txt and README.md. They are listed with `git ls-files` (tracked files plus untracked files
 that .gitignore does not exclude), so the PDF matches what is pushed to GitHub. If
 git is unavailable, the tool walks the folder tree instead.
 
@@ -41,7 +41,7 @@ DOCUMENT_SUBTITLE = "AME 310 Engineering Thermodynamics, USC, Fall 2026"
 
 # Which files count as source, and the order they appear in the PDF.
 NAMED_SOURCE_FILES = ("README.md", "requirements.txt", "requirements-dev.txt")
-SOURCE_SUFFIXES = (".py",)
+SOURCE_SUFFIXES = (".py", ".js")
 TOP_LEVEL_ORDER = ("README.md", "requirements.txt", "requirements-dev.txt", "app.py")
 DIRECTORY_ORDER = ("thermo", "ui", "game", "analysis", "tools", "tests")
 EXCLUDED_DIRECTORIES = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "results", "submission"}
@@ -110,7 +110,7 @@ def is_source_file(relative_path):
     Input:
         relative_path: path relative to the repo root, with forward slashes.
     Output:
-        True for .py files, requirements files and README.md outside excluded folders.
+        True for .py and .js files, requirements files and README.md outside excluded folders.
     """
     path = PurePosixPath(relative_path)
     if any(part in EXCLUDED_DIRECTORIES for part in path.parts[:-1]):

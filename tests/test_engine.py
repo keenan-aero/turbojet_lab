@@ -483,3 +483,12 @@ def test_time_histories_agree_when_numerics_are_halved(tau):
     assert differences["rk45_tolerance_halved"] < 1e-3
     assert differences["fixed_step_halved"] < 1e-3
     assert differences["rk45_vs_fixed_step"] < 1e-3
+
+
+def test_rk45_can_start_from_a_given_t4():
+    """A new throttle command mid-transient starts from the T4 already reached."""
+    tau = 2.0
+    history = simulate_rk45(EngineInputs(), ((0.0, 1.0),), 10.0, tau=tau, T4_initial=1100.0)
+    expected = 1400.0 + (1100.0 - 1400.0) * np.exp(-history.t / tau)
+    assert history.T4[0] == pytest.approx(1100.0)
+    assert np.max(np.abs(history.T4 - expected) / expected) < 1e-6

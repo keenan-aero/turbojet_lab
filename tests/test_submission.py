@@ -41,9 +41,10 @@ def python_files(files=(), directories=()):
 
 
 def all_source_files():
-    """Return every .py file plus the requirements files and README."""
+    """Return every .py and .js file plus the requirements files and README."""
     named = [REPO_ROOT / name for name in ("README.md", "requirements.txt", "requirements-dev.txt")]
-    return python_files(["app.py"], APP_SIDE_DIRECTORIES + DEV_SIDE_DIRECTORIES) + named
+    scripts = sorted(path for directory in APP_SIDE_DIRECTORIES for path in (REPO_ROOT / directory).rglob("*.js"))
+    return python_files(["app.py"], APP_SIDE_DIRECTORIES + DEV_SIDE_DIRECTORIES) + scripts + named
 
 
 def imported_modules(path):
@@ -232,6 +233,14 @@ def test_app_side_code_does_not_write_files():
 
 def test_pdf_export_tool_exists():
     assert (REPO_ROOT / "tools" / "export_code_pdf.py").is_file()
+
+
+def test_source_files_are_ascii_so_the_pdf_prints_them_exactly():
+    """Characters outside the PDF font's set would print as <U+XXXX> placeholders."""
+    for path in all_source_files():
+        text = path.read_text(encoding="utf-8")
+        bad = [(number, line) for number, line in enumerate(text.splitlines(), 1) if not line.isascii()]
+        assert not bad, f"{path.relative_to(REPO_ROOT)}: first non-ASCII line {bad[0]}"
 
 
 def test_readme_has_run_instructions_python_version_and_link_placeholders():

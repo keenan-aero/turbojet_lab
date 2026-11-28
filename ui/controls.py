@@ -5,9 +5,18 @@ and is reflected at once in the gauges, diagrams and tables. A control named in
 `locked` is shown but disabled; Mission mode (Phase 5) uses this.
 """
 
+import time
+
 import streamlit as st
 
-from thermo.constants import GAS_MODEL_COLD_AIR, GAS_MODEL_TWO_GAS, INPUT_RANGES, T4_IDLE
+from thermo.constants import (
+    GAS_MODEL_COLD_AIR,
+    GAS_MODEL_TWO_GAS,
+    INPUT_RANGES,
+    SPOOL_TAU_MAX,
+    SPOOL_TAU_MIN,
+    T4_IDLE,
+)
 from ui import state, theme
 from ui.operating import operating_inputs, spool_percent
 
@@ -115,6 +124,16 @@ def render_sidebar_controls(locked=frozenset()):
             disabled="scale_mass_flow_with_density" in locked,
             help="Treats the air flow as a sea-level value for an engine that swallows a fixed volume.",
         )
+        st.slider(
+            "Spool time constant $\\tau$ [s]",
+            min_value=SPOOL_TAU_MIN,
+            max_value=SPOOL_TAU_MAX,
+            step=0.1,
+            format="%.1f",
+            key=state.control_key("tau"),
+            disabled="tau" in locked,
+            help="First-order lag of T4 behind the throttle command, dT4/dt = (T4_cmd - T4)/tau (SPEC 5).",
+        )
     return state.design_inputs()
 
 
@@ -128,6 +147,9 @@ def render_console(design, locked=frozenset()):
         Throttle setting [%].
     """
     running = state.is_running()
+    # Bring the spool-up playback up to date before drawing PAUSE, so it is enabled as
+    # soon as a spool-up starts (the throttle's value is already in session state).
+    state.current_transient(design, state.throttle_percent(), state.spool_tau(), time.time())
     with st.container(border=True):
         start_column, stop_column, reset_column, status_column = st.columns([1.3, 1.1, 1.0, 1.4], vertical_alignment="center")
         start_column.button(
@@ -166,6 +188,29 @@ def render_console(design, locked=frozenset()):
             + ("" if running else " &nbsp;|&nbsp; engine stopped")
             + "</span>",
             unsafe_allow_html=True,
+        )
+
+        pause_column, history_column, note_column = st.columns([1.2, 1.6, 3.2], vertical_alignment="center")
+        paused = state.spool_paused()
+        pause_column.button(
+            "RESUME SPOOL" if paused else "PAUSE SPOOL",
+            key="btn_pause",
+            on_click=state.toggle_pause,
+            disabled=not (running and state.spool_in_progress()),
+            help="Freeze or continue the spool-up playback (SPEC 8.3).",
+            **theme.button_icon(":material/play_circle:" if paused else ":material/pause_circle:"),
+        )
+        history_column.button(
+            "RUN TIME HISTORY",
+            key="btn_time_history",
+            on_click=state.run_time_history,
+            disabled="throttle" in locked,
+            help="Scripted idle -> max -> cruise throttle run (SPEC 8.4); plays on the engine and plots below.",
+            **theme.button_icon(":material/timeline:"),
+        )
+        note_column.caption(
+            f"Spool-up: T4 follows the throttle with a first-order lag, tau = {state.spool_tau():g} s "
+            "(quasi-steady; set tau under Advanced)."
         )
     return throttle
 
@@ -218,9 +263,3 @@ def render_save_case(design, throttle, result):
                 else (". Start the engine to save one." if result is None else ". Press Save as case to store this setup.")
             )
         )
-
-
-def ambient_caption(T0, P0):
-    """Return a one-line description of the ambient state."""
-    return f"Ambient (station 0): T0 = {T0:.1f} K, P0 = {P0:.2f} kPa"
-

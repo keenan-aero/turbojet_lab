@@ -7,6 +7,8 @@ user moves to a page that does not show the controls. Nothing is written to disk
 saved cases also live in session state (SPEC 13).
 """
 
+import time
+
 import streamlit as st
 
 from thermo import EngineInputs
@@ -26,8 +28,11 @@ from thermo.constants import (
     DEFAULT_V0,
     GAS_MODEL_COLD_AIR,
     LHV_JET_A,
+    SCRIPTED_THROTTLE_SCHEDULE,
+    SPOOL_TAU_DEFAULT,
     T_BLADE_LIMIT_DEFAULT,
 )
+from ui import spool
 from ui.operating import inputs_to_dict
 
 CONTROL_PREFIX = "ctl_"
@@ -54,11 +59,14 @@ INPUT_DEFAULTS = {
     "T_blade_limit": T_BLADE_LIMIT_DEFAULT,
     "scale_mass_flow_with_density": False,
 }
-CONTROL_DEFAULTS = {**INPUT_DEFAULTS, "throttle": DEFAULT_THROTTLE}
+CONTROL_DEFAULTS = {**INPUT_DEFAULTS, "throttle": DEFAULT_THROTTLE, "tau": SPOOL_TAU_DEFAULT}
 CONTROL_KEYS = {name: CONTROL_PREFIX + name for name in CONTROL_DEFAULTS}
 
 RUNNING_KEY = "engine_running"
 SAVED_CASES_KEY = "saved_cases"
+TRANSIENT_KEY = "spool_transient"  # ui.spool.Transient being played, or None
+SHOW_HISTORY_KEY = "show_time_history"
+PERCENT = 100.0  # throttle percent per unit fraction
 
 
 def control_key(name):
@@ -75,6 +83,8 @@ def initialize():
         st.session_state[key] = st.session_state[key] if key in st.session_state else default
     st.session_state.setdefault(RUNNING_KEY, False)
     st.session_state.setdefault(SAVED_CASES_KEY, [])
+    st.session_state.setdefault(TRANSIENT_KEY, None)
+    st.session_state.setdefault(SHOW_HISTORY_KEY, False)
 
 
 def design_inputs():
@@ -92,21 +102,94 @@ def is_running():
     return st.session_state[RUNNING_KEY]
 
 
+def spool_tau():
+    """Return the spool-up time constant [s]."""
+    return st.session_state[CONTROL_KEYS["tau"]]
+
+
 def start_engine():
-    """Button callback: start the engine."""
+    """Button callback: start the engine; it spools up from idle to the throttle setting."""
     st.session_state[RUNNING_KEY] = True
+    st.session_state[TRANSIENT_KEY] = None
 
 
 def shut_down_engine():
     """Button callback: shut the engine down."""
     st.session_state[RUNNING_KEY] = False
+    st.session_state[TRANSIENT_KEY] = None
 
 
 def reset_test_cell():
-    """Button callback: engine off and every control back to its SPEC 4.2 default."""
+    """Button callback: engine off and every control back to its default."""
     st.session_state[RUNNING_KEY] = False
+    st.session_state[TRANSIENT_KEY] = None
+    st.session_state[SHOW_HISTORY_KEY] = False
     for name, default in CONTROL_DEFAULTS.items():
         st.session_state[CONTROL_KEYS[name]] = default
+
+
+def current_transient(design, throttle, tau, now):
+    """Return the spool-up playback for the current command, starting a new one if it changed.
+
+    Inputs:
+        design: EngineInputs at the design settings (design.T4 = maximum T4).
+        throttle: throttle setting [%].
+        tau: spool time constant [s].
+        now: wall-clock time [s].
+    Output:
+        ui.spool.Transient, or None when the engine is stopped.
+    """
+    if not is_running():
+        st.session_state[TRANSIENT_KEY] = None
+        return None
+    transient = spool.follow_command(st.session_state[TRANSIENT_KEY], throttle / PERCENT, design.T4, tau, now)
+    st.session_state[TRANSIENT_KEY] = transient
+    return transient
+
+
+def spool_in_progress(now=None):
+    """Return True while a spool-up playback is still running or paused before its end."""
+    transient = st.session_state.get(TRANSIENT_KEY)
+    now = time.time() if now is None else now
+    return transient is not None and not spool.is_settled(transient, now)
+
+
+def spool_paused():
+    """Return True if the spool-up playback is paused."""
+    transient = st.session_state.get(TRANSIENT_KEY)
+    return transient is not None and transient.paused_at is not None
+
+
+def toggle_pause():
+    """Button callback: pause the spool-up playback, or resume it."""
+    transient = st.session_state[TRANSIENT_KEY]
+    if transient is None:
+        return
+    now = time.time()
+    paused = transient.paused_at is not None
+    if not paused and spool.is_settled(transient, now):
+        return  # the playback already finished in the browser; nothing to pause
+    st.session_state[TRANSIENT_KEY] = spool.resume(transient, now) if paused else spool.pause(transient, now)
+
+
+def run_time_history():
+    """Button callback: play the scripted idle -> max -> cruise run (SPEC 8.4) and show its plot.
+
+    The throttle control moves to the schedule's final (cruise) setting, so the
+    playback ends on the operating point the controls show.
+    """
+    design = design_inputs()
+    st.session_state[CONTROL_KEYS["throttle"]] = round(PERCENT * SCRIPTED_THROTTLE_SCHEDULE[-1][1])
+    st.session_state[RUNNING_KEY] = True
+    st.session_state[SHOW_HISTORY_KEY] = True
+    st.session_state[TRANSIENT_KEY] = spool.new_transient(
+        SCRIPTED_THROTTLE_SCHEDULE, spool.idle_T4(design.T4), design.T4, spool_tau(), time.time()
+    )
+
+
+def show_time_history():
+    """Return True once the scripted time history has been run this session."""
+    return st.session_state[SHOW_HISTORY_KEY]
 
 
 def save_case(label, inputs, throttle):

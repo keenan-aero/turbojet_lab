@@ -122,7 +122,7 @@ def _fill_width(element):
     """Return keyword arguments that make an element fill its container on this Streamlit version.
 
     Streamlit 1.4x replaced use_container_width with width="stretch" (the new default);
-    older versions, back to the 1.37 minimum, need use_container_width=True.
+    older versions, back to the 1.44 minimum, need use_container_width=True.
     """
     width = inspect.signature(element).parameters.get("width")
     if width is not None and isinstance(width.default, str):
@@ -133,7 +133,7 @@ def _fill_width(element):
 def button_icon(icon):
     """Return the icon argument for st.button if this Streamlit version supports it.
 
-    Button icons arrived after the 1.37 minimum; older versions show the text label only.
+    Older Streamlit versions do not support button icons and show the text label only.
     """
     return {"icon": icon} if "icon" in inspect.signature(st.button).parameters else {}
 

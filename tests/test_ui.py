@@ -69,7 +69,6 @@ def test_saved_case_round_trip():
 
 def test_figures_and_tables_build_for_a_running_engine():
     result = run_cycle(EngineInputs(V0=200.0, altitude=8000.0))
-    assert len(plots.gauges(result.inputs, result)) == 5
     assert plots.ts_diagram(result).data
     assert plots.pv_diagram(result).data
     table = plots.station_table(result)
@@ -80,9 +79,7 @@ def test_figures_and_tables_build_for_a_running_engine():
     assert plots.style_balance_rows(plots.balance_rows(result)).to_html()
 
 
-def test_figures_survive_a_stopped_engine_and_an_invalid_point():
-    design = EngineInputs()
-    assert len(plots.gauges(design, None, 288.15)) == 5
+def test_figures_survive_an_invalid_point():
     no_thrust = run_cycle(EngineInputs(T4=760.0))  # below the no-thrust T4: P5 <= P0
     assert not no_thrust.valid
     assert plots.ts_diagram(no_thrust).data
@@ -90,6 +87,42 @@ def test_figures_survive_a_stopped_engine_and_an_invalid_point():
     uncomputable = run_cycle(EngineInputs(LHV=-1.0))
     assert not plots.finite_result(uncomputable)
     assert plots.ts_diagram(uncomputable) is not None
+
+
+@pytest.mark.parametrize("inputs", [EngineInputs(), EngineInputs(eta_m=0.92, eta_b=0.9, V0=200.0, gas_model="two_gas")])
+def test_energy_flows_close_and_feed_the_sankey(inputs):
+    result = run_cycle(inputs)
+    flows = plots.energy_flows(result)
+    assert abs(flows["residual"]) < 1e-9 * flows["fuel"]
+    accounted = flows["jet_kinetic"] + flows["exhaust_heat"] + flows["combustion_loss"] + flows["shaft_loss"]
+    assert accounted == pytest.approx(flows["fuel"], rel=1e-12)
+    assert flows["turbine_work"] == pytest.approx(flows["compressor_work"] / inputs.eta_m, rel=1e-12)
+    sankey = plots.sankey_diagram(result).data[0]
+    values = dict(zip([sankey.node.label[i].split(":")[0] for i in sankey.link.target], sankey.link.value))
+    assert values["Jet kinetic energy"] == pytest.approx(flows["jet_kinetic"])
+    assert values["Back to compressor"] == pytest.approx(flows["compressor_work"])
+
+
+def test_sankey_is_skipped_when_the_engine_makes_drag():
+    drag = run_cycle(EngineInputs(V0=300.0, T4=1000.0, r_p=30.0))
+    assert drag.performance.delta_KE_rate < 0.0
+    assert plots.sankey_diagram(drag) is None
+
+
+def test_ideal_engine_sankey_leaves_out_zero_losses():
+    sankey = plots.sankey_diagram(run_cycle(EngineInputs(eta_b=1.0, eta_m=1.0))).data[0]
+    labels = [label.split(":")[0] for label in sankey.node.label]
+    assert "Combustion loss" not in labels and "Shaft loss" not in labels
+
+
+def test_time_history_figure_has_four_panels():
+    from thermo.constants import SCRIPTED_DURATION, SCRIPTED_THROTTLE_SCHEDULE
+    from thermo.dynamics import simulate_rk45
+
+    history = simulate_rk45(EngineInputs(), SCRIPTED_THROTTLE_SCHEDULE, SCRIPTED_DURATION)
+    figure = plots.time_history_figure(history, SCRIPTED_THROTTLE_SCHEDULE)
+    assert len(figure.data) == 5  # thrust, fuel, air, commanded T4, T4
+    assert [trace.name for trace in figure.data if trace.showlegend is not False] == ["commanded T4", "T4 (lags the command)"]
 
 
 def test_static_metrics_say_why_propulsive_efficiency_is_missing():
@@ -123,7 +156,7 @@ def open_page(app, page):
     app.switch_page(f"ui/pages/{page}.py").run()
     assert not app.exception, [error.message for error in app.exception]
     titles = [title.value for title in app.title]
-    if titles == ["Jet Engine Test Cell"]:  # still on the main menu: old AppTest (Streamlit 1.37)
+    if titles == ["Jet Engine Test Cell"]:  # still on the main menu: old AppTest (some older Streamlit versions)
         pytest.skip(OLD_HARNESS)
     assert titles == [PAGE_TITLES[page]]
     return app
@@ -223,3 +256,56 @@ def test_save_as_case_stores_the_setup_in_session_state(app):
     assert inputs_from_dict(cases[1]["inputs"]) == EngineInputs()
     open_page(app, "comparison")
     assert any("my baseline" in item.value for item in app.markdown)
+
+
+def test_engine_component_is_drawn_running_or_stopped(app):
+    app = free_play(app)
+    assert len(app.get("iframe")) == 1
+    app.button(key="btn_start").click().run()
+    assert len(app.get("iframe")) == 1
+    assert not app.exception
+
+
+def test_start_spools_up_from_idle_and_can_be_paused(app):
+    app = free_play(app)
+    app.button(key="btn_start").click().run()
+    transient = app.session_state["spool_transient"]
+    assert transient.T4_initial == pytest.approx(900.0)
+    assert transient.final_throttle == pytest.approx(1.0)
+    assert not app.button(key="btn_pause").disabled
+    app.button(key="btn_pause").click().run()
+    assert app.session_state["spool_transient"].paused_at is not None
+    assert app.button(key="btn_pause").label == "RESUME SPOOL"
+    app.button(key="btn_pause").click().run()
+    assert app.session_state["spool_transient"].paused_at is None
+
+
+def test_throttle_change_mid_spool_starts_from_the_t4_reached(app):
+    app = free_play(app)
+    app.button(key="btn_start").click().run()
+    first = app.session_state["spool_transient"]
+    app.slider(key=CONTROL_KEYS["throttle"]).set_value(50).run()
+    second = app.session_state["spool_transient"]
+    assert second is not first and second.final_throttle == pytest.approx(0.5)
+    assert 900.0 <= second.T4_initial < 1400.0
+
+
+def test_run_time_history_plays_the_scripted_run_and_plots_it(app):
+    from thermo.constants import SCRIPTED_THROTTLE_SCHEDULE
+
+    app = free_play(app)
+    app.button(key="btn_time_history").click().run()
+    assert not app.exception
+    assert app.session_state["engine_running"]
+    assert app.session_state["spool_transient"].schedule == tuple(SCRIPTED_THROTTLE_SCHEDULE)
+    assert app.slider(key=CONTROL_KEYS["throttle"]).value == 70
+    assert any("Time history" in item.value for item in app.subheader)
+    assert any("Energy flow" in item.value for item in app.subheader)
+
+
+def test_shutdown_clears_the_spool_playback(app):
+    app = free_play(app)
+    app.button(key="btn_start").click().run()
+    app.button(key="btn_shutdown").click().run()
+    assert app.session_state["spool_transient"] is None
+    assert app.button(key="btn_pause").disabled

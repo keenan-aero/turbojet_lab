@@ -16,3 +16,6 @@ Desktop.ini
 
 # Generated submission PDF (rebuild with: python tools/export_code_pdf.py)
 submission/
+
+# Review screenshots (taken from the running app; not part of the submission)
+screenshots/

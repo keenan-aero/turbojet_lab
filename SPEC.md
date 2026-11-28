@@ -10,6 +10,7 @@
 | 0 | 2026-11-07 | Original specification, used for Phase 1. |
 | 1 | 2026-11-28 | Added the instructor's submission requirements as Section 13. The entry point is now `app.py` at the repo root, started with `streamlit run app.py`. `requirements.txt` lists only runtime packages, and `pytest` and other dev tools move to `requirements-dev.txt`. Added deployment-safe code rules, `tools/export_code_pdf.py` (which builds `submission/source_code.pdf`), and the README contents. Sections 2, 3, 6, 8.1, 8.8, 9 and 10 now match. |
 | 2 | 2026-11-28 | Corrected the course textbook to Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed. (Section 6 item 7). The student enters the textbook case in `analysis/textbook_case.py`, including which propulsive-efficiency definition the book uses. Added the static-test identity TSFC = V6/(2·η_th·LHV): it is tested (Section 6) and used to explain the TSFC trends in the investigations summary (Section 9) and THEORY.md (Section 12). |
+| 3 | 2026-11-28 | Phase 4 specifics from the user. (a) The engine cross-section is a side-view cutaway in the style of a technical illustration on the dark theme. It shows an inlet cone, distinct compressor stages that get shorter toward the combustor, combustor cans, turbine stages and a converging-diverging nozzle (the model assumes full expansion). Every section is colored with the T-s temperature scale. The combustor glows orange to white-hot as fuel flow increases. The exhaust plume's length scales with V6 and its color follows T6, with no shock diamonds. Hovering a station label shows its T, P and V. (b) All animation runs client-side in the HTML/JS component (`ui/engine_diagram.js`). Python computes each spool-up transient once with `solve_ivp` when the command changes and sends only the states. The browser plays them back in real time, and Streamlit reruns never drive the animation. (c) As a consequence, the five gauges are drawn inside that component so they follow the playback; they replace the Plotly indicators of Section 8.2. (d) Pause/resume are console buttons that freeze the playback clock. The spool time constant τ is a control. The scripted time history also plays on the engine. (e) The source PDF now includes `.js` files (Section 13). Sections 3, 5, 8.2, 8.3, 8.4 and 13 now match. |
 
 ---
 
@@ -78,7 +79,8 @@ turbojet_lab/
 ├── ui/                      # all UI code except the entry point
 │   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation
 │   │                        #   (registered from app.py with st.navigation / st.Page)
-│   ├── engine_diagram.py    # animated engine cross-section (HTML/SVG/Canvas component)
+│   ├── engine_diagram.py    # animated engine cross-section: payload builder for the HTML/JS component
+│   ├── engine_diagram.js    # the component's client-side drawing, animation, gauges and playback
 │   └── plots.py             # T-s, P-v, gauges, Sankey, station table
 ├── analysis/
 │   ├── validation.py        # runs all validation checks; offline run writes results/validation_report.md
@@ -211,7 +213,7 @@ The cycle itself is steady (SSSF). For game feel, add a **quasi-steady** throttl
 - Actual T4 follows the command with a first-order lag: dT4/dt = (T4_cmd − T4)/τ, τ = 2.0 s (adjustable 0.5–5 s).
 - Air mass flow scales with spool: ṁ_a(t) = ṁ_a,design·(0.4 + 0.6·(T4 − T4_idle)/(T4_max − T4_idle)), clipped to [0.4, 1.0]·design.
 - At each time step, call `run_cycle` with the current T4 and ṁ_a (quasi-steady assumption).
-- Integrate with `scipy.integrate.solve_ivp` (RK45) for scripted runs. Provide a fixed-step stepping function for real-time UI use.
+- Integrate with `scipy.integrate.solve_ivp` (RK45) for scripted runs and for each spool-up shown in the UI (Rev 3: computed once per throttle change, then played back in the browser). Provide a fixed-step stepping function; it is also used in the solver-stability check.
 - Numerical stability check: show that time histories agree to < 0.1% when the time step / tolerance is halved (include in validation report).
 
 ---
@@ -269,19 +271,19 @@ Overall look: a dark "engine test cell control room" theme — think instrument 
 The app starts with `streamlit run app.py` from the repo root (Section 13). Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available.
 
 ### 8.2 Shared engine view (used by Free Play and Missions)
-- **Animated engine cross-section** (`engine_diagram.py`): a side view of a turbojet (inlet cone, compressor stages, combustor cans, turbine stages, nozzle) drawn with SVG or HTML Canvas via `streamlit.components.v1.html`. Each section is colored by its local temperature. Animated flow particles move through the engine with speed proportional to local velocity, density increasing through the compressor. Rotating blades spin at a rate proportional to spool level. A flame glow in the combustor scales with fuel flow. An exhaust plume length scales with V6. Station labels 0, 2, 3, 4, 5, 6 are clickable or hoverable to show station properties.
-- **Gauges** (Plotly indicators): thrust, T4 (with red zone above the blade limit), fuel flow, compressor pressure ratio, TSFC.
+- **Animated engine cross-section** (`engine_diagram.py`): a side view of a turbojet (inlet cone, compressor stages, combustor cans, turbine stages, nozzle) drawn with SVG or HTML Canvas in an HTML component (`st.iframe`, or `streamlit.components.v1.html` on older Streamlit). Rev 3 adds the specifics in the revision history: a technical-illustration cutaway, a converging-diverging nozzle, and no shock diamonds. All animation runs client-side. Each section is colored by its local temperature. Animated flow particles move through the engine with speed proportional to local velocity, density increasing through the compressor. Rotating blades spin at a rate proportional to spool level. A flame glow in the combustor scales with fuel flow. An exhaust plume length scales with V6. Station labels 0, 2, 3, 4, 5, 6 are clickable or hoverable to show station properties.
+- **Gauges** (drawn inside the engine component so they follow the spool-up playback, Rev 3): thrust, T4 (with red zone above the blade limit), fuel flow, compressor pressure ratio, TSFC.
 - **Station property table:** T, P, s, v, V, ṁ at every station.
 - **Component performance table:** work/heat, power, isentropic efficiency, s_gen for each device.
-- **Energy flow Sankey diagram:** fuel chemical energy → heat added → compressor work recirculation / turbine work → kinetic energy of jet → heat rejected in exhaust.
+- **Energy flow Sankey diagram:** fuel chemical energy → heat added → compressor work recirculation / turbine work → kinetic energy of jet → heat rejected in exhaust. The flows close by the whole-engine energy balance: fuel = jet kinetic-energy gain + exhaust heat (m_e·h6 − m_a·h0) + combustion loss + shaft loss.
 - **T-s diagram and P-v diagram** with process paths, station labels, and ideal (s) points.
 - **Warning panel** with severity-colored indicators.
 
 ### 8.3 Equipment controls
-Throttle slider, START ENGINE / SHUTDOWN / RESET buttons, pause/resume for the spool-up simulation, and an "Advanced" expander for component efficiencies, combustor loss, gas model, LHV, and blade temperature limit. Flight condition controls: altitude, flight speed, hot/cold day offset. Every change must be reflected immediately in the diagram, gauges, and plots.
+Throttle slider, START ENGINE / SHUTDOWN / RESET buttons, pause/resume for the spool-up simulation (console buttons that freeze the playback clock, Rev 3), and an "Advanced" expander for component efficiencies, combustor loss, gas model, LHV, blade temperature limit and the spool time constant τ. Flight condition controls: altitude, flight speed, hot/cold day offset. Every change must be reflected immediately in the diagram, gauges, and plots.
 
 ### 8.4 Free-Play mode
-All controls unlocked. A **"Run time history"** button runs a scripted throttle sequence (idle → max → cruise) and shows thrust, T4, ṁ_f, and ṁ_a versus time. A **"Save as case"** button stores the current setup for the Comparison Lab (in `st.session_state`).
+All controls unlocked. A **"Run time history"** button runs a scripted throttle sequence (idle → max → cruise) and shows thrust, T4, ṁ_f, and ṁ_a versus time. The same run also plays on the engine (Rev 3). A **"Save as case"** button stores the current setup for the Comparison Lab (in `st.session_state`).
 
 ### 8.5 Mission mode (`game/missions.py`)
 Each mission has: briefing text (with the physics hint), locked/unlocked controls, a target, constraints, and a scoring function based **only on engineering criteria**. After each attempt, show a debrief: what was achieved, which constraints were met, the score breakdown, and a one-paragraph physical explanation of why the result happened.
@@ -364,6 +366,6 @@ The instructor runs the app with `streamlit run app.py`, and it is deployed on S
    - No secrets in the repo (`.streamlit/secrets.toml` is git-ignored).
    - The app must not rely on writing files at runtime. Session state lives in `st.session_state` and figures are rendered in memory. Only the offline scripts (`analysis/`, `tools/`) write files, and their `results/` outputs are committed.
    - The README records the Python version used for development, so the same version can be selected on Streamlit Community Cloud.
-4. **Source-code PDF.** `tools/export_code_pdf.py` builds `submission/source_code.pdf`. It contains every source file (all `.py` files, `requirements.txt`, `requirements-dev.txt` and `README.md`), each under a file-name heading and with line numbers. The student submits this PDF.
+4. **Source-code PDF.** `tools/export_code_pdf.py` builds `submission/source_code.pdf`. It contains every source file (all `.py` and `.js` files, `requirements.txt`, `requirements-dev.txt` and `README.md`), each under a file-name heading and with line numbers. The student submits this PDF.
 5. **README.** The README must explain how to run the app locally and must state the Python version. It must also hold placeholders for the live app link and the GitHub repository link.
 6. **Enforcement.** `tests/test_submission.py` checks rules 1 to 5 automatically.

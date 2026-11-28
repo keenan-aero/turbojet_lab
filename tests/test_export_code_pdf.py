@@ -25,7 +25,7 @@ def test_collects_every_python_file_requirements_and_readme():
         if not {".venv", "__pycache__", ".git"} & set(path.parts)
     }
     assert expected_python <= set(collected)
-    for name in ("README.md", "requirements.txt", "requirements-dev.txt", "app.py"):
+    for name in ("README.md", "requirements.txt", "requirements-dev.txt", "app.py", "ui/engine_diagram.js"):
         assert name in collected
     assert len(collected) == len(set(collected))
 
@@ -33,7 +33,7 @@ def test_collects_every_python_file_requirements_and_readme():
 def test_excludes_non_source_files():
     collected = exporter.collect_source_files()
     for name in collected:
-        assert name.endswith(".py") or name in exporter.NAMED_SOURCE_FILES
+        assert name.endswith(exporter.SOURCE_SUFFIXES) or name in exporter.NAMED_SOURCE_FILES
         assert not name.startswith((".venv/", "results/", "submission/"))
     assert "SPEC.md" not in collected
     assert "CLAUDE.md" not in collected

@@ -66,9 +66,41 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - RESET turns the engine off and restores every control to the SPEC 4.2 defaults.
   - At V0 = 0, eta_p shows "N/A (static test)" and eta_o shows "0 (static test)".
 - **Tests:** 334 pass and 1 is skipped. `tests/test_ui.py` covers the pure helpers and AppTest runs of every page and console action. The app was also driven in headless Edge over the DevTools protocol: start, the overtemperature warning, cruise, save, sidebar navigation, shutdown and reset all ran with zero exceptions.
-- **Minimum versions (verified 2026-11-28):**
-  - The app and suite were run on the exact floors: numpy 2.0, scipy 1.13.1, pandas 2.2.2, matplotlib 3.9, plotly 5.18 and streamlit 1.37.
+- **Minimum versions (verified 2026-11-28; Streamlit floor raised in Phase 4):**
+  - The app and suite were run on the exact floors: numpy 2.0, scipy 1.13.1, pandas 2.2.2, matplotlib 3.9, plotly 5.18 and streamlit 1.44.
   - Floors were raised from numpy 1.26 because current pyarrow (used by `st.dataframe`) needs NumPy 2.
-  - `st.button(icon=)` is missing in 1.37, so icons are passed only when supported.
-  - AppTest in 1.37 can't switch `st.navigation` pages, so those 12 tests skip there with a stated reason.
-- **Source text must stay ASCII** (the PDF exporter prints other characters as <U+XXXX>). The file tools turn `\uXXXX` escapes into literal characters, so re-escape them with `chr(92)` after writing.
+  - `st.button(icon=)` is passed only when the installed Streamlit supports it.
+  - If AppTest can't switch `st.navigation` pages (Streamlit 1.37), those tests skip with a stated reason; they all run on 1.44.
+- **Source text must stay ASCII** (the PDF exporter prints other characters as <U+XXXX>; `test_submission.py` now checks this). The file tools turn `\uXXXX` escapes into literal characters, so re-escape them with `chr(92)` after writing.
+
+### Phase 4: Animation and visuals (complete, 2026-11-28)
+- **Built (SPEC Rev 3 records the user's specifics):**
+  - `ui/engine_diagram.js`: client-side canvas drawing of a technical-illustration cutaway, all on a 1200 x 300 design grid. It has an inlet cone, 8 compressor stages that shorten toward the combustor, combustor cans, 3 turbine stages, and a converging-diverging nozzle.
+    - The gas path is colored with the T-s heat scale.
+    - Particle speeds follow continuity (u = m*v/A through the drawn annulus), anchored to V6.
+    - Blade speed follows the spool level.
+    - Combustor glow: orange to white-hot as fuel flow rises. It is clipped to the gas path, with a dim baseline while fuel is burning.
+    - The layered plume's length scales with V6 and its color follows T6. No shock diamonds.
+    - Station badges show T, P and V on hover or click.
+    - Five canvas gauges follow the playback.
+    - `window.__engine` exposes the playback state for browser checks.
+  - `ui/engine_diagram.py` builds the payload: samples, gauge specs and theme. Rendering uses `st.iframe(height="content")` when available, otherwise `components.v1.html` at a fixed 580 px.
+  - `ui/spool.py` (pure) handles playback bookkeeping:
+    - It keeps a wall-clock start and the exact-lag T4 for mid-transient restarts.
+    - `follow_command` is idempotent.
+    - A transient that starts at its target is settled at once.
+  - `thermo.dynamics.simulate_rk45` gained an optional `T4_initial`.
+  - Spool time constant `tau` control (Advanced); PAUSE/RESUME SPOOL and RUN TIME HISTORY console buttons.
+  - The Sankey uses an acyclic layout with short labels and hover definitions. Compressor work is shown entering and leaving the hot gas, so the diagram closes exactly. It is not drawn when any flow is negative (drag).
+  - Time-history plot (SPEC 8.4).
+  - The source PDF now includes `.js` files.
+- **Decisions:**
+  - The Plotly gauges were replaced by canvas gauges inside the component, because the gauges must follow the JS playback.
+  - Everything below the engine shows the steady target point.
+  - Playback runs 7*tau past the last command, and its last sample is snapped exactly onto the steady point.
+  - RUN TIME HISTORY sets the throttle to 70 % (the final command), so the controls match where the run ends.
+- **Streamlit:** `components.v1.html` is deprecated in 1.67 ("removed after 2026-06-01"), so `st.iframe` is used when present. The floor moved to 1.44 because 1.37 to 1.43 show a "Page not found" dialog on deep links to `st.navigation` pages (probed version by version).
+- **Tests:** 372 pass and 1 is skipped, both on the current versions and on the exact minimum versions.
+  - New files: `tests/test_spool.py`, `tests/test_engine_diagram.py` (including the Python/JS payload contract and nozzle-shape checks), the Sankey closure and time-history tests in `test_ui.py`, and AppTest runs of pause, mid-spool throttle changes and RUN TIME HISTORY.
+  - The browser walkthrough ran on 1.67 and 1.44 with zero JS errors.
+- **Review screenshots:** `screenshots/phase4/` (git-ignored): idle, spooling up, full throttle, overtemperature.
