@@ -55,6 +55,28 @@ def isa_pressure(altitude):
     )  # P = 22.632*exp(-(h - 11000)/6341.6)
 
 
+def altitude_for_pressure(P0):
+    """Return the ISA altitude at which the standard pressure equals P0 (inverse of isa_pressure).
+
+    Used to set up cases specified by ambient pressure, such as textbook examples.
+    Pressures above sea level give negative altitudes from the troposphere formula.
+
+    Inputs:
+        P0: ambient pressure [kPa].
+    Output:
+        Geometric altitude [m], or NaN if P0 <= 0.
+    Equations:
+        Troposphere (P0 >= P(11 km)): T = 288.15*(P0/101.325)^(1/5.2559); h = (288.15 - T)/0.0065.
+        Lower stratosphere: h = 11000 - 6341.6*ln(P0/22.632).
+    """
+    if P0 <= 0.0:
+        return math.nan
+    if P0 >= isa_pressure(ISA_TROPOPAUSE_ALTITUDE):
+        T = ISA_T_SEA_LEVEL * (P0 / ISA_P_SEA_LEVEL) ** (1.0 / ISA_PRESSURE_EXPONENT)  # T = T_SL*(P/P_SL)^(1/n)
+        return (ISA_T_SEA_LEVEL - T) / ISA_LAPSE_RATE  # h = (T_SL - T)/L
+    return ISA_TROPOPAUSE_ALTITUDE - ISA_SCALE_HEIGHT * math.log(P0 / ISA_P_TROPOPAUSE)  # h = 11000 - H*ln(P/P_11)
+
+
 def ambient_conditions(altitude, delta_T_amb=0.0):
     """Return freestream static temperature and pressure (station 0).
 

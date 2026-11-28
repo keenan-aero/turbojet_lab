@@ -22,7 +22,7 @@ NO_WRITE_DIRECTORIES = ["thermo", "ui", "game"]
 LOCAL_MODULES = {"app", "thermo", "ui", "game", "analysis", "tools", "tests", "helpers"}
 DEV_ONLY_PACKAGES = {"pytest", "reportlab", "pypdf"}
 # Import name -> pip distribution name, for packages whose names differ.
-DISTRIBUTION_NAMES = {}
+DISTRIBUTION_NAMES = {"PIL": "pillow"}
 WINDOWS_ONLY_MODULES = {"winreg", "msvcrt", "winsound", "_winapi", "win32api", "win32con", "pywintypes"}
 FILE_WRITING_METHODS = {"write_text", "write_bytes", "savefig", "to_csv", "to_excel", "mkdir", "makedirs", "touch"}
 

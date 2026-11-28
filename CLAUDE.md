@@ -28,3 +28,20 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **What changed:** the instructor's rules are now SPEC Section 13, with a revision-history entry. The entry point is root `app.py`, which registers the `ui/pages/` files with `st.navigation`. `requirements.txt` holds runtime packages only, and dev tools are in `requirements-dev.txt`. `tools/export_code_pdf.py` builds the PDF, the README now exists, and `tests/test_submission.py` enforces the rules.
 - **Decisions:** matplotlib stays in `requirements.txt` because `analysis/` is app-importable code. `submission/` is git-ignored, since the PDF is rebuilt right before submission.
 - **Workflow:** push after every commit. Set up with `pip install -r requirements-dev.txt`. The venv was recreated on 2026-11-28.
+
+### Phase 2: Validation and investigations (complete, 2026-11-28)
+- **Built:**
+  - `analysis/validation.py` holds pure `check_*` functions for SPEC 6 items 1-9, `run_all_checks()` for the Phase 5 Validation page, and an offline `main()` that writes `results/validation_report.md`.
+  - `analysis/investigations.py` covers SPEC 9 items 1-7. It writes 300-dpi PNG and CSV files plus `results/investigations_summary.md`, and its summary numbers are computed from the data.
+  - `analysis/textbook_case.py` holds the placeholder case.
+  - `thermo/atmosphere.altitude_for_pressure()` is a new inverse ISA (no equation changed).
+- **Tests:** 302 pass and 1 is skipped. The new files are `test_validation.py` (including tampered-result negative tests and a no-file-write guard), `test_investigations.py` (checks every trend the summaries state) and `test_textbook_case.py`.
+- **User decision:** the textbook case (SPEC 6.7) is still blank, so `TEXTBOOK_CASE = None`. The test is skipped with a TODO, and the report shows SKIPPED (TODO). Fill in `analysis/textbook_case.py` and it runs automatically.
+- **Interpretation for 6.7:** Cengel & Boles define "propulsive efficiency" as W_P/Q_in, which is this project's eta_o, so the textbook value is compared with eta_o. Textbook state 1 maps to station "0".
+- **Investigation choices:** inv4 scales air flow with density, since altitude effects are meaningless at fixed m_dot. inv5 holds T4 at the 1650 K blade limit and shows both fixed and density-scaled air flow. inv3 adds a cruise panel.
+- **Findings worth knowing for the demo:**
+  - Static TSFC has a minimum in T4 and then rises.
+  - TSFC falls slightly on hot days at a fixed T4.
+  - The nozzle efficiency matters most at cruise, while the compressor matters most when static.
+  - The two-gas model gives more thrust but even more fuel flow.
+- **Figure palette:** the dataviz reference palette, light mode. Node.js isn't installed, so the palette validator wasn't run. The pre-validated reference values are used unchanged.

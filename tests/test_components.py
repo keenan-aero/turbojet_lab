@@ -9,7 +9,13 @@ import math
 import numpy as np
 import pytest
 
-from thermo.atmosphere import ambient_conditions, density_scaled_mass_flow, isa_pressure, isa_temperature
+from thermo.atmosphere import (
+    altitude_for_pressure,
+    ambient_conditions,
+    density_scaled_mass_flow,
+    isa_pressure,
+    isa_temperature,
+)
 from thermo.checks import check_operating_limits
 from thermo.components import combustor, compressor, diffuser, nozzle, turbine
 from thermo.gas import (
@@ -63,6 +69,24 @@ def test_density_scaled_mass_flow():
     T0, P0 = ambient_conditions(11000.0)
     expected_ratio = (P0 / 101.325) * (288.15 / T0)
     assert density_scaled_mass_flow(50.0, T0, P0) == pytest.approx(50.0 * expected_ratio)
+
+
+@pytest.mark.parametrize("altitude", [-500.0, 0.0, 3000.0, 10999.0, 11000.0, 11001.0, 15000.0, 20000.0])
+def test_altitude_for_pressure_inverts_the_isa(altitude):
+    assert altitude_for_pressure(isa_pressure(altitude)) == pytest.approx(altitude, abs=1e-6)
+
+
+def test_altitude_for_pressure_values():
+    # Troposphere: P = 50 kPa -> T = 288.15*(50/101.325)^(1/5.2559), h = (288.15 - T)/0.0065.
+    temperature = 288.15 * (50.0 / 101.325) ** (1.0 / 5.2559)
+    assert altitude_for_pressure(50.0) == pytest.approx((288.15 - temperature) / 0.0065)
+    # Stratosphere: P = 10 kPa -> h = 11000 - 6341.6*ln(10/22.632).
+    assert altitude_for_pressure(10.0) == pytest.approx(11000.0 - 6341.6 * math.log(10.0 / 22.632))
+
+
+def test_altitude_for_non_positive_pressure_is_nan():
+    assert math.isnan(altitude_for_pressure(0.0))
+    assert math.isnan(altitude_for_pressure(-1.0))
 
 
 # --- Gas relations ------------------------------------------------------------

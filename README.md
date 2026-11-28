@@ -50,8 +50,13 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
 ```
 pip install -r requirements-dev.txt
 python -m pytest                    # run the test suite
+python -m analysis.validation       # rerun the SPEC Section 6 checks -> results/validation_report.md
+python -m analysis.investigations   # rerun the parameter studies -> results/*.png, *.csv, investigations_summary.md
 python tools/export_code_pdf.py     # build submission/source_code.pdf
 ```
+
+The files in `results/` are committed, so the app and the report never need to
+regenerate them. Rerun the two `analysis` commands after any change to the physics.
 
 The PDF has every source file (all `.py` files, the requirements files and this
 README), each under a file-name heading and with line numbers. Rebuild it right
