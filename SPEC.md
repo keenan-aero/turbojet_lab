@@ -3,6 +3,13 @@
 > This file is the single source of truth for the project. Read it fully before writing any code.
 > Build in the phases listed in Section 10. Do not start a phase until the previous phase's tests pass.
 
+## Revision history
+
+| Rev | Date | Change |
+|---|---|---|
+| 0 | 2026-11-07 | Original specification, used for Phase 1. |
+| 1 | 2026-11-28 | Added the instructor's submission requirements as Section 13. The entry point is now `app.py` at the repo root, started with `streamlit run app.py`. `requirements.txt` lists only runtime packages, and `pytest` and other dev tools move to `requirements-dev.txt`. Added deployment-safe code rules, `tools/export_code_pdf.py` (which builds `submission/source_code.pdf`), and the README contents. Sections 2, 3, 6, 8.1, 8.8, 9 and 10 now match. |
+
 ---
 
 ## 1. Project context
@@ -35,9 +42,10 @@ The assignment requires an interactive Python application that functions as a **
 
 ## 2. Tech stack
 
-- Python 3.10+
+- Python 3.10+. Develop and deploy on the same version, and record it in the README (Section 13).
 - `numpy`, `scipy`, `plotly`, `matplotlib` (for report-quality static figures), `streamlit`, `pandas`, `pytest`
-- Create `requirements.txt` with pinned minimum versions.
+- `requirements.txt`: one package per line, each with a pinned minimum version, listing every non-standard-library package the app imports. Streamlit Community Cloud installs this file.
+- `requirements-dev.txt`: starts with `-r requirements.txt`, then adds `pytest` and any other dev-only tools (such as the PDF libraries used by `tools/export_code_pdf.py`).
 - Check the installed Streamlit version before using newer APIs (e.g., `st.fragment(run_every=...)`). If an API is unavailable, use a working fallback and note it in the README.
 
 ---
@@ -48,9 +56,11 @@ The assignment requires an interactive Python application that functions as a **
 turbojet_lab/
 ├── SPEC.md                  # this file
 ├── CLAUDE.md                # short pointer to SPEC.md + phase progress log
-├── README.md                # how to install and run; feature overview
+├── README.md                # how to install and run; Python version; app and GitHub links; feature overview
 ├── THEORY.md                # plain-language walkthrough of every equation and where it lives in code
-├── requirements.txt
+├── app.py                   # Streamlit entry point / main menu: `streamlit run app.py`
+├── requirements.txt         # runtime packages only (what Streamlit Community Cloud installs)
+├── requirements-dev.txt     # -r requirements.txt + pytest and other dev-only tools
 ├── thermo/                  # PHYSICS ONLY — must never import streamlit or plotly
 │   ├── __init__.py
 │   ├── constants.py         # gas properties, fuel properties, limits, defaults
@@ -64,22 +74,28 @@ turbojet_lab/
 ├── game/
 │   ├── missions.py          # mission definitions, success criteria, scoring
 │   └── scoring.py           # engineering-based performance feedback
-├── ui/
-│   ├── app.py               # Streamlit entry point / main menu
+├── ui/                      # all UI code except the entry point
 │   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation
+│   │                        #   (registered from app.py with st.navigation / st.Page)
 │   ├── engine_diagram.py    # animated engine cross-section (HTML/SVG/Canvas component)
 │   └── plots.py             # T-s, P-v, gauges, Sankey, station table
 ├── analysis/
-│   ├── validation.py        # runs all validation checks, writes results/validation_report.md
-│   └── investigations.py    # parameter sweeps, writes PNG + CSV to results/
-├── results/                 # generated figures, CSVs, validation report
+│   ├── validation.py        # runs all validation checks; offline run writes results/validation_report.md
+│   └── investigations.py    # parameter sweeps; offline run writes PNG + CSV to results/
+├── results/                 # generated figures, CSVs, validation report (committed)
+├── tools/
+│   └── export_code_pdf.py   # builds submission/source_code.pdf
+├── submission/              # source_code.pdf for the instructor (generated)
 └── tests/
     ├── test_components.py
     ├── test_engine.py
     ├── test_conservation.py
     ├── test_analytical.py
+    ├── test_submission.py   # enforces the Section 13 rules
     └── test_missions.py
 ```
+
+Streamlit only auto-discovers a `pages/` folder that sits next to the entry script. Because `app.py` is at the root and the pages live in `ui/pages/`, `app.py` registers them explicitly with `st.navigation` and `st.Page`.
 
 ---
 
@@ -201,7 +217,7 @@ The cycle itself is steady (SSSF). For game feel, add a **quasi-steady** throttl
 
 ## 6. Validation (`analysis/validation.py`, `tests/`) — this is 25% of the grade
 
-All checks must be automated tests **and** written to `results/validation_report.md` with numbers in tables.
+All checks must be automated tests **and** written to `results/validation_report.md` with numbers in tables. The report is written by the offline command `python -m analysis.validation`, and the result is committed. The app's Validation page runs the same checks in memory and never writes files (Section 13).
 
 1. **Mass conservation:** ṁ_out − (ṁ_a + ṁ_f) = 0 to machine precision, for ≥ 200 random valid input sets.
 2. **Whole-engine energy balance:** ṁ_a·(cp_c·T0 + V0²/2000) + ṁ_f·η_b·LHV = (ṁ_a + ṁ_f)·(cp_h·T6 + V6²/2000). Report the relative residual (expect ~1e-12) over ≥ 200 random input sets.
@@ -246,8 +262,8 @@ Return structured warnings (severity: info / caution / critical, message, affect
 
 Overall look: a dark "engine test cell control room" theme — think instrument panel, not a homework form. Use a consistent color scale for temperature everywhere (blue = cold → orange → white-hot).
 
-### 8.1 Main menu (`app.py`)
-Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available.
+### 8.1 Main menu (`app.py` at the repo root)
+The app starts with `streamlit run app.py` from the repo root (Section 13). Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available.
 
 ### 8.2 Shared engine view (used by Free Play and Missions)
 - **Animated engine cross-section** (`engine_diagram.py`): a side view of a turbojet (inlet cone, compressor stages, combustor cans, turbine stages, nozzle) drawn with SVG or HTML Canvas via `streamlit.components.v1.html`. Each section is colored by its local temperature. Animated flow particles move through the engine with speed proportional to local velocity, density increasing through the compressor. Rotating blades spin at a rate proportional to spool level. A flame glow in the combustor scales with fuel flow. An exhaust plume length scales with V6. Station labels 0, 2, 3, 4, 5, 6 are clickable or hoverable to show station properties.
@@ -282,13 +298,13 @@ Select two or more saved cases (or preset comparisons, e.g., "cold air vs two-ga
 Renders every governing equation (LaTeX via `st.latex`), the full assumption list from 4.1, and the quasi-steady note for spool-up.
 
 ### 8.8 Validation page
-Runs the Section 6 checks and displays pass/fail with residual values and plots (e.g., numerical vs analytical r_p,opt curve).
+Runs the Section 6 checks in memory, reusing the check functions in `analysis/validation.py`, and displays pass/fail with residual values and plots (e.g., numerical vs analytical r_p,opt curve). It does not write the report file.
 
 ---
 
 ## 9. Investigations (`analysis/investigations.py`)
 
-Generate publication-quality Matplotlib figures (PNG, 300 dpi, labeled axes with units, legends) plus CSV data into `results/`. Each investigation must vary at least one parameter with multiple curves for a second parameter.
+Generate publication-quality Matplotlib figures (PNG, 300 dpi, labeled axes with units, legends) plus CSV data into `results/`. They are generated offline with `python -m analysis.investigations`, and the outputs are committed, so the deployed app never has to write them. Each investigation must vary at least one parameter with multiple curves for a second parameter.
 
 1. **Pressure ratio effect:** specific thrust and TSFC vs r_p for T4 = 1200, 1400, 1600, 1800 K (the classic carpet). Mark the analytical optimum.
 2. **Turbine inlet temperature effect:** thrust, TSFC, and η_th vs T4 for several r_p.
@@ -309,9 +325,9 @@ Also write `results/investigations_summary.md` with one short paragraph per inve
 3. **Phase 3 — Basic UI:** main menu, Free Play with controls, station table, T-s/P-v diagrams, gauges, warnings.
 4. **Phase 4 — Animation & visuals:** animated engine cross-section, Sankey diagram, spool-up time simulation, theme polish.
 5. **Phase 5 — Game layer:** missions, scoring, debriefs, Comparison Lab, Theory and Validation pages, `tests/test_missions.py`.
-6. **Phase 6 — Documentation:** README.md, THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report.
+6. **Phase 6 — Documentation:** complete the README.md (begun in Rev 1 with the Section 13 contents), THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report. Rebuild `submission/source_code.pdf` with `python tools/export_code_pdf.py`.
 
-After each phase, update the progress log in CLAUDE.md and summarize what was built, what was tested, and anything the user should review.
+After each phase, update the progress log in CLAUDE.md and summarize what was built, what was tested, and anything the user should review. Every phase must keep the Section 13 rules satisfied (`tests/test_submission.py` passes).
 
 ---
 
@@ -330,3 +346,21 @@ After each phase, update the progress log in CLAUDE.md and summarize what was bu
 ## 12. THEORY.md (for the student's demo preparation)
 
 Write THEORY.md as a study guide for the student who will present this project: walk through each component in order, show its governing equation, explain the physical meaning in plain language, state which assumption it relies on, and give the file and function name where it is implemented. End with a "likely demo questions" section (e.g., "Why does thrust have a maximum with pressure ratio?", "Why is propulsive efficiency undefined in a static test?", "How do you know energy is conserved?") with concise answers.
+
+---
+
+## 13. Submission and deployment requirements (from the instructor, Rev 1)
+
+The instructor runs the app with `streamlit run app.py`, and it is deployed on Streamlit Community Cloud. Both rely on the following rules.
+
+1. **Entry point.** The app starts with `streamlit run app.py` from the repo root. `app.py` sits at the root, and the rest of the UI code stays in `ui/`. Streamlit puts the entry script's folder on `sys.path`, so `import thermo` (and `ui`, `game`, `analysis`) work with no `sys.path` changes in the code.
+2. **Requirements files.** `requirements.txt` has one package per line, listing every non-standard-library package the app imports, each with a pinned minimum version. `pytest` and all other dev-only tools go in `requirements-dev.txt`.
+3. **Deployment-safe code.**
+   - No absolute paths. Build file paths from `Path(__file__)`.
+   - Nothing Windows-only: no backslash path literals, no OS-specific commands or libraries. File names must match their imports exactly, because Linux file names are case-sensitive.
+   - No secrets in the repo (`.streamlit/secrets.toml` is git-ignored).
+   - The app must not rely on writing files at runtime. Session state lives in `st.session_state` and figures are rendered in memory. Only the offline scripts (`analysis/`, `tools/`) write files, and their `results/` outputs are committed.
+   - The README records the Python version used for development, so the same version can be selected on Streamlit Community Cloud.
+4. **Source-code PDF.** `tools/export_code_pdf.py` builds `submission/source_code.pdf`. It contains every source file (all `.py` files, `requirements.txt`, `requirements-dev.txt` and `README.md`), each under a file-name heading and with line numbers. The student submits this PDF.
+5. **README.** The README must explain how to run the app locally and must state the Python version. It must also hold placeholders for the live app link and the GitHub repository link.
+6. **Enforcement.** `tests/test_submission.py` checks rules 1 to 5 automatically.

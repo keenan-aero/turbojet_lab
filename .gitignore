@@ -10,3 +10,9 @@ __pycache__/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Secrets (never commit)
+.streamlit/secrets.toml
+
+# Generated submission PDF (rebuild with: python tools/export_code_pdf.py)
+submission/

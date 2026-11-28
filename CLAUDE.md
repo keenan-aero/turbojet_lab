@@ -23,3 +23,8 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - `T_blade_limit` was added to `EngineInputs`.
   - Undefined metrics are None, such as eta_p at V0 = 0.
 - **Environment:** Python 3.12.10 and Git 2.56 were installed with winget. Git identity is set for this repo only.
+
+### SPEC Rev 1: submission requirements (2026-11-28)
+- **What changed:** the instructor's rules are now SPEC Section 13, with a revision-history entry. The entry point is root `app.py`, which registers the `ui/pages/` files with `st.navigation`. `requirements.txt` holds runtime packages only, and dev tools are in `requirements-dev.txt`. `tools/export_code_pdf.py` builds the PDF, the README now exists, and `tests/test_submission.py` enforces the rules.
+- **Decisions:** matplotlib stays in `requirements.txt` because `analysis/` is app-importable code. `submission/` is git-ignored, since the PDF is rebuilt right before submission.
+- **Workflow:** push after every commit. Set up with `pip install -r requirements-dev.txt`. The venv was recreated on 2026-11-28.

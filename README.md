@@ -1,0 +1,83 @@
+# Jet Engine Test Cell
+
+An interactive turbojet test-cell simulator for AME 310 Engineering Thermodynamics
+(USC, Fall 2026). The engine is modeled as a chain of steady-state steady-flow
+devices (diffuser, compressor, combustor, turbine and nozzle). The physics lives in
+the `thermo/` package, which is kept separate from the Streamlit interface.
+
+- **Live app:** _(add the Streamlit Community Cloud link here)_
+- **GitHub repository:** _(add the GitHub link here)_
+
+## Python version
+
+Developed and tested with **Python 3.12.10**. When deploying on Streamlit Community
+Cloud, choose **Python 3.12** under *Advanced settings*.
+
+Package versions used in testing: numpy 2.5.5, scipy 1.18.1, pandas 3.1.1,
+matplotlib 3.11.2, plotly 7.2.0, streamlit 1.67.0. `requirements.txt` gives the
+minimum versions.
+
+## Run the app locally
+
+Run these commands from the repo root.
+
+Windows (PowerShell):
+
+```
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+macOS or Linux:
+
+```
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The app opens in your browser at http://localhost:8501. If PowerShell blocks
+`Activate.ps1`, you can skip activating and run
+`.venv\Scripts\python -m streamlit run app.py` instead.
+
+## Development and submission tools
+
+`requirements-dev.txt` adds pytest and the PDF libraries to the runtime packages:
+
+```
+pip install -r requirements-dev.txt
+python -m pytest                    # run the test suite
+python tools/export_code_pdf.py     # build submission/source_code.pdf
+```
+
+The PDF has every source file (all `.py` files, the requirements files and this
+README), each under a file-name heading and with line numbers. Rebuild it right
+before submitting so it matches the final commit.
+
+## Deploying on Streamlit Community Cloud
+
+1. Push the repo to GitHub.
+2. On Streamlit Community Cloud, create an app from the repo: branch `main`, main
+   file `app.py`.
+3. Under *Advanced settings*, choose Python 3.12.
+
+Streamlit Community Cloud installs only `requirements.txt`. The app uses no secrets
+and never writes files while it runs. Generated figures and reports in `results/`
+are made offline and committed.
+
+## Project layout
+
+```
+app.py          Streamlit entry point (streamlit run app.py)
+thermo/         physics only: atmosphere, gas relations, components, cycle, performance
+ui/             interface code other than the entry point
+game/           missions and engineering-based scoring
+analysis/       validation checks and parameter investigations
+results/        generated figures, CSV data and the validation report
+tools/          export_code_pdf.py, which builds the submission PDF
+tests/          pytest suite
+SPEC.md         the project specification
+```
