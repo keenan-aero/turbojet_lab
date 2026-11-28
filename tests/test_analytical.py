@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize_scalar
 
-from helpers import ideal_inputs
+from helpers import MODEL_COMBINATIONS, ideal_inputs, valid_random_cases
 from thermo import EngineInputs, run_cycle
 from thermo.constants import INPUT_RANGES
 
@@ -44,6 +44,32 @@ def test_ideal_efficiency_is_independent_of_altitude():
         assert run_cycle(ideal_inputs(r_p=r_p, altitude=altitude)).performance.eta_th == pytest.approx(
             expected, rel=1e-12
         )
+
+
+# --- Static-test TSFC identity (SPEC Rev 2) -----------------------------------
+
+
+@pytest.mark.parametrize("gas_model, include_fuel_mass", MODEL_COMBINATIONS)
+def test_static_tsfc_identity(gas_model, include_fuel_mass):
+    """At V0 = 0: TSFC = m_dot_f/F = V6/(2*eta_th*LHV), with LHV in J/kg.
+
+    Exact because F = m_e*V6 and eta_th = 0.5*m_e*V6^2/(m_dot_f*LHV), where m_e is
+    the exit mass flow, (1 + f)*m_dot_a or m_dot_a, which cancels.
+    """
+    cases = valid_random_cases(200, seed=17, V0=0.0, gas_model=gas_model, include_fuel_mass=include_fuel_mass)
+    for inputs, result in cases:
+        performance = result.performance
+        tsfc_si = performance.tsfc_kg_per_N_h / 3600.0  # [kg/(N*h)] to [kg/(N*s)]
+        identity = result.stations["6"].V / (2.0 * performance.eta_th * inputs.LHV * 1000.0)  # LHV [kJ/kg] to [J/kg]
+        assert tsfc_si == pytest.approx(identity, rel=1e-12)
+
+
+def test_static_tsfc_identity_does_not_hold_in_flight():
+    """The identity needs V0 = 0; in flight the ram drag m_dot_a*V0 breaks it."""
+    result = run_cycle(EngineInputs(V0=200.0))
+    performance = result.performance
+    identity = result.stations["6"].V / (2.0 * performance.eta_th * 43000.0 * 1000.0)
+    assert performance.tsfc_kg_per_N_h / 3600.0 > 1.1 * identity
 
 
 # --- Optimal pressure ratio (item 6) ------------------------------------------

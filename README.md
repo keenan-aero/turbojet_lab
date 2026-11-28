@@ -6,7 +6,7 @@ devices (diffuser, compressor, combustor, turbine and nozzle). The physics lives
 the `thermo/` package, which is kept separate from the Streamlit interface.
 
 - **Live app:** _(add the Streamlit Community Cloud link here)_
-- **GitHub repository:** _(add the GitHub link here)_
+- **GitHub repository:** https://github.com/keenan-aero/turbojet_lab
 
 ## Python version
 

@@ -14,7 +14,7 @@ Random samples: 250 physically valid operating points per gas-model and fuel-mas
 | 4 | Second law | PASS | No negative entropy generation; s_gen vanishes exactly at unit efficiency for every device. |
 | 5 | Ideal Brayton efficiency | PASS | Largest relative error 9.27e-16 over 21 cases. |
 | 6 | Optimal pressure ratio | PASS | Largest relative difference 5.71e-08 across T4 = 1000 to 2000 K. |
-| 7 | Textbook reference case | SKIPPED (TODO) | TODO: SPEC Section 6 item 7 still holds placeholders. Fill in TEXTBOOK_CASE in analysis/textbook_case.py with the textbook's numbers; this check then runs automatically. |
+| 7 | Textbook reference case | SKIPPED (TODO) | TODO: the textbook numbers are not entered yet. Fill in TEXTBOOK_CASE in analysis/textbook_case.py with the book's numbers; this check then runs automatically. |
 | 8 | Limiting behavior | PASS | (a) pass: thrust 1e-6 K above the critical T4 is at most 1.69 N. (b) pass: 15 sweeps, none decreasing. (c) pass: thrust falls monotonically from 0 to 20 km. |
 | 9 | Spool-up solver stability | PASS | Largest relative change 1.45e-08 (limit 1e-03). |
 
@@ -157,9 +157,9 @@ Random samples: 250 physically valid operating points per gas-model and fuel-mas
 
 ## 7. Textbook reference case
 
-**Criterion:** Reproduce the ideal jet-propulsion cycle example from Cengel & Boles.
+**Criterion:** Reproduce the ideal jet-propulsion cycle example from Borgnakke & Sonntag, Fundamentals of Thermodynamics, 10th ed.
 
-**Result: SKIPPED (TODO).** TODO: SPEC Section 6 item 7 still holds placeholders. Fill in TEXTBOOK_CASE in analysis/textbook_case.py with the textbook's numbers; this check then runs automatically.
+**Result: SKIPPED (TODO).** TODO: the textbook numbers are not entered yet. Fill in TEXTBOOK_CASE in analysis/textbook_case.py with the book's numbers; this check then runs automatically.
 
 - Textbook numbers are never invented; the check waits for the values from the book.
 

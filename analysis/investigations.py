@@ -40,7 +40,10 @@ from analysis.validation import ideal_cycle_inputs, optimal_pressure_ratio
 from thermo import EngineInputs, run_cycle
 from thermo.atmosphere import isa_temperature
 from thermo.constants import (
+    G_PER_KG,
+    J_PER_KJ,
     K_AIR,
+    LHV_JET_A,
     SCRIPTED_DURATION,
     SCRIPTED_THROTTLE_SCHEDULE,
     T_BLADE_LIMIT_DEFAULT,
@@ -73,6 +76,7 @@ TROPOPAUSE = 11000.0  # m
 DELTA_T_SWEEP = np.linspace(-30.0, 30.0, 61)  # K
 HOT_DAY_PRESSURE_RATIOS = (8.0, 12.0, 20.0)  # -
 HOT_DAY_T4 = T_BLADE_LIMIT_DEFAULT  # K, engine held at its blade-temperature limit
+HOT_DAY_REFERENCE_PRESSURE_RATIO = 12.0  # -, curve used for the TSFC breakdown in the summary
 SPOOL_TAUS = (0.5, 2.0, 5.0)  # s
 RISE_FRACTION = 0.95  # -, fraction of the thrust step used for the rise time
 TSFC_AXIS_HEADROOM = 1.25  # -, TSFC axis top relative to the largest TSFC at T4 = 2000 K
@@ -228,6 +232,54 @@ def no_thrust_T4(**overrides):
 def _percent(new, old):
     """Return the percent change from old to new."""
     return 100.0 * (new / old - 1.0)
+
+
+def static_tsfc_identity(V6, eta_th, LHV=LHV_JET_A):
+    """Return static-test TSFC from the jet velocity and thermal efficiency.
+
+    Valid only at V0 = 0, where F = m_e*V6 and eta_th = 0.5*m_e*V6^2/(m_dot_f*LHV), so
+    TSFC = m_dot_f/F = V6/(2*eta_th*LHV) exactly (tests/test_analytical.py).
+
+    Inputs:
+        V6: jet velocity [m/s].
+        eta_th: thermal efficiency [-].
+        LHV: fuel lower heating value [kJ/kg].
+    Output:
+        TSFC [g/(kN*s)].
+    Equation:
+        TSFC = V6/(2*eta_th*LHV*1000) [kg/(N*s)], times 1e6 for [g/(kN*s)].
+    """
+    return V6 / (2.0 * eta_th * LHV * J_PER_KJ) * G_PER_KG * N_PER_KN  # [kg/(N*s)] to [g/(kN*s)]
+
+
+def identity_breakdown(start, end):
+    """Split a static TSFC change into its jet-velocity and thermal-efficiency parts.
+
+    Inputs:
+        start, end: rows (Series) with V6_m_s, eta_th and tsfc_g_per_kN_s at V0 = 0.
+    Output:
+        Dict of percent changes: "V6", "eta_th" and "tsfc", where
+        (1 + tsfc/100) = (1 + V6/100)/(1 + eta_th/100) by the identity.
+    Equation:
+        TSFC = V6/(2*eta_th*LHV).
+    """
+    return {
+        "V6": _percent(end["V6_m_s"], start["V6_m_s"]),
+        "eta_th": _percent(end["eta_th"], start["eta_th"]),
+        "tsfc": _percent(end["tsfc_g_per_kN_s"], start["tsfc_g_per_kN_s"]),
+    }
+
+
+def _breakdown_text(changes):
+    """Describe an identity breakdown, e.g. "V6 +12.0 % and eta_th +3.0 %, so TSFC +8.7 %"."""
+    return f"V6 {changes['V6']:+.1f} % and eta_th {changes['eta_th']:+.1f} %, so TSFC {changes['tsfc']:+.1f} %"
+
+
+IDENTITY_TEXT = (
+    "In a static test TSFC = V6/(2*eta_th*LHV) exactly (thrust is m_e*V6 and the jet kinetic energy is "
+    "eta_th times the fuel energy), so TSFC rises whenever the jet speeds up faster than the thermal "
+    "efficiency improves."
+)
 
 
 def _span(values, fmt):
@@ -516,6 +568,9 @@ def turbine_inlet_temperature_effect(T4_values=T4_SWEEP, pressure_ratios=T4_SWEE
     reference_curve = data[(data["r_p"] == reference) & data["valid"]]
     lowest, highest = pressure_ratios[0], pressure_ratios[-1]
     below_range = " (below the plotted range)" if limits[lowest] < T4_values[0] else ""
+    climb = identity_breakdown(
+        reference_curve.loc[reference_curve["tsfc_g_per_kN_s"].idxmin()], reference_curve.iloc[-1]
+    )
     summary = (
         f"Thrust rises steadily with T4 at every pressure ratio (panel a; at r_p = {reference:g} from "
         f"{reference_curve['thrust_kN'].iloc[0]:.1f} kN at {reference_curve['T4_K'].iloc[0]:.0f} K to "
@@ -525,9 +580,10 @@ def turbine_inlet_temperature_effect(T4_values=T4_SWEEP, pressure_ratios=T4_SWEE
         f"{limits[lowest]:.0f} K at r_p = {lowest:g}{below_range} to {limits[highest]:.0f} K at r_p = {highest:g}, "
         "because a higher pressure ratio needs more turbine work. Thermal efficiency (panel c) also rises with T4, since the fixed component losses become "
         "a smaller part of the cycle. TSFC (panel b) instead has a minimum a little above the no-thrust limit "
-        f"(at T4 = {tsfc_minimum[reference][0]:.0f} K for r_p = {reference:g}) and then climbs: in a static test, "
-        "thrust grows with the jet velocity while the fuel needed grows roughly with the jet kinetic energy (V6^2), so each "
-        f"extra newton costs more fuel. At {T4_values[-1]:.0f} K, raising r_p from {lowest:g} to {highest:g} cuts "
+        f"(at T4 = {tsfc_minimum[reference][0]:.0f} K for r_p = {reference:g}) and then climbs. {IDENTITY_TEXT} "
+        f"From that minimum to {T4_values[-1]:.0f} K at r_p = {reference:g}: {_breakdown_text(climb)}. Near the "
+        "no-thrust limit the opposite happens: eta_th falls toward zero like V6^2 while V6 falls only linearly, so "
+        f"TSFC shoots up. At {T4_values[-1]:.0f} K, raising r_p from {lowest:g} to {highest:g} cuts "
         f"TSFC from {hottest['tsfc_g_per_kN_s'].iloc[0]:.1f} to {hottest['tsfc_g_per_kN_s'].iloc[-1]:.1f} g/(kN*s). "
         f"The blade limit ({T_BLADE_LIMIT_DEFAULT:.0f} K) caps how much thrust T4 can buy."
     )
@@ -539,7 +595,7 @@ def turbine_inlet_temperature_effect(T4_values=T4_SWEEP, pressure_ratios=T4_SWEE
         figure=figure,
         settings=f"Static, sea level, m_dot_a = 50 kg/s, SPEC 4.2 default efficiencies. TSFC axis clipped at {tsfc_top:.0f} g/(kN*s); TSFC grows without bound as thrust goes to 0.",
         summary=summary,
-        facts={"no_thrust_T4": limits, "tsfc_minimum": tsfc_minimum},
+        facts={"no_thrust_T4": limits, "tsfc_minimum": tsfc_minimum, "tsfc_climb": climb},
     )
 
 
@@ -746,10 +802,14 @@ def flight_condition_effects(altitudes=ALTITUDE_SWEEP, speeds=FLIGHT_SPEEDS, spe
         handles = [color_key(color, f"V0 = {V0:g} m/s") for color, V0 in zip(colors, speeds)]
         legend_below(figure, handles, len(handles))
 
-    def at(V0, altitude, column):
+    def row(V0, altitude):
         rows = altitude_data[(altitude_data["V0_m_s"] == V0) & np.isclose(altitude_data["altitude_m"], altitude)]
-        return float(rows[column].iloc[0])
+        return rows.iloc[0]
 
+    def at(V0, altitude, column):
+        return float(row(V0, altitude)[column])
+
+    static_climb = identity_breakdown(row(0.0, 0.0), row(0.0, CRUISE_ALTITUDE))
     static_11 = 100.0 * at(0.0, CRUISE_ALTITUDE, "thrust_kN") / at(0.0, 0.0, "thrust_kN")
     static_15 = 100.0 * at(0.0, altitudes[-1], "thrust_kN") / at(0.0, 0.0, "thrust_kN")
     tsfc_static = _percent(at(0.0, CRUISE_ALTITUDE, "tsfc_g_per_kN_s"), at(0.0, 0.0, "tsfc_g_per_kN_s"))
@@ -767,8 +827,10 @@ def flight_condition_effects(altitudes=ALTITUDE_SWEEP, speeds=FLIGHT_SPEEDS, spe
         "tropopause the temperature is constant, so thrust follows density alone. Higher flight speed lowers "
         "thrust at every altitude, since the ram drag m_dot*V0 grows faster than the jet velocity, and raises "
         f"TSFC. With T4 and r_p fixed, TSFC changes little with altitude (panel b): it rises {tsfc_static:.1f} % from "
-        f"sea level to 11 km for a static engine and {fast_phrase} at {speeds[-1]:g} m/s, because colder air needs "
-        "more heat to reach the same T4 and the resulting faster jet turns that heat into thrust less efficiently. "
+        f"sea level to 11 km for a static engine and {fast_phrase} at {speeds[-1]:g} m/s. The static-test identity "
+        "TSFC = V6/(2*eta_th*LHV) explains the static rise: colder air raises the cycle temperature ratio T4/T0, "
+        f"which speeds up the jet more than it improves the thermal efficiency ({_breakdown_text(static_climb)}, "
+        "sea level to 11 km). The identity holds only at V0 = 0; in flight the ram drag changes the bookkeeping. "
         f"At 11 km (panel c), propulsive efficiency climbs from {first['eta_p']:.2f} at {first['V0_m_s']:.0f} m/s to "
         f"{last['eta_p']:.2f} at {last['V0_m_s']:.0f} m/s as the flight speed approaches the jet speed, thermal "
         f"efficiency rises slightly with ram compression ({first['eta_th']:.2f} to {last['eta_th']:.2f}), and overall "
@@ -783,7 +845,7 @@ def flight_condition_effects(altitudes=ALTITUDE_SWEEP, speeds=FLIGHT_SPEEDS, spe
         figure=figure,
         settings="SPEC 4.2 defaults (r_p = 12, T4 = 1400 K), ISA day; m_dot_a = 50 kg/s at sea-level density, scaled with ambient density (scale_mass_flow_with_density on).",
         summary=summary,
-        facts={"tsfc_static_percent": tsfc_static, "tsfc_fast_percent": tsfc_fast},
+        facts={"tsfc_static_percent": tsfc_static, "tsfc_fast_percent": tsfc_fast, "static_climb": static_climb},
     )
 
 
@@ -848,20 +910,24 @@ def hot_cold_day(delta_T_values=DELTA_T_SWEEP, pressure_ratios=HOT_DAY_PRESSURE_
     cold_gain = [change(r_p, "fixed", "thrust_kN", cold) for r_p in pressure_ratios]
     tsfc_hot = [change(r_p, "fixed", "tsfc_g_per_kN_s", hot) for r_p in pressure_ratios]
     grows = all(later < earlier for earlier, later in zip(fixed_loss, fixed_loss[1:]))
-    if max(tsfc_hot) < 0:
-        tsfc_sentence = (
-            f"TSFC falls slightly on hot days ({_span(tsfc_hot, '+.1f')} % at +{hot:.0f} K, panel b): the hotter "
-            "compressor-exit air needs less fuel to reach the capped T4, and in a static test the slower jet makes "
-            "each newton with less kinetic energy (the same effect as the TSFC rise with T4 in investigation 2), so "
-            "the fuel saving outpaces the thrust loss. "
-        )
-    elif min(tsfc_hot) > 0:
-        tsfc_sentence = (
-            f"TSFC rises on hot days ({_span(tsfc_hot, '+.1f')} % at +{hot:.0f} K, panel b): the thrust falls "
-            "faster than the fuel saved by the hotter compressor-exit air. "
-        )
-    else:
-        tsfc_sentence = f"TSFC changes by {_span(tsfc_hot, '+.1f')} % at +{hot:.0f} K (panel b). "
+    reference = HOT_DAY_REFERENCE_PRESSURE_RATIO if HOT_DAY_REFERENCE_PRESSURE_RATIO in pressure_ratios else pressure_ratios[0]
+    reference_curve = data[(data["r_p"] == reference) & (data["air_flow"] == "fixed")]
+    offsets = reference_curve["delta_T_amb_K"].to_numpy()
+    hot_day = identity_breakdown(
+        reference_curve.iloc[int(np.argmin(np.abs(offsets)))], reference_curve.iloc[int(np.argmin(np.abs(offsets - hot)))]
+    )
+    direction = "falls slightly" if max(tsfc_hot) < 0 else "rises" if min(tsfc_hot) > 0 else "changes"
+    jet_versus_efficiency = (
+        "the jet slows down more than the thermal efficiency drops"
+        if hot_day["V6"] < hot_day["eta_th"]
+        else "the thermal efficiency drops more than the jet slows down"
+    )
+    tsfc_sentence = (
+        f"TSFC {direction} on hot days ({_span(tsfc_hot, '+.1f')} % at +{hot:.0f} K, panel b). By the static-test "
+        f"identity TSFC = V6/(2*eta_th*LHV), this is because {jet_versus_efficiency}: at r_p = {reference:g}, "
+        f"{_breakdown_text(hot_day)}. A hot day lowers the cycle temperature ratio T4/T0, the mirror image of "
+        "climbing to altitude in investigation 4. "
+    )
     summary = (
         f"With T4 held at the {T4:.0f} K blade limit, a hot day costs thrust at every pressure ratio (panel a). A "
         f"+{hot:.0f} K day cuts static thrust by {_span([-x for x in fixed_loss], '.1f')} % with a fixed air mass "
@@ -886,7 +952,13 @@ def hot_cold_day(delta_T_values=DELTA_T_SWEEP, pressure_ratios=HOT_DAY_PRESSURE_
         figure=figure,
         settings=f"Static, sea level, T4 = {T4:.0f} K (blade limit), SPEC 4.2 default efficiencies; m_dot_a = 50 kg/s fixed, or scaled with ambient density.",
         summary=summary,
-        facts={"fixed_loss": fixed_loss, "scaled_loss": scaled_loss, "cold_gain": cold_gain, "tsfc_hot": tsfc_hot},
+        facts={
+            "fixed_loss": fixed_loss,
+            "scaled_loss": scaled_loss,
+            "cold_gain": cold_gain,
+            "tsfc_hot": tsfc_hot,
+            "hot_day_breakdown": hot_day,
+        },
     )
 
 

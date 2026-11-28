@@ -9,7 +9,12 @@ from pathlib import Path
 import pytest
 
 from analysis import validation
-from analysis.textbook_case import TEXTBOOK_CASE, TextbookCase
+from analysis.textbook_case import (
+    EFFICIENCY_OVER_HEAT_INPUT,
+    EFFICIENCY_OVER_KE_GAIN,
+    TEXTBOOK_CASE,
+    TextbookCase,
+)
 from thermo import run_cycle
 from thermo.atmosphere import ambient_conditions
 
@@ -177,6 +182,7 @@ def synthetic_case(**changes):
         "expected_V6": result.stations["6"].V,
         "expected_propulsive_power": result.performance.thrust * probe.V0 / 1000.0,
         "expected_propulsive_efficiency": result.performance.eta_o,
+        "propulsive_efficiency_definition": EFFICIENCY_OVER_HEAT_INPUT,
     }
     expected.update(changes)
     return TextbookCase(**values, **expected)
@@ -201,6 +207,26 @@ def test_textbook_check_fails_on_a_wrong_temperature():
     case = synthetic_case()
     wrong = dict(case.expected_T, **{"3": case.expected_T["3"] * 1.05})
     assert validation.check_textbook_case(synthetic_case(expected_T=wrong)).status == validation.FAIL
+
+
+def test_kinetic_energy_definition_compares_with_eta_p():
+    probe = run_cycle(validation.textbook_inputs(synthetic_case()))
+    case = synthetic_case(
+        expected_propulsive_efficiency=probe.performance.eta_p,
+        propulsive_efficiency_definition=EFFICIENCY_OVER_KE_GAIN,
+    )
+    result = validation.check_textbook_case(case)
+    assert result.status == validation.PASS
+    assert any("eta_p" in row[0] for row in result.tables[0].rows)
+    # The same number under the heat-input definition is compared with eta_o, and fails.
+    wrong = synthetic_case(expected_propulsive_efficiency=probe.performance.eta_p)
+    assert validation.check_textbook_case(wrong).status == validation.FAIL
+
+
+def test_unset_efficiency_definition_fails_with_instructions():
+    result = validation.check_textbook_case(synthetic_case(propulsive_efficiency_definition=None))
+    assert result.status == validation.FAIL
+    assert any("propulsive_efficiency_definition" in note for note in result.notes)
 
 
 def test_textbook_check_is_skipped_without_numbers():

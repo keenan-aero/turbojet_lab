@@ -9,6 +9,7 @@
 |---|---|---|
 | 0 | 2026-11-07 | Original specification, used for Phase 1. |
 | 1 | 2026-11-28 | Added the instructor's submission requirements as Section 13. The entry point is now `app.py` at the repo root, started with `streamlit run app.py`. `requirements.txt` lists only runtime packages, and `pytest` and other dev tools move to `requirements-dev.txt`. Added deployment-safe code rules, `tools/export_code_pdf.py` (which builds `submission/source_code.pdf`), and the README contents. Sections 2, 3, 6, 8.1, 8.8, 9 and 10 now match. |
+| 2 | 2026-11-28 | Corrected the course textbook to Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed. (Section 6 item 7). The student enters the textbook case in `analysis/textbook_case.py`, including which propulsive-efficiency definition the book uses. Added the static-test identity TSFC = V6/(2·η_th·LHV): it is tested (Section 6) and used to explain the TSFC trends in the investigations summary (Section 9) and THEORY.md (Section 12). |
 
 ---
 
@@ -225,7 +226,7 @@ All checks must be automated tests **and** written to `results/validation_report
 4. **Second law:** s_gen ≥ 0 for every adiabatic component across random inputs; s_gen = 0 exactly when that component's efficiency = 1.
 5. **Analytical: ideal Brayton efficiency.** With all efficiencies = 1, V0 = 0, cold-air, no fuel mass: η_th must equal 1 − 1/r_p^((k−1)/k).
 6. **Analytical: optimal pressure ratio.** Same ideal static conditions: specific thrust is maximized at r_p,opt = (T4/T2)^(k/(2(k−1))). Find the numerical optimum with `scipy.optimize.minimize_scalar` and compare.
-7. **Textbook reference case.** Reproduce the ideal jet-propulsion cycle example from Çengel & Boles (gas power cycles chapter). Inputs and expected outputs are below — **if this section still contains placeholders, stop and ask the user to fill them in; never invent textbook numbers.**
+7. **Textbook reference case.** Reproduce the ideal air-standard jet-propulsion cycle example from Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed. (Rev 2). The student enters the inputs and expected outputs in `analysis/textbook_case.py` (`TEXTBOOK_CASE`), along with the book's propulsive-efficiency definition: W_P/Q_in is compared with η_o, and W_P/ΔKE with η_p. Until that is done, the check is reported as SKIPPED and its test is skipped with a TODO. **Never invent textbook numbers.** The template below records what is needed:
    ```
    TEXTBOOK REFERENCE CASE (user fills in from the textbook)
    Edition / example number: ______
@@ -236,6 +237,8 @@ All checks must be automated tests **and** written to `results/validation_report
    ```
 8. **Limiting behavior:** thrust → 0 as T4 approaches the temperature where turbine work just balances compressor work; higher η values never reduce thrust; higher altitude reduces thrust at fixed ṁ settings.
 9. **Spool-up solver stability** (Section 5).
+
+Also tested (Rev 2): the **static-test TSFC identity** TSFC = ṁ_f/F = V6/(2·η_th·LHV) at V0 = 0, with LHV in J/kg. It is exact, because F = ṁ_e·V6 and η_th = ½·ṁ_e·V6²/(ṁ_f·LHV), where ṁ_e is the exit mass flow. `tests/test_analytical.py` checks it over random static inputs for every gas-model and fuel-mass combination.
 
 The UI must have a "Validation" page that runs these checks live and shows pass/fail with residual values.
 
@@ -314,7 +317,7 @@ Generate publication-quality Matplotlib figures (PNG, 300 dpi, labeled axes with
 6. **Gas model comparison:** cold-air standard vs two-gas model — percent difference in thrust and TSFC across r_p.
 7. **Spool-up response:** time histories for τ = 0.5, 2, 5 s.
 
-Also write `results/investigations_summary.md` with one short paragraph per investigation describing the trend and the physical reason behind it.
+Also write `results/investigations_summary.md` with one short paragraph per investigation describing the trend and the physical reason behind it. Use the static-test identity TSFC = V6/(2·η_th·LHV) (Section 6) to explain the static TSFC trends with T4 (investigation 2), altitude (investigation 4) and hot days (investigation 5).
 
 ---
 
@@ -345,7 +348,7 @@ After each phase, update the progress log in CLAUDE.md and summarize what was bu
 
 ## 12. THEORY.md (for the student's demo preparation)
 
-Write THEORY.md as a study guide for the student who will present this project: walk through each component in order, show its governing equation, explain the physical meaning in plain language, state which assumption it relies on, and give the file and function name where it is implemented. End with a "likely demo questions" section (e.g., "Why does thrust have a maximum with pressure ratio?", "Why is propulsive efficiency undefined in a static test?", "How do you know energy is conserved?") with concise answers.
+Write THEORY.md as a study guide for the student who will present this project: walk through each component in order, show its governing equation, explain the physical meaning in plain language, state which assumption it relies on, and give the file and function name where it is implemented. Derive the static-test identity TSFC = V6/(2·η_th·LHV) and use it to explain why static TSFC has a minimum in T4 and then rises, why it falls slightly on hot days at a fixed T4, and why it rises with altitude at fixed T4 and r_p. End with a "likely demo questions" section (e.g., "Why does thrust have a maximum with pressure ratio?", "Why is propulsive efficiency undefined in a static test?", "How do you know energy is conserved?") with concise answers.
 
 ---
 

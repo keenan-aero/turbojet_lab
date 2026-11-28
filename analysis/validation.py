@@ -34,7 +34,12 @@ import numpy as np
 import scipy
 from scipy.optimize import brentq, minimize_scalar
 
-from analysis.textbook_case import TEXTBOOK_CASE
+from analysis.textbook_case import (
+    EFFICIENCY_DEFINITIONS,
+    EFFICIENCY_OVER_HEAT_INPUT,
+    EFFICIENCY_OVER_KE_GAIN,
+    TEXTBOOK_CASE,
+)
 from thermo import EngineInputs, run_cycle
 from thermo.atmosphere import altitude_for_pressure, isa_temperature
 from thermo.constants import (
@@ -51,6 +56,8 @@ from thermo.gas import gas_properties
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPORT_PATH = REPO_ROOT / "results" / "validation_report.md"
+
+TEXTBOOK_NAME = "Borgnakke & Sonntag, Fundamentals of Thermodynamics, 10th ed."
 
 PASS = "pass"
 FAIL = "fail"
@@ -743,32 +750,60 @@ def textbook_inputs(case):
     )
 
 
-def check_textbook_case(case=TEXTBOOK_CASE):
-    """SPEC 6.7: reproduce the Cengel & Boles ideal jet-propulsion example.
+def _propulsive_efficiency_comparison(case, performance):
+    """Pick the model efficiency that matches the book's propulsive-efficiency formula.
 
     Inputs:
-        case: TextbookCase, or None while SPEC 6.7 still holds placeholders.
+        case: TextbookCase with expected_propulsive_efficiency set.
+        performance: Performance of the model run.
+    Output:
+        (row label, model value or None, note or None); the value is None when the
+        case does not say which definition the book uses.
+    Equations:
+        W_P/Q_in = F*V0/(m_dot_f*LHV) = eta_o;  W_P/dKE = F*V0/dKE = eta_p.
+    """
+    if case.propulsive_efficiency_definition == EFFICIENCY_OVER_HEAT_INPUT:
+        return "propulsive efficiency, W_P/Q_in = eta_o [-]", performance.eta_o, None
+    if case.propulsive_efficiency_definition == EFFICIENCY_OVER_KE_GAIN:
+        return "propulsive efficiency, W_P/dKE = eta_p [-]", performance.eta_p, None
+    return (
+        "propulsive efficiency (definition not set) [-]",
+        None,
+        "Set propulsive_efficiency_definition in analysis/textbook_case.py to the book's formula "
+        f"({' or '.join(EFFICIENCY_DEFINITIONS)}).",
+    )
+
+
+def check_textbook_case(case=TEXTBOOK_CASE):
+    """SPEC 6.7: reproduce the Borgnakke & Sonntag (10th ed.) ideal jet-propulsion example.
+
+    Inputs:
+        case: TextbookCase, or None until the book's numbers are entered.
     Output:
         CheckResult; SKIPPED when case is None.
     Equations:
-        Propulsive power W_P = F*V0; the textbook's propulsive efficiency W_P/Q_in is
-        compared with eta_o = F*V0/(m_dot_f*LHV) (see analysis/textbook_case.py).
+        Propulsive power W_P = F*V0. The book's propulsive efficiency is compared with
+        eta_o (if defined as W_P/Q_in) or eta_p (if defined as W_P/dKE), as the case
+        states (see analysis/textbook_case.py).
     """
     if case is None:
         return CheckResult(
             item=7,
             title="Textbook reference case",
             status=SKIPPED,
-            criterion="Reproduce the ideal jet-propulsion cycle example from Cengel & Boles.",
+            criterion=f"Reproduce the ideal jet-propulsion cycle example from {TEXTBOOK_NAME}",
             summary=(
-                "TODO: SPEC Section 6 item 7 still holds placeholders. Fill in TEXTBOOK_CASE in "
-                "analysis/textbook_case.py with the textbook's numbers; this check then runs automatically."
+                "TODO: the textbook numbers are not entered yet. Fill in TEXTBOOK_CASE in "
+                "analysis/textbook_case.py with the book's numbers; this check then runs automatically."
             ),
             notes=("Textbook numbers are never invented; the check waits for the values from the book.",),
         )
 
     result = run_cycle(textbook_inputs(case))
     performance = result.performance
+    notes = [
+        "The model uses cp = 1.005 kJ/(kg*K) (SPEC 4.1); the book uses 1.004, a 0.1 % difference.",
+    ]
     comparisons = [(f"T{station} [K]", expected, result.stations[station].T) for station, expected in case.expected_T.items()]
     if case.expected_V6 is not None:
         comparisons.append(("V6 [m/s]", case.expected_V6, result.stations["6"].V))
@@ -777,7 +812,10 @@ def check_textbook_case(case=TEXTBOOK_CASE):
             ("propulsive power F*V0 [kW]", case.expected_propulsive_power, performance.thrust * case.V0 / W_PER_KW)
         )
     if case.expected_propulsive_efficiency is not None:
-        comparisons.append(("W_P/Q_in = eta_o [-]", case.expected_propulsive_efficiency, performance.eta_o))
+        label, model, note = _propulsive_efficiency_comparison(case, performance)
+        comparisons.append((label, case.expected_propulsive_efficiency, model))
+        if note:
+            notes.append(note)
     rows = []
     for name, expected, model in comparisons:
         error = abs(model - expected) / abs(expected) if model is not None else math.inf
@@ -797,9 +835,7 @@ def check_textbook_case(case=TEXTBOOK_CASE):
                 tuple(rows),
             ),
         ),
-        notes=(
-            "Cengel & Boles define propulsive efficiency as W_P/Q_in, which is this project's overall efficiency eta_o.",
-        ),
+        notes=tuple(notes),
     )
 
 

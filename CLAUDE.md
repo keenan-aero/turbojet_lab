@@ -37,7 +37,10 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - `thermo/atmosphere.altitude_for_pressure()` is a new inverse ISA (no equation changed).
 - **Tests:** 302 pass and 1 is skipped. The new files are `test_validation.py` (including tampered-result negative tests and a no-file-write guard), `test_investigations.py` (checks every trend the summaries state) and `test_textbook_case.py`.
 - **User decision:** the textbook case (SPEC 6.7) is still blank, so `TEXTBOOK_CASE = None`. The test is skipped with a TODO, and the report shows SKIPPED (TODO). Fill in `analysis/textbook_case.py` and it runs automatically.
-- **Interpretation for 6.7:** Cengel & Boles define "propulsive efficiency" as W_P/Q_in, which is this project's eta_o, so the textbook value is compared with eta_o. Textbook state 1 maps to station "0".
+- **Textbook (SPEC Rev 2):** the course text is Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed. (corrected 2026-11-28). The user is filling in `analysis/textbook_case.py` themselves.
+  - Web searches could not confirm the book's propulsive-efficiency definition. The case therefore states it in `propulsive_efficiency_definition`: "W_P/Q_in" is compared with eta_o and "W_P/dKE" with eta_p. If it is unset, the check fails with an instruction.
+  - The B&S solution manual (6th ed., Fig. 12.9) numbers the states 1 = compressor inlet through 5 = nozzle exit, which are model stations 2 to 6. B&S use cp = 1.004, against the model's 1.005.
+- **TSFC identity (SPEC Rev 2):** static TSFC = V6/(2*eta_th*LHV) is tested in `test_analytical.py`. It explains the TSFC trends in investigations 2, 4 and 5, and must be used in THEORY.md (Phase 6).
 - **Investigation choices:** inv4 scales air flow with density, since altitude effects are meaningless at fixed m_dot. inv5 holds T4 at the 1650 K blade limit and shows both fixed and density-scaled air flow. inv3 adds a cruise panel.
 - **Findings worth knowing for the demo:**
   - Static TSFC has a minimum in T4 and then rises.

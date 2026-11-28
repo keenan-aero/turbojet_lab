@@ -98,6 +98,44 @@ def test_summary_has_a_paragraph_and_figure_per_investigation(runs, tmp_path):
         assert len(investigation.summary) > 300
 
 
+# --- Static-test TSFC identity, used to explain TSFC trends (SPEC Rev 2) -----------------------
+
+
+def static_rows(runs):
+    """Yield every static (V0 = 0), valid row the summaries explain with the identity."""
+    yield valid(runs[2].data[""])
+    yield valid(runs[5].data[""])
+    altitude = runs[4].data["altitude"]
+    yield valid(altitude[altitude["V0_m_s"] == 0.0])
+
+
+def test_static_investigation_data_satisfy_the_tsfc_identity(runs):
+    for frame in static_rows(runs):
+        identity = inv.static_tsfc_identity(frame["V6_m_s"], frame["eta_th"])
+        assert np.allclose(frame["tsfc_g_per_kN_s"], identity, rtol=1e-12, atol=0.0)
+
+
+def test_identity_breakdowns_are_consistent_and_match_the_wording(runs):
+    breakdowns = {
+        "T4 climb": runs[2].facts["tsfc_climb"],
+        "altitude": runs[4].facts["static_climb"],
+        "hot day": runs[5].facts["hot_day_breakdown"],
+    }
+    for name, changes in breakdowns.items():
+        ratio = (1.0 + changes["V6"] / 100.0) / (1.0 + changes["eta_th"] / 100.0)
+        assert 1.0 + changes["tsfc"] / 100.0 == pytest.approx(ratio, rel=1e-12), name
+    # Rising T4 and climbing: the jet speeds up faster than eta_th improves, so TSFC rises.
+    for name in ("T4 climb", "altitude"):
+        assert breakdowns[name]["V6"] > breakdowns[name]["eta_th"] > 0.0, name
+        assert breakdowns[name]["tsfc"] > 0.0, name
+    hot = breakdowns["hot day"]
+    if hot["V6"] < hot["eta_th"]:
+        assert "the jet slows down more than the thermal efficiency drops" in runs[5].summary
+        assert hot["tsfc"] < 0.0
+    for number in (2, 4, 5):
+        assert "V6/(2*eta_th*LHV)" in runs[number].summary
+
+
 # --- 1. Pressure ratio ------------------------------------------------------------------------
 
 
