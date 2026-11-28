@@ -11,6 +11,7 @@
 | 1 | 2026-11-28 | Added the instructor's submission requirements as Section 13. The entry point is now `app.py` at the repo root, started with `streamlit run app.py`. `requirements.txt` lists only runtime packages, and `pytest` and other dev tools move to `requirements-dev.txt`. Added deployment-safe code rules, `tools/export_code_pdf.py` (which builds `submission/source_code.pdf`), and the README contents. Sections 2, 3, 6, 8.1, 8.8, 9 and 10 now match. |
 | 2 | 2026-11-28 | Corrected the course textbook to Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed. (Section 6 item 7). The student enters the textbook case in `analysis/textbook_case.py`, including which propulsive-efficiency definition the book uses. Added the static-test identity TSFC = V6/(2·η_th·LHV): it is tested (Section 6) and used to explain the TSFC trends in the investigations summary (Section 9) and THEORY.md (Section 12). |
 | 3 | 2026-11-28 | Phase 4 specifics from the user. (a) The engine cross-section is a side-view cutaway in the style of a technical illustration on the dark theme. It shows an inlet cone, distinct compressor stages that get shorter toward the combustor, combustor cans, turbine stages and a converging-diverging nozzle (the model assumes full expansion). Every section is colored with the T-s temperature scale. The combustor glows orange to white-hot as fuel flow increases. The exhaust plume's length scales with V6 and its color follows T6, with no shock diamonds. Hovering a station label shows its T, P and V. (b) All animation runs client-side in the HTML/JS component (`ui/engine_diagram.js`). Python computes each spool-up transient once with `solve_ivp` when the command changes and sends only the states. The browser plays them back in real time, and Streamlit reruns never drive the animation. (c) As a consequence, the five gauges are drawn inside that component so they follow the playback; they replace the Plotly indicators of Section 8.2. (d) Pause/resume are console buttons that freeze the playback clock. The spool time constant τ is a control. The scripted time history also plays on the engine. (e) The source PDF now includes `.js` files (Section 13). Sections 3, 5, 8.2, 8.3, 8.4 and 13 now match. |
+| 4 | 2026-11-28 | Phase 5 specifics from the user. (a) Every mission must be achievable but not trivial. `tests/test_missions.py` proves each one is achievable with SciPy, and shows that its starting settings do not already pass. (b) Each mission locks the controls it does not allow. (c) Scoring uses only the steady operating point after the spool-up has finished, with engineering criteria, and shows the score breakdown. (d) Every debrief quotes the attempt's numbers. (e) In Engine Diagnosis, the fault must be identifiable from the station table and T-s diagram alone. The faulty component is randomized for each engine, and a wrong guess gets a hint pointing to the right station data. (f) Each player's best score per mission is kept in `st.session_state`, and a mission-select screen shows completion status. (g) The Comparison Lab adds three presets and a one-line physical explanation of the biggest difference. (h) The Theory page groups every equation by component and includes the static TSFC identity. (i) The Validation page caches its results and shows the textbook case as pending. Section 8.5 now records the mission targets, and it corrects the physics in mission 1 (see the note there). |
 
 ---
 
@@ -74,7 +75,8 @@ turbojet_lab/
 │   ├── dynamics.py          # quasi-steady spool-up time simulation
 │   └── checks.py            # operating-limit and physical-validity warnings
 ├── game/
-│   ├── missions.py          # mission definitions, success criteria, scoring
+│   ├── missions.py          # mission definitions, success criteria, scoring, SciPy optimum solvers
+│   ├── diagnosis.py         # Engine Diagnosis: random faults, worked station values, hints
 │   └── scoring.py           # engineering-based performance feedback
 ├── ui/                      # all UI code except the entry point
 │   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation
@@ -95,6 +97,7 @@ turbojet_lab/
     ├── test_conservation.py
     ├── test_analytical.py
     ├── test_submission.py   # enforces the Section 13 rules
+    ├── test_pages.py        # Comparison Lab, Theory and Validation pages
     └── test_missions.py
 ```
 
@@ -289,21 +292,32 @@ All controls unlocked. A **"Run time history"** button runs a scripted throttle 
 Each mission has: briefing text (with the physics hint), locked/unlocked controls, a target, constraints, and a scoring function based **only on engineering criteria**. After each attempt, show a debrief: what was achieved, which constraints were met, the score breakdown, and a one-paragraph physical explanation of why the result happened.
 
 Missions (choose numbers so each is achievable; **verify achievability in `tests/test_missions.py` by solving each mission with SciPy**):
-1. **First Light** — Start the engine and reach stable idle with positive thrust. Teaches why low pressure ratio + low T4 can give no thrust.
+1. **First Light** — Start the engine and reach stable idle with positive thrust. Teaches why low pressure ratio + low T4 can give no thrust. *(Rev 4 note: in this model a **high** pressure ratio at low T4 leaves no thrust, because the turbine must expand the gas below ambient pressure to return the compressor work. At the 900 K idle there is no thrust above r_p ≈ 19.7, while r_p = 2 still gives thrust. The mission starts at r_p = 30 and teaches that.)*
 2. **Takeoff Thrust** — Reach a target static thrust (±2%) without exceeding the blade temperature limit. Score: accuracy to target + temperature margin.
 3. **Fuel Miser** — Hit a target thrust with the lowest possible TSFC by choosing pressure ratio and T4. Score: TSFC relative to the optimum found by the solver.
 4. **Hot Day at Phoenix** — ΔT_amb = +30 K at sea level: achieve the same thrust as mission 2 without overtemperature. Teaches ambient temperature effects.
 5. **Cruise at 11 km** — Altitude 11,000 m, V0 = 250 m/s: maximize overall efficiency while meeting a minimum thrust. Teaches propulsive vs thermal efficiency.
 6. **Engine Diagnosis** — One component has a hidden degraded efficiency. The player inspects station temperatures/pressures, identifies the faulty component, and enters their diagnosis. Score: correct identification + attempts used.
 
+**Mission targets (Rev 4).** Each mission scores out of 100 against the best result found with SciPy. "Unlocked" lists the controls the player may change; every other control is locked (τ is always free because it only changes the animation).
+
+| # | Mission | Fixed conditions | Unlocked | Target and constraints | Score | Pass |
+|---|---|---|---|---|---|---|
+| 1 | First Light | idle (throttle 0 %), starts at r_p = 30 | r_p | positive idle thrust; P5/P0 ≥ 1.2 | 50 for lighting + 50 × idle margin relative to the best r_p | both met |
+| 2 | Takeoff Thrust | sea level, static, standard day | r_p, T4,max, throttle | 45 kN ± 2 %; T4 ≤ 1650 K | 40 × accuracy + 60 × T4 margin relative to the least T4 that makes 45 kN | on target, no overtemperature |
+| 3 | Fuel Miser | sea level, static, full throttle | r_p, T4,max | 35 kN ± 2 %; T3 ≤ 900 K; T4 ≤ 1650 K | 100 × lowest achievable TSFC / TSFC | constraints met, score ≥ 97 |
+| 4 | Hot Day at Phoenix | ΔT_amb = +30 K, sea level, static | r_p, T4,max, throttle | 45 kN ± 2 %; T4 ≤ 1650 K | as mission 2, against the best margin on the hot day | on target, no overtemperature |
+| 5 | Cruise at 11 km | 11 000 m, 250 m/s, air flow follows density, T4,max = 1400 K | r_p, throttle | thrust ≥ 4 kN | 100 × η_o / best achievable η_o | enough thrust, score ≥ 97 |
+| 6 | Engine Diagnosis | 200 m/s at sea level; one random fault: η_d 0.72–0.78, η_c 0.66–0.72, ΔP_b/P3 0.07–0.10, η_t 0.68–0.74 or η_n 0.76–0.82 | none (Advanced hidden) | name the degraded component | 100, 70, 45, 25, 10 for a correct guess 1–5+ | correct identification |
+
 ### 8.6 Comparison Lab
-Select two or more saved cases (or preset comparisons, e.g., "cold air vs two-gas model", "sea level vs 11 km"). Show side-by-side metrics with differences (absolute and %): station pressures and temperatures, mass flows, works, heat input, thrust, TSFC, all efficiencies. Overlay T-s diagrams for the cases.
+Select two or more saved cases (or preset comparisons: sea level static vs 11 km cruise, cold-air vs two-gas model, η_c 0.85 vs 0.70; Rev 4). Give a one-line physical explanation of the biggest difference for each case. Show side-by-side metrics with differences (absolute and %): station pressures and temperatures, mass flows, works, heat input, thrust, TSFC, all efficiencies. Overlay T-s diagrams for the cases.
 
 ### 8.7 Theory & Assumptions page
-Renders every governing equation (LaTeX via `st.latex`), the full assumption list from 4.1, and the quasi-steady note for spool-up.
+Renders every governing equation (LaTeX via `st.latex`), grouped by component with station numbers and the implementing file and function (Rev 4). Also shows the full assumption list from 4.1, the static TSFC identity, and the quasi-steady note for spool-up.
 
 ### 8.8 Validation page
-Runs the Section 6 checks in memory, reusing the check functions in `analysis/validation.py`, and displays pass/fail with residual values and plots (e.g., numerical vs analytical r_p,opt curve). It does not write the report file.
+Runs the Section 6 checks in memory, reusing the check functions in `analysis/validation.py`, and displays pass/fail with residual values and plots (e.g., numerical vs analytical r_p,opt curve). It does not write the report file. Results are cached on the server so the page stays fast on Streamlit Community Cloud. A skipped textbook case is shown as pending (Rev 4).
 
 ---
 

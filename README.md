@@ -68,7 +68,23 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
     the steady operating point.
   - SHUTDOWN stops the engine. RESET turns it off and restores every control to its
     default. *Save as case* stores the setup for the Comparison Lab.
-- **Missions, Comparison Lab, Theory & Assumptions, Validation:** arrive in Phase 5.
+- **Missions:** six missions on the mission-select screen, which shows your best
+  score and completion status for each.
+  - Each mission locks the controls it does not allow.
+  - Start the engine, let it settle, and press SUBMIT FOR SCORING. Only the steady
+    operating point is scored, against the best the engine can do (found with SciPy).
+  - The debrief explains the result with your numbers. Engine Diagnosis draws a new
+    random fault for each engine and gives a hint after each wrong guess.
+- **Comparison Lab:** three presets (sea level vs 11 km cruise, cold-air vs two-gas,
+  eta_c 0.85 vs 0.70) or your saved cases. It shows side-by-side metrics with
+  absolute and percent differences, overlaid T-s diagrams, and a one-line
+  explanation of the biggest difference.
+- **Theory & Assumptions:** every governing equation by component (with the code
+  location), the modeling assumptions, the static TSFC identity, and the quasi-steady
+  spool-up note.
+- **Validation:** the SPEC Section 6 checks run live, with results cached on the
+  server. The textbook case shows as pending until its numbers are entered in
+  `analysis/textbook_case.py`.
 
 ## Development and submission tools
 

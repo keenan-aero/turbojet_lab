@@ -1,8 +1,9 @@
 """Equipment controls (SPEC 8.3): engine console, flight conditions, design and advanced settings.
 
-Widget values live in session state (ui/state.py), so every change reruns the page
-and is reflected at once in the gauges, diagrams and tables. A control named in
-`locked` is shown but disabled; Mission mode (Phase 5) uses this.
+Widget values live in session state on a bench (ui/state.py: Free Play and Missions
+each have one), so every change reruns the page and is reflected at once in the
+engine view, diagrams and tables. A control named in `locked` is shown but disabled;
+Mission mode uses this so a mission cannot be won with a control it does not allow.
 """
 
 import time
@@ -26,12 +27,14 @@ GAS_MODEL_LABELS = {
 }
 LHV_RANGE = (30000.0, 50000.0)  # kJ/kg, accepted fuel heating values
 BLADE_LIMIT_RANGE = (1200.0, 2100.0)  # K, adjustable turbine blade limit
+LOCKED_NOTE = " Locked in this mission."
 
 
-def _slider(container, name, label, step, number_format, locked, help_text, value_range=None):
+def _slider(bench, container, name, label, step, number_format, locked, help_text, value_range=None):
     """Draw one float slider bound to a control key.
 
     Inputs:
+        bench: ui.state.Bench that holds the value.
         container: Streamlit container (e.g. st.sidebar).
         name: control name in ui/state.py.
         label: widget label (Markdown, may use LaTeX).
@@ -48,53 +51,61 @@ def _slider(container, name, label, step, number_format, locked, help_text, valu
         max_value=float(high),
         step=float(step),
         format=number_format,
-        key=state.control_key(name),
+        key=bench.control_key(name),
         disabled=name in locked,
-        help=help_text,
+        help=help_text + LOCKED_NOTE if name in locked else help_text,
     )
 
 
-def render_sidebar_controls(locked=frozenset()):
+def render_sidebar_controls(bench, locked=frozenset(), show_advanced=True):
     """Draw the flight, design and advanced controls in the sidebar.
 
-    Input:
+    Inputs:
+        bench: ui.state.Bench whose controls these are.
         locked: control names to show disabled.
+        show_advanced: False hides the Advanced section (Engine Diagnosis hides the
+            component efficiencies, which would give the answer away).
     Output:
         EngineInputs at the design (full-throttle) settings.
     """
     sidebar = st.sidebar
+    if locked:
+        sidebar.caption("Greyed-out controls are fixed by the mission.")
     sidebar.subheader("Flight conditions")
-    _slider(sidebar, "altitude", "Altitude [m]", 100.0, "%.0f", locked, "ISA standard atmosphere (SPEC 4.3).")
-    _slider(sidebar, "V0", "Flight speed $V_0$ [m/s]", 5.0, "%.0f", locked, "0 m/s is a static test-stand run.")
+    _slider(bench, sidebar, "altitude", "Altitude [m]", 100.0, "%.0f", locked, "ISA standard atmosphere (SPEC 4.3).")
+    _slider(bench, sidebar, "V0", "Flight speed $V_0$ [m/s]", 5.0, "%.0f", locked, "0 m/s is a static test-stand run.")
     _slider(
-        sidebar, "delta_T_amb", "Hot/cold day offset $\\Delta T_{amb}$ [K]", 1.0, "%+.0f", locked,
+        bench, sidebar, "delta_T_amb", "Hot/cold day offset $\\Delta T_{amb}$ [K]", 1.0, "%+.0f", locked,
         "Added to the ISA temperature; pressure is unchanged.",
     )
 
     sidebar.subheader("Engine design")
-    _slider(sidebar, "r_p", "Compressor pressure ratio $r_p$", 0.5, "%.1f", locked, "P3/P2.")
+    _slider(bench, sidebar, "r_p", "Compressor pressure ratio $r_p$", 0.5, "%.1f", locked, "P3/P2.")
     _slider(
-        sidebar, "T4", "Maximum turbine inlet temperature $T_{4,max}$ [K]", 10.0, "%.0f", locked,
+        bench, sidebar, "T4", "Maximum turbine inlet temperature $T_{4,max}$ [K]", 10.0, "%.0f", locked,
         f"T4 at 100 % throttle. Idle is {T4_IDLE:.0f} K.",
     )
-    _slider(sidebar, "m_dot_a", "Design air mass flow $\\dot m_a$ [kg/s]", 1.0, "%.0f", locked, "Air flow at 100 % throttle.")
+    _slider(bench, sidebar, "m_dot_a", "Design air mass flow $\\dot m_a$ [kg/s]", 1.0, "%.0f", locked, "Air flow at 100 % throttle.")
 
+    if not show_advanced:
+        sidebar.caption("Advanced settings are hidden in this mission.")
+        return bench.design_inputs()
     with sidebar.expander("Advanced", expanded=False):
-        _slider(st, "eta_d", "Diffuser efficiency $\\eta_d$", 0.01, "%.2f", locked, "Isentropic efficiency of the inlet.")
-        _slider(st, "eta_c", "Compressor efficiency $\\eta_c$", 0.01, "%.2f", locked, "Isentropic efficiency.")
-        _slider(st, "eta_b", "Combustion efficiency $\\eta_b$", 0.01, "%.2f", locked, "Fraction of the fuel LHV released.")
+        _slider(bench, st, "eta_d", "Diffuser efficiency $\\eta_d$", 0.01, "%.2f", locked, "Isentropic efficiency of the inlet.")
+        _slider(bench, st, "eta_c", "Compressor efficiency $\\eta_c$", 0.01, "%.2f", locked, "Isentropic efficiency.")
+        _slider(bench, st, "eta_b", "Combustion efficiency $\\eta_b$", 0.01, "%.2f", locked, "Fraction of the fuel LHV released.")
         _slider(
-            st, "dp_b_frac", "Combustor pressure loss $\\Delta P_b/P_3$", 0.005, "%.3f", locked,
+            bench, st, "dp_b_frac", "Combustor pressure loss $\\Delta P_b/P_3$", 0.005, "%.3f", locked,
             "Fractional total-pressure loss across the combustor.",
         )
-        _slider(st, "eta_t", "Turbine efficiency $\\eta_t$", 0.01, "%.2f", locked, "Isentropic efficiency.")
-        _slider(st, "eta_m", "Mechanical efficiency $\\eta_m$", 0.01, "%.2f", locked, "Shaft: W_t*eta_m = W_c.")
-        _slider(st, "eta_n", "Nozzle efficiency $\\eta_n$", 0.01, "%.2f", locked, "Isentropic efficiency.")
+        _slider(bench, st, "eta_t", "Turbine efficiency $\\eta_t$", 0.01, "%.2f", locked, "Isentropic efficiency.")
+        _slider(bench, st, "eta_m", "Mechanical efficiency $\\eta_m$", 0.01, "%.2f", locked, "Shaft: W_t*eta_m = W_c.")
+        _slider(bench, st, "eta_n", "Nozzle efficiency $\\eta_n$", 0.01, "%.2f", locked, "Isentropic efficiency.")
         st.selectbox(
             "Gas model",
             options=list(GAS_MODEL_LABELS),
             format_func=GAS_MODEL_LABELS.get,
-            key=state.control_key("gas_model"),
+            key=bench.control_key("gas_model"),
             disabled="gas_model" in locked,
             help="SPEC 4.1, assumptions 3 and 4.",
         )
@@ -104,23 +115,23 @@ def render_sidebar_controls(locked=frozenset()):
             max_value=LHV_RANGE[1],
             step=500.0,
             format="%.0f",
-            key=state.control_key("LHV"),
+            key=bench.control_key("LHV"),
             disabled="LHV" in locked,
             help="Jet-A: 43,000 kJ/kg.",
         )
         _slider(
-            st, "T_blade_limit", "Turbine blade limit [K]", 10.0, "%.0f", locked,
+            bench, st, "T_blade_limit", "Turbine blade limit [K]", 10.0, "%.0f", locked,
             "T4 above this is a critical overtemperature (SPEC 7).", value_range=BLADE_LIMIT_RANGE,
         )
         st.checkbox(
             "Include fuel mass in the hot section",
-            key=state.control_key("include_fuel_mass"),
+            key=bench.control_key("include_fuel_mass"),
             disabled="include_fuel_mass" in locked,
             help="Off reproduces textbook ideal cycles (SPEC 4.1, assumption 11).",
         )
         st.checkbox(
             "Scale air flow with ambient density",
-            key=state.control_key("scale_mass_flow_with_density"),
+            key=bench.control_key("scale_mass_flow_with_density"),
             disabled="scale_mass_flow_with_density" in locked,
             help="Treats the air flow as a sea-level value for an engine that swallows a fixed volume.",
         )
@@ -130,40 +141,43 @@ def render_sidebar_controls(locked=frozenset()):
             max_value=SPOOL_TAU_MAX,
             step=0.1,
             format="%.1f",
-            key=state.control_key("tau"),
+            key=bench.control_key("tau"),
             disabled="tau" in locked,
             help="First-order lag of T4 behind the throttle command, dT4/dt = (T4_cmd - T4)/tau (SPEC 5).",
         )
-    return state.design_inputs()
+    return bench.design_inputs()
 
 
-def render_console(design, locked=frozenset()):
+def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_history=True):
     """Draw the engine console: START / SHUTDOWN / RESET, status light and throttle.
 
     Inputs:
+        bench: ui.state.Bench whose engine this is.
         design: EngineInputs at the design settings.
         locked: control names to show disabled ("throttle" locks the throttle).
+        on_reset: RESET callback; default turns the engine off and restores the defaults.
+        allow_time_history: show the RUN TIME HISTORY button (Free Play only).
     Output:
         Throttle setting [%].
     """
-    running = state.is_running()
+    running = bench.is_running()
     # Bring the spool-up playback up to date before drawing PAUSE, so it is enabled as
     # soon as a spool-up starts (the throttle's value is already in session state).
-    state.current_transient(design, state.throttle_percent(), state.spool_tau(), time.time())
+    bench.current_transient(design, bench.throttle_percent(), bench.spool_tau(), time.time())
     with st.container(border=True):
         start_column, stop_column, reset_column, status_column = st.columns([1.3, 1.1, 1.0, 1.4], vertical_alignment="center")
         start_column.button(
-            "START ENGINE", key="btn_start", type="primary", on_click=state.start_engine, disabled=running,
+            "START ENGINE", key="btn_start", type="primary", on_click=bench.start_engine, disabled=running,
             **theme.button_icon(":material/play_arrow:"),
         )
         stop_column.button(
-            "SHUTDOWN", key="btn_shutdown", on_click=state.shut_down_engine, disabled=not running,
+            "SHUTDOWN", key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
             **theme.button_icon(":material/stop:"),
         )
         reset_column.button(
-            "RESET", key="btn_reset", on_click=state.reset_test_cell,
+            "RESET", key="btn_reset", on_click=on_reset or bench.reset,
             **theme.button_icon(":material/restart_alt:"),
-            help="Engine off and every control back to its SPEC 4.2 default.",
+            help="Engine off and every control back to its starting value.",
         )
         status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
         status_column.markdown(
@@ -176,11 +190,12 @@ def render_console(design, locked=frozenset()):
             max_value=100,
             step=1,
             format="%d%%",
-            key=state.control_key("throttle"),
+            key=bench.control_key("throttle"),
             disabled="throttle" in locked,
-            help="Maps linearly to T4 between idle and the maximum T4 (SPEC 5).",
+            help="Maps linearly to T4 between idle and the maximum T4 (SPEC 5)."
+            + (LOCKED_NOTE if "throttle" in locked else ""),
         )
-        throttle = state.throttle_percent()
+        throttle = bench.throttle_percent()
         commanded = operating_inputs(design, throttle)
         st.markdown(
             f'<span class="tc-readout">Commanded T4 = {commanded.T4:.0f} K &nbsp;|&nbsp; '
@@ -191,25 +206,26 @@ def render_console(design, locked=frozenset()):
         )
 
         pause_column, history_column, note_column = st.columns([1.2, 1.6, 3.2], vertical_alignment="center")
-        paused = state.spool_paused()
+        paused = bench.spool_paused()
         pause_column.button(
             "RESUME SPOOL" if paused else "PAUSE SPOOL",
             key="btn_pause",
-            on_click=state.toggle_pause,
-            disabled=not (running and state.spool_in_progress()),
+            on_click=bench.toggle_pause,
+            disabled=not (running and bench.spool_in_progress()),
             help="Freeze or continue the spool-up playback (SPEC 8.3).",
             **theme.button_icon(":material/play_circle:" if paused else ":material/pause_circle:"),
         )
-        history_column.button(
-            "RUN TIME HISTORY",
-            key="btn_time_history",
-            on_click=state.run_time_history,
-            disabled="throttle" in locked,
-            help="Scripted idle -> max -> cruise throttle run (SPEC 8.4); plays on the engine and plots below.",
-            **theme.button_icon(":material/timeline:"),
-        )
+        if allow_time_history:
+            history_column.button(
+                "RUN TIME HISTORY",
+                key="btn_time_history",
+                on_click=bench.run_time_history,
+                disabled="throttle" in locked,
+                help="Scripted idle -> max -> cruise throttle run (SPEC 8.4); plays on the engine and plots below.",
+                **theme.button_icon(":material/timeline:"),
+            )
         note_column.caption(
-            f"Spool-up: T4 follows the throttle with a first-order lag, tau = {state.spool_tau():g} s "
+            f"Spool-up: T4 follows the throttle with a first-order lag, tau = {bench.spool_tau():g} s "
             "(quasi-steady; set tau under Advanced)."
         )
     return throttle
@@ -229,6 +245,8 @@ def _save_case(automatic_label, design, throttle):
 
 def render_save_case(design, throttle, result):
     """Draw the "Save as case" button that stores the setup for the Comparison Lab (SPEC 8.4).
+
+    Saved cases are shared by every page (they live in session state, not on a bench).
 
     Inputs:
         design: EngineInputs at the design settings.

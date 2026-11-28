@@ -16,11 +16,12 @@ st.caption(
     "operating point, and the diagrams and tables update immediately."
 )
 
-design = controls.render_sidebar_controls()
-throttle = controls.render_console(design)
-running = state.is_running()
-engine_view.render_engine_component(design, throttle, running)
-if state.show_time_history():
-    engine_view.render_time_history(design)
+bench = state.FREE_PLAY
+design = controls.render_sidebar_controls(bench)
+throttle = controls.render_console(bench, design)
+running = bench.is_running()
+engine_view.render_engine_component(bench, design, throttle, running)
+if bench.show_time_history():
+    engine_view.render_time_history(bench, design)
 result = engine_view.render_operating_point(design, throttle, running)
 controls.render_save_case(design, throttle, result)

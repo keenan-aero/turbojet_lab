@@ -10,7 +10,9 @@ from thermo import EngineInputs, run_cycle
 from thermo.dynamics import quasi_steady_inputs
 from ui import plots, theme
 from ui.operating import inputs_from_dict, inputs_to_dict, operating_inputs, spool_percent
-from ui.state import CONTROL_DEFAULTS, CONTROL_KEYS, INPUT_DEFAULTS
+from ui.state import CONTROL_DEFAULTS, FREE_PLAY, INPUT_DEFAULTS
+
+CONTROL_KEYS = FREE_PLAY.keys
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 PAGES = ("free_play", "missions", "comparison", "theory", "validation")
@@ -230,7 +232,7 @@ def test_shutdown_and_reset(app):
     assert not app.exception
     for name, default in CONTROL_DEFAULTS.items():
         assert app.session_state[CONTROL_KEYS[name]] == default, name
-    assert not app.session_state["engine_running"]
+    assert not app.session_state[FREE_PLAY.running_key]
 
 
 def test_settings_survive_a_trip_to_another_page(app):
@@ -255,7 +257,10 @@ def test_save_as_case_stores_the_setup_in_session_state(app):
     assert cases[1]["label"] == "my baseline"
     assert inputs_from_dict(cases[1]["inputs"]) == EngineInputs()
     open_page(app, "comparison")
-    assert any("my baseline" in item.value for item in app.markdown)
+    app.radio(key="comparison_choice").set_value("Saved cases from Free Play").run()
+    assert "my baseline" in app.multiselect(key="comparison_saved").options
+    assert not app.exception
+    assert any("same inputs" in item.value for item in app.markdown)  # both saved cases are the defaults
 
 
 def test_engine_component_is_drawn_running_or_stopped(app):
@@ -269,23 +274,23 @@ def test_engine_component_is_drawn_running_or_stopped(app):
 def test_start_spools_up_from_idle_and_can_be_paused(app):
     app = free_play(app)
     app.button(key="btn_start").click().run()
-    transient = app.session_state["spool_transient"]
+    transient = app.session_state[FREE_PLAY.transient_key]
     assert transient.T4_initial == pytest.approx(900.0)
     assert transient.final_throttle == pytest.approx(1.0)
     assert not app.button(key="btn_pause").disabled
     app.button(key="btn_pause").click().run()
-    assert app.session_state["spool_transient"].paused_at is not None
+    assert app.session_state[FREE_PLAY.transient_key].paused_at is not None
     assert app.button(key="btn_pause").label == "RESUME SPOOL"
     app.button(key="btn_pause").click().run()
-    assert app.session_state["spool_transient"].paused_at is None
+    assert app.session_state[FREE_PLAY.transient_key].paused_at is None
 
 
 def test_throttle_change_mid_spool_starts_from_the_t4_reached(app):
     app = free_play(app)
     app.button(key="btn_start").click().run()
-    first = app.session_state["spool_transient"]
+    first = app.session_state[FREE_PLAY.transient_key]
     app.slider(key=CONTROL_KEYS["throttle"]).set_value(50).run()
-    second = app.session_state["spool_transient"]
+    second = app.session_state[FREE_PLAY.transient_key]
     assert second is not first and second.final_throttle == pytest.approx(0.5)
     assert 900.0 <= second.T4_initial < 1400.0
 
@@ -296,8 +301,8 @@ def test_run_time_history_plays_the_scripted_run_and_plots_it(app):
     app = free_play(app)
     app.button(key="btn_time_history").click().run()
     assert not app.exception
-    assert app.session_state["engine_running"]
-    assert app.session_state["spool_transient"].schedule == tuple(SCRIPTED_THROTTLE_SCHEDULE)
+    assert app.session_state[FREE_PLAY.running_key]
+    assert app.session_state[FREE_PLAY.transient_key].schedule == tuple(SCRIPTED_THROTTLE_SCHEDULE)
     assert app.slider(key=CONTROL_KEYS["throttle"]).value == 70
     assert any("Time history" in item.value for item in app.subheader)
     assert any("Energy flow" in item.value for item in app.subheader)
@@ -307,5 +312,5 @@ def test_shutdown_clears_the_spool_playback(app):
     app = free_play(app)
     app.button(key="btn_start").click().run()
     app.button(key="btn_shutdown").click().run()
-    assert app.session_state["spool_transient"] is None
+    assert app.session_state[FREE_PLAY.transient_key] is None
     assert app.button(key="btn_pause").disabled

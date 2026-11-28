@@ -1,10 +1,5 @@
-"""Mission mode (SPEC 8.5). Built in Phase 5."""
+"""Mission mode (SPEC 8.5): six missions scored only on engineering criteria."""
 
-from ui.pages.placeholder import render_placeholder
+from ui import mission_view
 
-render_placeholder(
-    "Missions",
-    5,
-    "Six missions with briefings, locked controls, targets and engineering-based scoring: First Light, "
-    "Takeoff Thrust, Fuel Miser, Hot Day at Phoenix, Cruise at 11 km and Engine Diagnosis.",
-)
+mission_view.render()

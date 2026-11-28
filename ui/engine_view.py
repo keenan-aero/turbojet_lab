@@ -16,7 +16,7 @@ from thermo import EngineInputs, run_cycle
 from thermo.checks import SEVERITY_CAUTION, SEVERITY_CRITICAL
 from thermo.constants import SCRIPTED_DURATION, SCRIPTED_THROTTLE_SCHEDULE
 from thermo.dynamics import simulate_rk45
-from ui import engine_diagram, plots, spool, state, theme
+from ui import engine_diagram, plots, spool, theme
 from ui.operating import operating_inputs
 
 SEVERITY_ORDER = {SEVERITY_CRITICAL: 0, SEVERITY_CAUTION: 1}
@@ -46,9 +46,9 @@ def _steady_samples(design_values, throttle_fraction):
     return engine_diagram.steady_samples(EngineInputs(**dict(design_values)), throttle_fraction)
 
 
-def _render_engine_component(design, throttle, running, now):
+def _render_engine_component(bench, design, throttle, running, now):
     """Draw the animated engine and its gauges, starting a new spool-up if the command changed."""
-    transient = state.current_transient(design, throttle, state.spool_tau(), now)
+    transient = bench.current_transient(design, throttle, bench.spool_tau(), now)
     design_values = tuple(sorted(asdict(design).items()))
     if transient is None:
         payload = engine_diagram.build_payload(design, running=False, now=now)
@@ -93,15 +93,23 @@ def _render_metrics(result):
             column.metric(label, value, help=help_text)
 
 
-def _render_tables(result):
+def _render_station_tables(result):
+    """Draw the station table and the ideal (isentropic) comparison states."""
+    theme.show_table(plots.style_temperatures(plots.station_table(result)))
+    st.caption("Ideal (isentropic) comparison states, drawn as hollow markers on the diagrams:")
+    theme.show_table(plots.style_temperatures(plots.ideal_point_table(result)))
+
+
+def _render_tables(result, show_components=True):
     """Draw the station, component and conservation tables in tabs."""
+    if not show_components:
+        _render_station_tables(result)
+        return
     stations_tab, components_tab, conservation_tab = st.tabs(
         ["Station properties", "Component performance", "Mass and energy check"]
     )
     with stations_tab:
-        theme.show_table(plots.style_temperatures(plots.station_table(result)))
-        st.caption("Ideal (isentropic) comparison states, drawn as hollow markers on the diagrams:")
-        theme.show_table(plots.style_temperatures(plots.ideal_point_table(result)))
+        _render_station_tables(result)
     with components_tab:
         theme.show_table(plots.style_component_table(plots.component_table(result)))
         st.caption(
@@ -144,15 +152,16 @@ def _render_energy_flow(result):
     )
 
 
-def render_engine_component(design, throttle, running):
+def render_engine_component(bench, design, throttle, running):
     """Draw the animated engine with its gauges (spool-up playback runs in the browser).
 
     Inputs:
+        bench: ui.state.Bench whose engine this is.
         design: EngineInputs at the design (full-throttle) settings.
         throttle: throttle setting [%].
         running: whether the engine is started.
     """
-    _render_engine_component(design, throttle, running, time.time())
+    _render_engine_component(bench, design, throttle, running, time.time())
 
 
 @st.cache_data(max_entries=PLAYBACK_CACHE_ENTRIES, show_spinner=False)
@@ -162,9 +171,9 @@ def _scripted_history(design_values, tau):
     return simulate_rk45(design, SCRIPTED_THROTTLE_SCHEDULE, SCRIPTED_DURATION, tau=tau)
 
 
-def render_time_history(design):
+def render_time_history(bench, design):
     """Draw the SPEC 8.4 time history: thrust, T4, fuel flow and air flow against time."""
-    tau = state.spool_tau()
+    tau = bench.spool_tau()
     history = _scripted_history(tuple(sorted(asdict(design).items())), tau)
     st.subheader("Time history: idle, maximum, cruise")
     theme.show_plotly(plots.time_history_figure(history, SCRIPTED_THROTTLE_SCHEDULE), key="time_history")
@@ -175,27 +184,16 @@ def render_time_history(design):
     )
 
 
-def render_engine_view(design, throttle, running):
-    """Draw the animated engine and then the steady operating point (used by Missions).
-
-    Inputs:
-        design: EngineInputs at the design (full-throttle) settings.
-        throttle: throttle setting [%].
-        running: whether the engine is started.
-    Output:
-        CycleResult of the steady operating point, or None when the engine is stopped.
-    """
-    render_engine_component(design, throttle, running)
-    return render_operating_point(design, throttle, running)
-
-
-def render_operating_point(design, throttle, running):
+def render_operating_point(design, throttle, running, show_components=True, show_energy=True):
     """Draw warnings, performance, diagrams, energy flow and tables for the steady operating point.
 
     Inputs:
         design: EngineInputs at the design (full-throttle) settings.
         throttle: throttle setting [%].
         running: whether the engine is started.
+        show_components: False hides the component table (its efficiencies and s_gen
+            would give away the Engine Diagnosis answer).
+        show_energy: False hides the energy-flow Sankey diagram.
     Output:
         CycleResult of the steady operating point, or None when the engine is stopped.
     """
@@ -232,9 +230,10 @@ def render_operating_point(design, throttle, running):
         "Hover for state properties. Dotted lines on the T-s diagram are the isentropes to 3s, 5s and 6s."
     )
 
-    st.subheader("Energy flow")
-    _render_energy_flow(result)
+    if show_energy:
+        st.subheader("Energy flow")
+        _render_energy_flow(result)
 
-    st.subheader("Stations and components")
-    _render_tables(result)
+    st.subheader("Stations and components" if show_components else "Station properties")
+    _render_tables(result, show_components)
     return result

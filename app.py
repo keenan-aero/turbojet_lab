@@ -26,12 +26,13 @@ PAGES = {
     "validation": st.Page("ui/pages/validation.py", title="Validation", icon=":material/verified:"),
 }
 
-MENU_CARDS = (  # (page key, description, available now?)
-    ("free_play", "Run the engine with every control unlocked: gauges, warnings, T-s and P-v diagrams, station and component tables.", True),
-    ("missions", "Six test-cell missions scored only on engineering criteria. Arrives in Phase 5.", False),
-    ("comparison", "Compare saved cases side by side, with differences and overlaid T-s diagrams. Arrives in Phase 5.", False),
-    ("theory", "Every governing equation and modeling assumption. Arrives in Phase 5.", False),
-    ("validation", "Live mass, energy and second-law checks against analytical results. Arrives in Phase 5.", False),
+MENU_CARDS = (  # (page key, description)
+    ("free_play", "Run the engine with every control unlocked: animated engine, gauges, warnings, T-s and P-v "
+                  "diagrams, energy flow and station tables."),
+    ("missions", "Six test-cell missions scored only on engineering criteria, with debriefs and best scores."),
+    ("comparison", "Compare saved cases or presets side by side, with differences and overlaid T-s diagrams."),
+    ("theory", "Every governing equation by component, the modeling assumptions and the spool-up model."),
+    ("validation", "Live mass, energy and second-law checks against analytical results."),
 )
 CARDS_PER_ROW = 3
 
@@ -47,12 +48,12 @@ def main_menu():
     )
     for start in range(0, len(MENU_CARDS), CARDS_PER_ROW):
         columns = st.columns(CARDS_PER_ROW)
-        for column, (key, description, available) in zip(columns, MENU_CARDS[start : start + CARDS_PER_ROW]):
+        for column, (key, description) in zip(columns, MENU_CARDS[start : start + CARDS_PER_ROW]):
             page = PAGES[key]
             with column.container(border=True):
                 st.subheader(page.title)
                 st.write(description)
-                st.page_link(page, label=f"Open {page.title}" if available else "Preview", icon=page.icon)
+                st.page_link(page, label=f"Open {page.title}", icon=page.icon)
     st.caption("The sidebar also lists every page.")
 
 

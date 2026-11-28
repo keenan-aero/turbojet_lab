@@ -104,3 +104,30 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - New files: `tests/test_spool.py`, `tests/test_engine_diagram.py` (including the Python/JS payload contract and nozzle-shape checks), the Sankey closure and time-history tests in `test_ui.py`, and AppTest runs of pause, mid-spool throttle changes and RUN TIME HISTORY.
   - The browser walkthrough ran on 1.67 and 1.44 with zero JS errors.
 - **Review screenshots:** `screenshots/phase4/` (git-ignored): idle, spooling up, full throttle, overtemperature.
+
+### Phase 5: Game layer, Comparison Lab, Theory and Validation pages (complete, 2026-11-28)
+- **Built (SPEC Rev 4 records the user's specifics and the mission table in 8.5):**
+  - `ui/state.py` is now a `Bench` class. `FREE_PLAY` ("ctl_") and `MISSION` ("msn_") are separate, so missions never change the Free Play setup.
+  - `game/scoring.py` holds the Criterion, ScoreItem and Debrief records and the point formulas.
+  - `game/missions.py` defines the 6 missions. Each has a setup, an unlocked set, an evaluator and a SciPy optimum. `enforce()` re-imposes locked controls before scoring.
+  - `game/diagnosis.py` draws random faults, works out each component's efficiency from the station data, and writes hints and the debrief.
+  - `ui/mission_state.py` keeps best scores, completion and attempts. Submit is refused until the engine is running and the spool-up has settled.
+  - `ui/mission_view.py` draws mission select, the briefing, locked controls, scoring and the debrief.
+  - `ui/comparison.py` and the Comparison page: presets, table, overlaid T-s and the one-line explanation.
+  - Theory page: LaTeX by component with code locations.
+  - Validation page: `st.cache_data`, a rerun button, plots, and the textbook case as PENDING.
+- **Mission targets (verified on the slider grids):**
+
+  | Mission | Passing settings | Score |
+  |---|---|---|
+  | First Light | r_p 6 | 100 |
+  | Takeoff | r_p 10, T4max 1540 | 96.2 |
+  | Fuel Miser | r_p 36.5, T4max 1400 | 99.9 |
+  | Hot Day | r_p 11, T4max 1610 | 99.0 |
+  | Cruise | r_p 40, throttle 55 % | 100 |
+
+  Diagnosis: 100/70/45/25/10 by guess.
+- **Physics correction:** the SPEC 8.5 text for First Light ("low r_p + low T4 gives no thrust") is backwards for this model. A high r_p at idle leaves P5 < P0 (no thrust above r_p 19.7). The spec is annotated rather than rewritten.
+- **Diagnosis identifiability:** each fault leaves the engine valid with no warnings. Each device's worked efficiency equals its true value exactly. `test_missions.py` fits each candidate component to the station data with `minimize_scalar`, and only the true one fits.
+- **Tests:** 432 pass and 1 is skipped, on both the current and the exact minimum versions (Streamlit 1.44). New files: `tests/test_missions.py` (51 tests: SciPy achievability, start fails, locks, score bounds, debrief numbers, diagnosis fits and hints, AppTest play-throughs) and `tests/test_pages.py`.
+- **Live play-through (headless Edge, Streamlit 1.67):** all 6 missions completed in one session, with zero exceptions. Screenshots are in `screenshots/phase5/` (git-ignored).
