@@ -48,3 +48,27 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - The nozzle efficiency matters most at cruise, while the compressor matters most when static.
   - The two-gas model gives more thrust but even more fuel flow.
 - **Figure palette:** the dataviz reference palette, light mode. Node.js isn't installed, so the palette validator wasn't run. The pre-validated reference values are used unchanged.
+
+### Phase 3: Basic UI (complete, 2026-11-28)
+- **Built:**
+  - `app.py` is the main menu (cards plus sidebar navigation through `st.navigation`).
+  - `ui/pages/free_play.py`. Missions, Comparison, Theory and Validation are placeholder pages for Phase 5; Comparison already lists the saved cases.
+  - `ui/theme.py` holds the dark control-room tokens, the fixed blue -> orange -> white-hot temperature scale used for every temperature color, and the version-aware Streamlit helpers.
+  - `ui/state.py` keeps control values in session state and re-assigns them every run, so they survive page switches.
+  - `ui/operating.py` (pure) maps throttle to the steady point through `quasi_steady_inputs`.
+  - `ui/controls.py` holds the console and sidebar. Its `locked` parameter is ready for Missions.
+  - `ui/plots.py` (pure builders) makes the 5 gauges, T-s and log-log P-v diagrams with heat-colored paths, the station, component and conservation tables, and the metrics.
+  - `ui/engine_view.py` composes the shared view.
+  - `.streamlit/config.toml` sets the dark theme.
+- **Behavior decisions:**
+  - The engine starts STOPPED.
+  - START runs at the steady point for the throttle. The SPEC 5 lag and its animation are Phase 4.
+  - RESET turns the engine off and restores every control to the SPEC 4.2 defaults.
+  - At V0 = 0, eta_p shows "N/A (static test)" and eta_o shows "0 (static test)".
+- **Tests:** 334 pass and 1 is skipped. `tests/test_ui.py` covers the pure helpers and AppTest runs of every page and console action. The app was also driven in headless Edge over the DevTools protocol: start, the overtemperature warning, cruise, save, sidebar navigation, shutdown and reset all ran with zero exceptions.
+- **Minimum versions (verified 2026-11-28):**
+  - The app and suite were run on the exact floors: numpy 2.0, scipy 1.13.1, pandas 2.2.2, matplotlib 3.9, plotly 5.18 and streamlit 1.37.
+  - Floors were raised from numpy 1.26 because current pyarrow (used by `st.dataframe`) needs NumPy 2.
+  - `st.button(icon=)` is missing in 1.37, so icons are passed only when supported.
+  - AppTest in 1.37 can't switch `st.navigation` pages, so those 12 tests skip there with a stated reason.
+- **Source text must stay ASCII** (the PDF exporter prints other characters as <U+XXXX>). The file tools turn `\uXXXX` escapes into literal characters, so re-escape them with `chr(92)` after writing.

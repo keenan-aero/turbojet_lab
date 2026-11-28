@@ -1,0 +1,226 @@
+"""Equipment controls (SPEC 8.3): engine console, flight conditions, design and advanced settings.
+
+Widget values live in session state (ui/state.py), so every change reruns the page
+and is reflected at once in the gauges, diagrams and tables. A control named in
+`locked` is shown but disabled; Mission mode (Phase 5) uses this.
+"""
+
+import streamlit as st
+
+from thermo.constants import GAS_MODEL_COLD_AIR, GAS_MODEL_TWO_GAS, INPUT_RANGES, T4_IDLE
+from ui import state, theme
+from ui.operating import operating_inputs, spool_percent
+
+GAS_MODEL_LABELS = {
+    GAS_MODEL_COLD_AIR: "Cold-air standard (cp 1.005, k 1.4)",
+    GAS_MODEL_TWO_GAS: "Two-gas (hot section cp 1.148, k 1.333)",
+}
+LHV_RANGE = (30000.0, 50000.0)  # kJ/kg, accepted fuel heating values
+BLADE_LIMIT_RANGE = (1200.0, 2100.0)  # K, adjustable turbine blade limit
+
+
+def _slider(container, name, label, step, number_format, locked, help_text, value_range=None):
+    """Draw one float slider bound to a control key.
+
+    Inputs:
+        container: Streamlit container (e.g. st.sidebar).
+        name: control name in ui/state.py.
+        label: widget label (Markdown, may use LaTeX).
+        step: slider step.
+        number_format: printf-style display format.
+        locked: set of control names to disable.
+        help_text: tooltip.
+        value_range: (low, high); defaults to the SPEC 4.2 range of the input.
+    """
+    low, high = value_range or INPUT_RANGES[name]
+    container.slider(
+        label,
+        min_value=float(low),
+        max_value=float(high),
+        step=float(step),
+        format=number_format,
+        key=state.control_key(name),
+        disabled=name in locked,
+        help=help_text,
+    )
+
+
+def render_sidebar_controls(locked=frozenset()):
+    """Draw the flight, design and advanced controls in the sidebar.
+
+    Input:
+        locked: control names to show disabled.
+    Output:
+        EngineInputs at the design (full-throttle) settings.
+    """
+    sidebar = st.sidebar
+    sidebar.subheader("Flight conditions")
+    _slider(sidebar, "altitude", "Altitude [m]", 100.0, "%.0f", locked, "ISA standard atmosphere (SPEC 4.3).")
+    _slider(sidebar, "V0", "Flight speed $V_0$ [m/s]", 5.0, "%.0f", locked, "0 m/s is a static test-stand run.")
+    _slider(
+        sidebar, "delta_T_amb", "Hot/cold day offset $\\Delta T_{amb}$ [K]", 1.0, "%+.0f", locked,
+        "Added to the ISA temperature; pressure is unchanged.",
+    )
+
+    sidebar.subheader("Engine design")
+    _slider(sidebar, "r_p", "Compressor pressure ratio $r_p$", 0.5, "%.1f", locked, "P3/P2.")
+    _slider(
+        sidebar, "T4", "Maximum turbine inlet temperature $T_{4,max}$ [K]", 10.0, "%.0f", locked,
+        f"T4 at 100 % throttle. Idle is {T4_IDLE:.0f} K.",
+    )
+    _slider(sidebar, "m_dot_a", "Design air mass flow $\\dot m_a$ [kg/s]", 1.0, "%.0f", locked, "Air flow at 100 % throttle.")
+
+    with sidebar.expander("Advanced", expanded=False):
+        _slider(st, "eta_d", "Diffuser efficiency $\\eta_d$", 0.01, "%.2f", locked, "Isentropic efficiency of the inlet.")
+        _slider(st, "eta_c", "Compressor efficiency $\\eta_c$", 0.01, "%.2f", locked, "Isentropic efficiency.")
+        _slider(st, "eta_b", "Combustion efficiency $\\eta_b$", 0.01, "%.2f", locked, "Fraction of the fuel LHV released.")
+        _slider(
+            st, "dp_b_frac", "Combustor pressure loss $\\Delta P_b/P_3$", 0.005, "%.3f", locked,
+            "Fractional total-pressure loss across the combustor.",
+        )
+        _slider(st, "eta_t", "Turbine efficiency $\\eta_t$", 0.01, "%.2f", locked, "Isentropic efficiency.")
+        _slider(st, "eta_m", "Mechanical efficiency $\\eta_m$", 0.01, "%.2f", locked, "Shaft: W_t*eta_m = W_c.")
+        _slider(st, "eta_n", "Nozzle efficiency $\\eta_n$", 0.01, "%.2f", locked, "Isentropic efficiency.")
+        st.selectbox(
+            "Gas model",
+            options=list(GAS_MODEL_LABELS),
+            format_func=GAS_MODEL_LABELS.get,
+            key=state.control_key("gas_model"),
+            disabled="gas_model" in locked,
+            help="SPEC 4.1, assumptions 3 and 4.",
+        )
+        st.number_input(
+            "Fuel lower heating value LHV [kJ/kg]",
+            min_value=LHV_RANGE[0],
+            max_value=LHV_RANGE[1],
+            step=500.0,
+            format="%.0f",
+            key=state.control_key("LHV"),
+            disabled="LHV" in locked,
+            help="Jet-A: 43,000 kJ/kg.",
+        )
+        _slider(
+            st, "T_blade_limit", "Turbine blade limit [K]", 10.0, "%.0f", locked,
+            "T4 above this is a critical overtemperature (SPEC 7).", value_range=BLADE_LIMIT_RANGE,
+        )
+        st.checkbox(
+            "Include fuel mass in the hot section",
+            key=state.control_key("include_fuel_mass"),
+            disabled="include_fuel_mass" in locked,
+            help="Off reproduces textbook ideal cycles (SPEC 4.1, assumption 11).",
+        )
+        st.checkbox(
+            "Scale air flow with ambient density",
+            key=state.control_key("scale_mass_flow_with_density"),
+            disabled="scale_mass_flow_with_density" in locked,
+            help="Treats the air flow as a sea-level value for an engine that swallows a fixed volume.",
+        )
+    return state.design_inputs()
+
+
+def render_console(design, locked=frozenset()):
+    """Draw the engine console: START / SHUTDOWN / RESET, status light and throttle.
+
+    Inputs:
+        design: EngineInputs at the design settings.
+        locked: control names to show disabled ("throttle" locks the throttle).
+    Output:
+        Throttle setting [%].
+    """
+    running = state.is_running()
+    with st.container(border=True):
+        start_column, stop_column, reset_column, status_column = st.columns([1.3, 1.1, 1.0, 1.4], vertical_alignment="center")
+        start_column.button(
+            "START ENGINE", key="btn_start", type="primary", on_click=state.start_engine, disabled=running,
+            **theme.button_icon(":material/play_arrow:"),
+        )
+        stop_column.button(
+            "SHUTDOWN", key="btn_shutdown", on_click=state.shut_down_engine, disabled=not running,
+            **theme.button_icon(":material/stop:"),
+        )
+        reset_column.button(
+            "RESET", key="btn_reset", on_click=state.reset_test_cell,
+            **theme.button_icon(":material/restart_alt:"),
+            help="Engine off and every control back to its SPEC 4.2 default.",
+        )
+        status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
+        status_column.markdown(
+            f'<span class="tc-status {status_class}">ENGINE {status_text}</span>', unsafe_allow_html=True
+        )
+
+        st.slider(
+            "Throttle [%]",
+            min_value=0,
+            max_value=100,
+            step=1,
+            format="%d%%",
+            key=state.control_key("throttle"),
+            disabled="throttle" in locked,
+            help="Maps linearly to T4 between idle and the maximum T4 (SPEC 5).",
+        )
+        throttle = state.throttle_percent()
+        commanded = operating_inputs(design, throttle)
+        st.markdown(
+            f'<span class="tc-readout">Commanded T4 = {commanded.T4:.0f} K &nbsp;|&nbsp; '
+            f"air flow {spool_percent(design, throttle):.0f} % of design = {commanded.m_dot_a:.1f} kg/s"
+            + ("" if running else " &nbsp;|&nbsp; engine stopped")
+            + "</span>",
+            unsafe_allow_html=True,
+        )
+    return throttle
+
+
+CASE_LABEL_KEY = "case_label"
+CASE_SAVED_KEY = "case_saved_label"
+
+
+def _save_case(automatic_label, design, throttle):
+    """Button callback: save the case under the typed name (or the automatic one) and clear the box."""
+    label = st.session_state.get(CASE_LABEL_KEY, "").strip() or automatic_label
+    state.save_case(label, design, throttle)
+    st.session_state[CASE_LABEL_KEY] = ""
+    st.session_state[CASE_SAVED_KEY] = label
+
+
+def render_save_case(design, throttle, result):
+    """Draw the "Save as case" button that stores the setup for the Comparison Lab (SPEC 8.4).
+
+    Inputs:
+        design: EngineInputs at the design settings.
+        throttle: throttle setting [%].
+        result: CycleResult of the running engine, or None when stopped.
+    """
+    with st.container(border=True):
+        label_column, button_column = st.columns([3, 1], vertical_alignment="bottom")
+        number = len(state.saved_cases()) + 1
+        automatic_label = (
+            f"Case {number}: r_p {design.r_p:g}, T4max {design.T4:.0f} K, {throttle} % throttle, "
+            f"{design.altitude:.0f} m, {design.V0:.0f} m/s"
+        )
+        label_column.text_input("Case name (optional)", key=CASE_LABEL_KEY, placeholder=automatic_label)
+        button_column.button(
+            "Save as case",
+            key="btn_save_case",
+            **theme.button_icon(":material/save:"),
+            disabled=result is None,
+            on_click=_save_case,
+            args=(automatic_label, design, throttle),
+        )
+        saved_label = st.session_state.pop(CASE_SAVED_KEY, None)
+        if saved_label:
+            st.toast(f"Saved '{saved_label}' for the Comparison Lab.")
+        cases = state.saved_cases()
+        st.caption(
+            f"{len(cases)} case(s) saved this session for the Comparison Lab"
+            + (
+                ": " + "; ".join(case["label"] for case in cases)
+                if cases
+                else (". Start the engine to save one." if result is None else ". Press Save as case to store this setup.")
+            )
+        )
+
+
+def ambient_caption(T0, P0):
+    """Return a one-line description of the ambient state."""
+    return f"Ambient (station 0): T0 = {T0:.1f} K, P0 = {P0:.2f} kPa"
+

@@ -13,9 +13,15 @@ the `thermo/` package, which is kept separate from the Streamlit interface.
 Developed and tested with **Python 3.12.10**. When deploying on Streamlit Community
 Cloud, choose **Python 3.12** under *Advanced settings*.
 
-Package versions used in testing: numpy 2.5.5, scipy 1.18.1, pandas 3.1.1,
+Package versions used in development: numpy 2.5.5, scipy 1.18.1, pandas 3.1.1,
 matplotlib 3.11.2, plotly 7.2.0, streamlit 1.67.0. `requirements.txt` gives the
-minimum versions.
+minimum versions (numpy 2.0, scipy 1.13.1, pandas 2.2.2, matplotlib 3.9, plotly 5.18,
+streamlit 1.37). The app was also run against exactly those minimums.
+
+Streamlit compatibility: newer Streamlit replaced `use_container_width=True` with
+`width="stretch"` and added button icons. The app checks which the installed
+version supports (`ui/theme.py`), so on older versions charts still fill the page
+and buttons show their text labels without icons.
 
 ## Run the app locally
 
@@ -42,6 +48,16 @@ streamlit run app.py
 The app opens in your browser at http://localhost:8501. If PowerShell blocks
 `Activate.ps1`, you can skip activating and run
 `.venv\Scripts\python -m streamlit run app.py` instead.
+
+## Using the app
+
+- **Main menu:** a card for each mode. The sidebar lists every page.
+- **Free Play:** press START ENGINE, then move the throttle or any sidebar control.
+  The gauges, warnings, T-s and P-v diagrams, and the station, component and
+  conservation tables update immediately. SHUTDOWN stops the engine. RESET turns the
+  engine off and restores every control to its default. *Save as case* stores the
+  setup for the Comparison Lab.
+- **Missions, Comparison Lab, Theory & Assumptions, Validation:** arrive in Phase 5.
 
 ## Development and submission tools
 

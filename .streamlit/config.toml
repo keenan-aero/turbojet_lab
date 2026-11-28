@@ -1,0 +1,12 @@
+# Dark "engine test cell control room" theme (SPEC 8). Read by `streamlit run app.py`
+# locally and by Streamlit Community Cloud.
+[theme]
+base = "dark"
+primaryColor = "#d95926"
+backgroundColor = "#0d0d0d"
+secondaryBackgroundColor = "#1a1a19"
+textColor = "#f0efec"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
