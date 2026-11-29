@@ -1,7 +1,7 @@
 # SPEC: Jet Engine Test Cell — AME 310 Thermodynamics Virtual Laboratory
 
 > This file is the single source of truth for the project. Read it fully before writing any code.
-> Build in the phases listed in Section 10. Do not start a phase until the previous phase's tests pass.
+> Build in the phases listed in Section 10 and Section 14.10 (Rev 5). Do not start a phase until the previous phase's tests pass.
 
 ## Revision history
 
@@ -12,6 +12,7 @@
 | 2 | 2026-11-28 | Corrected the course textbook to Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed. (Section 6 item 7). The student enters the textbook case in `analysis/textbook_case.py`, including which propulsive-efficiency definition the book uses. Added the static-test identity TSFC = V6/(2·η_th·LHV): it is tested (Section 6) and used to explain the TSFC trends in the investigations summary (Section 9) and THEORY.md (Section 12). |
 | 3 | 2026-11-28 | Phase 4 specifics from the user. (a) The engine cross-section is a side-view cutaway in the style of a technical illustration on the dark theme. It shows an inlet cone, distinct compressor stages that get shorter toward the combustor, combustor cans, turbine stages and a converging-diverging nozzle (the model assumes full expansion). Every section is colored with the T-s temperature scale. The combustor glows orange to white-hot as fuel flow increases. The exhaust plume's length scales with V6 and its color follows T6, with no shock diamonds. Hovering a station label shows its T, P and V. (b) All animation runs client-side in the HTML/JS component (`ui/engine_diagram.js`). Python computes each spool-up transient once with `solve_ivp` when the command changes and sends only the states. The browser plays them back in real time, and Streamlit reruns never drive the animation. (c) As a consequence, the five gauges are drawn inside that component so they follow the playback; they replace the Plotly indicators of Section 8.2. (d) Pause/resume are console buttons that freeze the playback clock. The spool time constant τ is a control. The scripted time history also plays on the engine. (e) The source PDF now includes `.js` files (Section 13). Sections 3, 5, 8.2, 8.3, 8.4 and 13 now match. |
 | 4 | 2026-11-28 | Phase 5 specifics from the user. (a) Every mission must be achievable but not trivial. `tests/test_missions.py` proves each one is achievable with SciPy, and shows that its starting settings do not already pass. (b) Each mission locks the controls it does not allow. (c) Scoring uses only the steady operating point after the spool-up has finished, with engineering criteria, and shows the score breakdown. (d) Every debrief quotes the attempt's numbers. (e) In Engine Diagnosis, the fault must be identifiable from the station table and T-s diagram alone. The faulty component is randomized for each engine, and a wrong guess gets a hint pointing to the right station data. (f) Each player's best score per mission is kept in `st.session_state`, and a mission-select screen shows completion status. (g) The Comparison Lab adds three presets and a one-line physical explanation of the biggest difference. (h) The Theory page groups every equation by component and includes the static TSFC identity. (i) The Validation page caches its results and shows the textbook case as pending. Section 8.5 now records the mission targets, and it corrects the physics in mission 1 (see the note there). |
+| 5 | 2026-11-29 | Added the instructor's progress-review requests as Section 14 (merged from SPEC_ADDENDUM_LEVELS.md, which is deleted): three experience levels (Explorer, Pilot, Engineer) with their own navigation, content files, glossary and units; graphs that update live in the HTML/JS component; real-world engineering content (operating cost and CO₂, what it takes to build an engine, failure modes) in a sourced `realworld/` package; missions by level; and the matching tests. Phase 6 (documentation) was never run and moves to the end as Phase 11; Phases 7–11 are listed in 14.10. Sections 3, 8.1 and 10 now match. |
 
 ---
 
@@ -61,7 +62,7 @@ turbojet_lab/
 ├── CLAUDE.md                # short pointer to SPEC.md + phase progress log
 ├── README.md                # how to install and run; Python version; app and GitHub links; feature overview
 ├── THEORY.md                # plain-language walkthrough of every equation and where it lives in code
-├── app.py                   # Streamlit entry point / main menu: `streamlit run app.py`
+├── app.py                   # Streamlit entry point: level picker, per-level navigation (Section 14.2)
 ├── requirements.txt         # runtime packages only (what Streamlit Community Cloud installs)
 ├── requirements-dev.txt     # -r requirements.txt + pytest and other dev-only tools
 ├── thermo/                  # PHYSICS ONLY — must never import streamlit or plotly
@@ -79,11 +80,14 @@ turbojet_lab/
 │   ├── diagnosis.py         # Engine Diagnosis: random faults, worked station values, hints
 │   └── scoring.py           # engineering-based performance feedback
 ├── ui/                      # all UI code except the entry point
-│   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation
+│   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation, plus the
+│   │                        #   Explorer and Pilot pages and the shared Glossary (Section 14)
 │   │                        #   (registered from app.py with st.navigation / st.Page)
 │   ├── engine_diagram.py    # animated engine cross-section: payload builder for the HTML/JS component
 │   ├── engine_diagram.js    # the component's client-side drawing, animation, gauges and playback
 │   └── plots.py             # T-s, P-v, gauges, Sankey, station table
+├── content/                 # teaching text by level (Section 14.2): explorer/, pilot/, engineer/*.md, glossary.yaml
+├── realworld/               # real-world data with sources (data.py) and labeled empirical models (Section 14.7)
 ├── analysis/
 │   ├── validation.py        # runs all validation checks; offline run writes results/validation_report.md
 │   └── investigations.py    # parameter sweeps; offline run writes PNG + CSV to results/
@@ -271,7 +275,7 @@ Return structured warnings (severity: info / caution / critical, message, affect
 Overall look: a dark "engine test cell control room" theme — think instrument panel, not a homework form. Use a consistent color scale for temperature everywhere (blue = cold → orange → white-hot).
 
 ### 8.1 Main menu (`app.py` at the repo root)
-The app starts with `streamlit run app.py` from the repo root (Section 13). Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available.
+The app starts with `streamlit run app.py` from the repo root (Section 13). Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available. *(Rev 5: the app now opens with the level picker of Section 14.2; this menu is the Engineer level's home.)*
 
 ### 8.2 Shared engine view (used by Free Play and Missions)
 - **Animated engine cross-section** (`engine_diagram.py`): a side view of a turbojet (inlet cone, compressor stages, combustor cans, turbine stages, nozzle) drawn with SVG or HTML Canvas in an HTML component (`st.iframe`, or `streamlit.components.v1.html` on older Streamlit). Rev 3 adds the specifics in the revision history: a technical-illustration cutaway, a converging-diverging nozzle, and no shock diamonds. All animation runs client-side. Each section is colored by its local temperature. Animated flow particles move through the engine with speed proportional to local velocity, density increasing through the compressor. Rotating blades spin at a rate proportional to spool level. A flame glow in the combustor scales with fuel flow. An exhaust plume length scales with V6. Station labels 0, 2, 3, 4, 5, 6 are clickable or hoverable to show station properties.
@@ -344,7 +348,9 @@ Also write `results/investigations_summary.md` with one short paragraph per inve
 3. **Phase 3 — Basic UI:** main menu, Free Play with controls, station table, T-s/P-v diagrams, gauges, warnings.
 4. **Phase 4 — Animation & visuals:** animated engine cross-section, Sankey diagram, spool-up time simulation, theme polish.
 5. **Phase 5 — Game layer:** missions, scoring, debriefs, Comparison Lab, Theory and Validation pages, `tests/test_missions.py`.
-6. **Phase 6 — Documentation:** complete the README.md (begun in Rev 1 with the Section 13 contents), THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report. Rebuild `submission/source_code.pdf` with `python tools/export_code_pdf.py`.
+6. **Phase 6 — Documentation** *(Rev 5: never run; moved to the end as Phase 11, Section 14.10, so the documents describe the final app)*: complete the README.md (begun in Rev 1 with the Section 13 contents), THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report. Rebuild `submission/source_code.pdf` with `python tools/export_code_pdf.py`.
+
+Phases 7–11 (Rev 5) are listed in Section 14.10.
 
 After each phase, update the progress log in CLAUDE.md and summarize what was built, what was tested, and anything the user should review. Every phase must keep the Section 13 rules satisfied (`tests/test_submission.py` passes).
 
@@ -383,3 +389,196 @@ The instructor runs the app with `streamlit run app.py`, and it is deployed on S
 4. **Source-code PDF.** `tools/export_code_pdf.py` builds `submission/source_code.pdf`. It contains every source file (all `.py` and `.js` files, `requirements.txt`, `requirements-dev.txt` and `README.md`), each under a file-name heading and with line numbers. The student submits this PDF.
 5. **README.** The README must explain how to run the app locally and must state the Python version. It must also hold placeholders for the live app link and the GitHub repository link.
 6. **Enforcement.** `tests/test_submission.py` checks rules 1 to 5 automatically.
+
+---
+
+## 14. Experience levels, live graphs and real-world engineering (Rev 5)
+
+Added in Rev 5 (2026-11-29) after the instructor's progress review. Everything in Sections 1–13 still applies unless this section changes it.
+
+### 14.0 Instructor feedback (the reason for this section)
+
+After reviewing the working app, the instructor asked for:
+
+1. **Three experience levels.**
+   - **Basic:** for children learning. It must explain how the parts of the engine come together and be understandable with little or no background.
+   - **Medium:** for people with some background.
+   - **Advanced:** for people with an engineering background, similar to the current app.
+2. **Graphs must change dynamically.**
+3. **More holistic information:** cost, what you need to build an engine, and failure modes.
+4. **In Basic mode, cover the "big ideas"** that are not obvious to children, such as fuel: what it is, why the engine needs it, and where its energy goes.
+5. AI assistance is allowed, and she expects the app to be **fairly elaborate**.
+
+---
+
+### 14.1 Non-negotiable rules
+
+1. **One physics model for every level.** Every number in every mode comes from `thermo/run_cycle()` (or the new real-world module in 14.7). Levels change the explanation, the controls, the vocabulary and the units — never the physics. Simplify the explanation, never the truth.
+2. **`thermo/` stays pure.** No UI imports, and no level logic.
+3. **Real-world data lives in its own module with sources.** Every real-world number (fuel price, CO₂ factor, material temperature limits, costs, comparison objects like "an elephant weighs…") is stored in one data file with its value, units, source, year, and an "approximate / illustrative" flag. **Never invent a number.** Research it, cite it, and if a value is uncertain, give a range and label it. Cost values the user may disagree with (like fuel price) must be adjustable in the UI.
+4. **Empirical models are labeled.** Anything not derived from the thermodynamics (blade life vs. temperature, stall-margin heuristics, flameout limits, a simple aircraft takeoff model) goes in a clearly named module, is labeled "approximate engineering rule of thumb" in the UI with its source, and is never mixed into the validated cycle model.
+5. **Advanced mode loses nothing.** Every existing feature, page, mission and test keeps working. All existing tests must still pass.
+6. **Every phase ends deployable.** After each phase, the app runs with `streamlit run app.py` and on Streamlit Community Cloud, so the project is always submittable even if time runs out.
+
+---
+
+### 14.2 The level framework
+
+- **Level selection is the first screen.** The main menu opens with three large cards:
+  - **Explorer** (Basic) — "New to engines? Start here." Ages about 8–12.
+  - **Pilot** (Medium) — "Know some science? Fly the engine." High school students and curious adults.
+  - **Engineer** (Advanced) — "Thermodynamics background required." The current app.
+- The level is stored in `st.session_state` and in the URL query string (so a link opens the right level), and can be switched anytime from a sidebar control. Switching levels keeps the engine's current operating point where it makes sense.
+- **Each level gets its own navigation** — Explorer should not see a "Validation" page in its menu, for example. Advanced keeps the current page set plus the new ones in 14.5–14.7.
+- **All teaching text lives in content files**, not hard-coded in UI code: e.g. `content/explorer/*.md`, `content/pilot/*.md`, `content/engineer/*.md`, plus `content/glossary.yaml`. This lets the student edit the wording without touching code.
+- **One shared glossary** with three definitions per term (Explorer / Pilot / Engineer). Hovering or tapping a glossary term anywhere shows the definition for the current level.
+- **Units and vocabulary per level:**
+  | | Explorer | Pilot | Engineer |
+  |---|---|---|---|
+  | Thrust | "pushing power", shown as everyday comparisons (e.g., how many cars or elephants it could hold up) plus kN in small print | kN, with comparisons available | kN, N·s/kg |
+  | Temperature | °C/°F with comparisons (oven, campfire, lava, melting point of the blades) | °C and K | K |
+  | Fuel | "fuel tank" level, fuel used per trip in buckets/bathtubs | kg/s, L/h, cost per hour | kg/s, TSFC |
+  | Stations | named parts ("squeezer", "fire room") with the real name shown | real names, station numbers optional | station numbers 0–6 |
+  
+  All comparisons are **computed from the model's real output** using sourced reference values (14.1 rule 3). Example: "holds up 8 elephants" = F / (m_elephant · g).
+
+---
+
+### 14.3 Basic mode — "Explorer" (children with little or no background)
+
+#### Audience and style
+- Ages about 8–12. Target a grade 4–5 reading level: short sentences, everyday words, one idea at a time. Check every Explorer content file with a Flesch–Kincaid grade calculation in a test (implement the formula directly; don't add a package).
+- Large buttons and text, icons, bright but readable colors, very little text per screen, nothing scary. Use the friendly names with the real name next to them, e.g. **"The Squeezer (compressor)"**.
+- A **"Read to me"** button on every lesson card that uses the browser's built-in speech synthesis (inside the HTML component; no external service).
+- A friendly guide character (an original design — not any existing mascot) who introduces each step in one or two sentences.
+
+#### The big ideas to teach (each one is a short interactive lesson)
+1. **Engines push, wings lift.** The engine pushes the plane forward; the wings make it fly. Show a plane with the engine off, then on.
+2. **Push air back, go forward.** Newton's third law, shown with a balloon letting go of its air, then with the engine pushing air out the back.
+3. **Suck, squeeze, bang, blow.** The four jobs of a jet engine, mapped to intake, compressor, combustor and turbine/nozzle.
+4. **Fuel is stored energy.** What jet fuel is (a kerosene-like liquid made from oil; mention sustainable aviation fuel exists), how much energy is packed into it (computed from LHV with a relatable comparison), and that the engine needs air too, because fire needs oxygen.
+5. **Energy doesn't disappear — it changes form.** Fuel → heat → fast-moving air. A simplified energy-flow picture (from the real Sankey numbers) shows how much becomes useful push and how much leaves as hot exhaust.
+6. **The turbine is a pinwheel that runs the squeezer.** Hot gas spins the turbine; a shaft connects it to the compressor. Show the shaft and both spinning together.
+7. **Too hot is dangerous.** The hottest gas is hotter than the metal can handle; engineers use special metals, coatings and cooling air. Show a "blade temperature" meter that turns red past the limit.
+8. **Air is thinner up high.** Higher altitude means less air going in, so less push but also less drag on the plane.
+9. **Burning fuel costs money and makes CO₂.** A simple "fuel used = money spent and CO₂ made" counter, computed from the model's fuel flow and the sourced CO₂ factor (about 3.16 kg CO₂ per kg of jet fuel; cite it).
+
+#### Explorer activities
+- **Build the Engine** (the main way to learn how the parts come together): an empty engine outline; the child adds parts in order (intake → squeezer → fire room → pinwheel → nozzle). Each part placed shows a one-sentence explanation and animates. If they try to start the engine with a part missing or out of order, it explains in kid language what goes wrong (e.g., "No squeezer? The air isn't squeezed, so the fire can't push hard enough"). Only a complete engine runs, using the real model.
+- **Engine Tour:** click any part of the animated engine to "zoom in" on it with a short explanation, an analogy (bike pump, campfire, pinwheel, garden-hose nozzle), and what that part does to the air's temperature and pressure (shown with simple up/down arrows and a thermometer).
+- **Flight Adventure:** a short trip with take off, climb, cruise and land. One big throttle lever and a fuel tank gauge that drains at the model's real fuel flow rate. The goals are to take off, avoid overheating, and arrive without running out of fuel. Uses a **simple aircraft model** (14.1 rule 4) in its own module, e.g. takeoff requires thrust above a stated fraction of the plane's weight.
+- **Fuel Lab:** pour more or less fuel and see what happens: more push, hotter, more fuel used, more CO₂. Ends with the idea that engineers try to get the most push from the least fuel.
+- **Quiz and badges:** a 3–5 question multiple-choice quiz after each lesson; badges such as "Engine Builder", "Fuel Expert", "Cool-Headed Pilot". Badges are kept in session state only (no accounts, no personal data).
+
+---
+
+### 14.4 Medium mode — "Pilot" (some science background)
+
+- Real names and real units, with a one-line plain explanation next to every number ("Compressor pressure ratio 12 — the compressor squeezes the air to 12 times its starting pressure").
+- **Controls:** throttle, altitude, flight speed, hot/cold day, and the compressor pressure ratio ("how hard the compressor squeezes"). Component efficiencies and gas-model options stay hidden (they're shown as fixed "engine quality" in an info box).
+- **Visuals (all live, see 14.6):**
+  - The animated engine.
+  - **Temperature and pressure through the engine** as a line chart across the parts (intake → nozzle), instead of starting with a T-s diagram.
+  - A T-s diagram available under "See the engineer's view", with a short explanation of how to read it.
+  - A simplified energy-flow diagram.
+  - Thrust, fuel flow, fuel cost per hour and CO₂ per hour gauges.
+- **Learn panels:** short "Why?" expanders on each result (why thrust rises with throttle, why the engine makes less thrust when air is thin, what efficiency means), plus a gentle introduction to the Brayton cycle as "the recipe every jet engine follows".
+- **Guided missions:** the existing missions adapted for this level, with clearer briefings, a hint button, and debriefs written for a non-engineer. Plus the new **Budget Engine** mission (14.7) in a simplified form.
+
+---
+
+### 14.5 Advanced mode — "Engineer"
+
+- Everything in the current app, unchanged.
+- Plus the new real-world engineering features in 14.7 at full depth, and the live-graph upgrades in 14.6.
+
+---
+
+### 14.6 Graphs must change dynamically (all levels)
+
+The current app shows the animated engine live but the plots below it show the end state. Change that:
+
+1. **Every chart updates live** while the engine spools up or runs a time history, in sync with the engine animation and gauges: T-s and P-v diagrams (the cycle visibly grows as T4 rises), temperature/pressure-through-the-engine chart, energy flow, and the performance numbers.
+2. **Live strip charts:** thrust, T4, fuel flow and air flow scroll in real time during spool-up and time-history runs, like a test-cell data recorder.
+3. **"You are here" performance maps:** precompute curves in Python (e.g., thrust and TSFC vs. pressure ratio for several T4) and show the current operating point as a moving marker that slides along the curves as the user changes settings or the engine spools. This turns the investigations into live charts.
+4. **Smooth transitions** when a slider changes: points and lines animate to their new positions instead of jumping.
+5. **Implementation (keep it smooth on Streamlit Community Cloud's free tier):** render these charts client-side in the same HTML/JS component as the engine animation, driven by the time-history arrays Python already computes. Do not animate by triggering rapid Streamlit reruns. Use Plotly.js embedded from the installed Python `plotly` package (`plotly.offline.get_plotlyjs()`) or Canvas, so nothing depends on an external CDN. Keep the frame rate reasonable and test that it stays smooth.
+6. Static report-quality figures (Matplotlib, `results/`) stay as they are for the report.
+
+---
+
+### 14.7 Real-world engineering: cost, what it takes to build, failure modes
+
+Put real-world data in `realworld/data.py` (values + units + source + year + approximate flag) and empirical models in `realworld/models.py`, with tests. Every number shown in the UI from this module has a small "source" link or tooltip. Present at three depths: a picture-and-sentence version for Explorer, a plain-language version for Pilot, and a full version with numbers and sources for Engineer.
+
+#### 14.7.1 Operating cost and environment (computed live from the model)
+- Fuel flow → fuel used per hour and per trip, fuel cost per hour (fuel price adjustable, with a sourced default and its date), and CO₂ per hour (sourced emission factor).
+- Engineer level also shows cost per unit thrust per hour and how TSFC drives operating cost.
+
+#### 14.7.2 What you need to build a jet engine
+An interactive **exploded view** of the engine: click a part to see:
+- what it's made of and why (e.g., titanium for the cold compressor stages, nickel superalloys and single-crystal blades in the hot section, thermal barrier coatings, cooling holes);
+- how it's made (e.g., precision forging and machining, investment casting of single-crystal blades, additive manufacturing of complex parts);
+- the subsystems beyond the thermodynamic model that a real engine needs: bearings and lubrication, fuel pumps and nozzles, ignition, starter, sensors, and the engine control computer (FADEC);
+- approximate cost share or relative cost, as a sourced range or clearly labeled illustration.
+
+#### 14.7.3 Design tradeoffs: the Budget Engine
+Connect cost to the physics. Let the user choose technology levels, each with a sourced or clearly illustrative cost and its effect on the model:
+- **Turbine blade technology:** e.g. basic alloy → nickel superalloy → single-crystal with cooling → with thermal barrier coating. Each sets the maximum allowed T4 and adds cost.
+- **Compressor and turbine quality:** sets η_c and η_t, and adds cost.
+- **Number of compressor stages / pressure ratio limit.**
+The app then shows performance (thrust, TSFC, fuel cost per hour) against build cost, and a new mission asks the user to meet a thrust target and a fuel-cost target within a build budget. Engineer level shows the tradeoff curves; Pilot gets a simplified version; Explorer gets a "pick your parts" version with three choices.
+
+#### 14.7.4 Failure modes
+A **Failure Modes** page (depth per level) plus live warnings in the engine view. Each failure mode explains what it is, what causes it, what it looks like in the data, how real engines prevent it, and how the app shows it:
+- **Turbine overtemperature and creep:** a **blade life meter** that consumes life faster at higher T4, using a cited rule of thumb or a Larson–Miller-type relation (labeled approximate). Running hot uses up life, which is a cost.
+- **Flameout:** the fuel-air ratio too lean to keep burning (cited approximate lean limit); the flame goes out and the engine spools down.
+- **Compressor stall / surge:** explained conceptually; flagged with a labeled heuristic (the steady model does not simulate stall itself — say so clearly).
+- **Running out of fuel** (fuel starvation).
+- **Bird strike / foreign object damage:** an injected event that degrades compressor efficiency, reusing the Engine Diagnosis machinery.
+- **Bearing or lubrication failure, icing:** explanation only.
+A **Failure Simulator** (Pilot and Engineer) lets the user inject a failure during a run and watch the live graphs and warnings respond, then explains what happened. Explorer gets kid-appropriate versions ("the engine got too hot", "out of fuel").
+
+---
+
+### 14.8 Missions by level
+
+- **Explorer:** Build the Engine, First Flight (take off), Don't Melt It (stay below the blade limit), Fuel for the Trip (arrive with fuel left), Pick Your Parts (simple budget choice).
+- **Pilot:** the existing missions with guided briefings and hints, plus a simplified Budget Engine and a Failure Simulator challenge ("diagnose what went wrong" with multiple-choice answers).
+- **Engineer:** all existing missions unchanged, plus the full Budget Engine and a timed Failure Diagnosis.
+Every mission must be proven achievable (and not trivially passed by defaults) in `tests/test_missions.py`, as before.
+
+---
+
+### 14.9 Testing additions
+
+- All existing tests still pass.
+- Each level's pages load with no errors (headless browser run), and switching levels mid-session works.
+- Every displayed comparison (elephants, ovens, buckets, cost, CO₂) is recomputed in a test from the model output and the sourced constant.
+- Every entry in `realworld/data.py` has a source and units (test fails otherwise).
+- Explorer content files pass the reading-level check.
+- Live graphs: the time-history arrays sent to the component match `run_cycle` at sampled times.
+
+---
+
+### 14.10 Build phases (continue numbering; one fresh Claude Code session per phase is fine)
+
+Previous Phase 6 (documentation) moves to the end as Phase 11, so docs describe the final app.
+
+7. **Framework and live graphs:** level selector, per-level navigation, content-file structure, glossary, unit/vocabulary system; 14.6 live graphs for the existing Advanced mode. Deploy.
+8. **Explorer mode:** all 14.3 lessons and activities, the simple aircraft model, quizzes and badges, read-aloud. Deploy.
+9. **Pilot mode:** 14.4 pages, guided missions, learn panels. Deploy.
+10. **Real-world engineering:** `realworld/` data and models with sources, cost and CO₂ displays, exploded view, Budget Engine, Failure Modes page and Failure Simulator, at all three depths. Deploy.
+11. **Documentation and polish:** README, THEORY.md (study guide, including the real-world models and their limits), final comment pass, screenshot checklist for the report and presentation, rebuild the code PDF. Deploy.
+
+After each phase: run all tests, run the app headless and save screenshots to `screenshots/phase<N>/`, commit, push, update the CLAUDE.md progress log, and summarize what to review.
+
+---
+
+### 14.11 Content rules
+
+- Accurate at every level: Explorer simplifies, but never says anything false.
+- No invented statistics, costs or temperatures — research and cite, or label as illustrative.
+- Analogies must be marked as analogies when they could mislead.
+- Keep Explorer friendly and calm; no frightening descriptions of accidents.
+- Use original art and characters only; no existing brands, logos or mascots.

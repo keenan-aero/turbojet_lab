@@ -2,7 +2,7 @@
 
 This project is a turbojet engine test cell simulator for AME 310 (Engineering Thermodynamics) at USC, Fall 2026: an interactive Python and Streamlit virtual laboratory that models a turbojet as a chain of steady-state steady-flow devices (diffuser, compressor, combustor, turbine, nozzle), with a physics package kept strictly separate from the GUI, automated validation of mass and energy conservation and analytical results, parameter investigations, and a game layer of missions scored only on engineering criteria.
 
-**Always follow [SPEC.md](SPEC.md).** It is the single source of truth for this project. Build in the order given in its Section 10, and never alter a physics equation to make a test pass; if an equation in the spec seems wrong, stop and explain the issue to the user.
+**Always follow [SPEC.md](SPEC.md).** It is the single source of truth for this project. Build in the order given in its Sections 10 and 14.10 (Phases 7-11 add the three experience levels, live graphs and real-world engineering content of Section 14), and never alter a physics equation to make a test pass; if an equation in the spec seems wrong, stop and explain the issue to the user.
 
 ## Phase progress log
 
@@ -131,3 +131,9 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Diagnosis identifiability:** each fault leaves the engine valid with no warnings. Each device's worked efficiency equals its true value exactly. `test_missions.py` fits each candidate component to the station data with `minimize_scalar`, and only the true one fits.
 - **Tests:** 432 pass and 1 is skipped, on both the current and the exact minimum versions (Streamlit 1.44). New files: `tests/test_missions.py` (51 tests: SciPy achievability, start fails, locks, score bounds, debrief numbers, diagnosis fits and hints, AppTest play-throughs) and `tests/test_pages.py`.
 - **Live play-through (headless Edge, Streamlit 1.67):** all 6 missions completed in one session, with zero exceptions. Screenshots are in `screenshots/phase5/` (git-ignored).
+
+### SPEC Rev 5: experience levels, live graphs, real-world content (2026-11-29)
+- **What changed:** after the progress meeting the instructor asked for three experience levels (Explorer, Pilot, Engineer), live graphs and real-world engineering content (cost, building an engine, failure modes). The addendum is merged as SPEC Section 14 with a revision-history entry, and `SPEC_ADDENDUM_LEVELS.md` is deleted.
+- **Phase 6 (documentation) was never run.** It is now Phase 11 (SPEC 14.10), so the documents describe the final app.
+- **Deadline:** the project is due 2026-12-04. Every phase must end deployable (`streamlit run app.py` and Streamlit Community Cloud).
+- **Plan agreed with the user:** Phase 7 framework and live graphs; Phase 8 Explorer; Phase 9 Pilot; Phase 10 real-world (it also takes the simplified Budget Engine and the failure-diagnosis challenge from Phase 9); Phase 11 documentation. Each phase has must/should/could tiers so cuts are possible.
