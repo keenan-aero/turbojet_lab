@@ -12,17 +12,17 @@ APP_PATH = REPO_ROOT / "app.py"
 
 # Code the running app can import: it must use only packages in requirements.txt.
 APP_SIDE_FILES = ["app.py"]
-APP_SIDE_DIRECTORIES = ["thermo", "ui", "game", "analysis"]
+APP_SIDE_DIRECTORIES = ["thermo", "ui", "game", "analysis", "realworld"]
 # Code that never runs in the deployed app: requirements-dev.txt may supply packages.
 DEV_SIDE_DIRECTORIES = ["tools", "tests"]
 # Folders whose modules run inside the app and therefore must not write files.
 NO_WRITE_FILES = ["app.py"]
-NO_WRITE_DIRECTORIES = ["thermo", "ui", "game"]
+NO_WRITE_DIRECTORIES = ["thermo", "ui", "game", "realworld"]
 
-LOCAL_MODULES = {"app", "thermo", "ui", "game", "analysis", "tools", "tests", "helpers"}
+LOCAL_MODULES = {"app", "thermo", "ui", "game", "analysis", "realworld", "tools", "tests", "helpers"}
 DEV_ONLY_PACKAGES = {"pytest", "reportlab", "pypdf"}
 # Import name -> pip distribution name, for packages whose names differ.
-DISTRIBUTION_NAMES = {"PIL": "pillow"}
+DISTRIBUTION_NAMES = {"PIL": "pillow", "yaml": "pyyaml"}
 WINDOWS_ONLY_MODULES = {"winreg", "msvcrt", "winsound", "_winapi", "win32api", "win32con", "pywintypes"}
 FILE_WRITING_METHODS = {"write_text", "write_bytes", "savefig", "to_csv", "to_excel", "mkdir", "makedirs", "touch"}
 

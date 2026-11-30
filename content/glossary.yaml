@@ -1,0 +1,220 @@
+# Shared glossary (SPEC 14.2): one entry per term, with a definition for each level.
+#   term:           how the term is written
+#   explorer_name:  the friendly name Explorer shows next to the real one (engine parts only)
+#   aliases:        other spellings a [[mark]] in the content files may use
+#   explorer:       for ages 8-12 (kept at Flesch-Kincaid grade 5 or below by tests/test_content.py)
+#   pilot:          for people with some science background
+#   engineer:       for people with a thermodynamics background
+# Edit the wording freely; keep every definition true (SPEC 14.11).
+
+jet_engine:
+  term: jet engine
+  aliases: [jet engines, turbojet, engine]
+  explorer: A jet engine is a machine that pushes a plane. It takes in air, burns fuel to heat it, and blows it out the back very fast.
+  pilot: An engine that makes thrust by speeding up a stream of air. This lab models a turbojet, the simplest kind, where all the air goes through the core.
+  engineer: A single-spool turbojet. All the air passes through the diffuser, compressor, combustor, turbine and nozzle (stations 0 to 6), each modeled as a steady-flow device.
+
+thrust:
+  term: thrust
+  aliases: [push, pushing power]
+  explorer: Thrust is the push from the engine. The engine throws air out the back, and the air pushes the engine forward.
+  pilot: The forward force the engine makes, in kilonewtons (kN). It comes from speeding up the air that flows through the engine.
+  engineer: Net thrust F = ṁ_a[(1 + f)V6 − V0] for a nozzle expanded to ambient pressure, so there is no pressure thrust.
+
+intake:
+  term: intake
+  explorer_name: The Air Scoop
+  aliases: [inlet, diffuser]
+  explorer: The front of the engine. It lets the air in and slows it down a bit.
+  pilot: The inlet, or diffuser, brings air into the engine and slows it down. Slowing the air raises its pressure a little.
+  engineer: Diffuser 0 → 2, adiabatic deceleration to negligible velocity. T2 = T0 + V0²/(2cp), and P2 follows from η_d.
+
+compressor:
+  term: compressor
+  explorer_name: The Squeezer
+  aliases: [compressors, squeezer]
+  explorer: The Squeezer has rows of spinning blades. They push the air into a small space, so the air gets squeezed and warm.
+  pilot: Rows of spinning blades that squeeze the air. The pressure ratio says how hard. At 12, the air leaves at 12 times the pressure it came in with.
+  engineer: Adiabatic compression 2 → 3. P3 = r_p·P2, T3 = T2 + (T3s − T2)/η_c and w_c = cp_c(T3 − T2).
+
+combustor:
+  term: combustor
+  explorer_name: The Fire Room
+  aliases: [combustion chamber, fire room, burner]
+  explorer: The Fire Room is where the fuel burns. The fire makes the squeezed air very hot, and hot air wants to rush out.
+  pilot: The chamber where fuel is sprayed into the squeezed air and burned at nearly constant pressure. It heats the gas to the turbine inlet temperature.
+  engineer: Heat addition 3 → 4 from fuel of heating value LHV with combustion efficiency η_b. P4 = P3(1 − ΔP_b/P3), and f comes from the combustor energy balance.
+
+turbine:
+  term: turbine
+  explorer_name: The Pinwheel
+  aliases: [turbines, pinwheel]
+  explorer: The Pinwheel is a wheel of blades. The hot air spins it, the way wind spins a toy pinwheel. A rod lets it turn the Squeezer.
+  pilot: A set of blades spun by the hot gas. It takes just enough energy from the gas to drive the compressor through the shaft.
+  engineer: Adiabatic expansion 4 → 5 that drives the compressor. (1 + f)·cp_h(T4 − T5)·η_m = w_c, and P5 follows from η_t.
+
+nozzle:
+  term: nozzle
+  explorer_name: The Jet Nozzle
+  aliases: [nozzles, exhaust nozzle]
+  explorer: The back end of the engine. Here the hot, squeezed air lets go and shoots out fast, like water from the nozzle on a hose.
+  pilot: The duct at the back where the hot, high-pressure gas expands to the outside pressure and speeds up into a fast jet.
+  engineer: Expansion 5 → 6 to ambient pressure (ideally expanded). T6 = T5 − η_n(T5 − T6s) and V6 = √(2cp_h(T5 − T6)).
+
+shaft:
+  term: shaft
+  aliases: [rod]
+  explorer: A strong metal rod down the middle of the engine. It joins the Pinwheel to the Squeezer, so they spin together.
+  pilot: The spinning shaft that links the turbine to the compressor. The turbine's work travels along it.
+  engineer: Mechanical link with efficiency η_m. Turbine power × η_m = compressor power (assumption 9).
+
+spool:
+  term: spool
+  aliases: [spool up, spooling, spools]
+  explorer: How fast the engine spins. When you push the power lever, the engine takes a few seconds to speed up.
+  pilot: The spinning part of the engine. Spooling up is the few seconds an engine takes to speed up after the throttle moves.
+  engineer: Quasi-steady spool model. T4 lags the command, dT4/dt = (T4_cmd − T4)/τ, and the air flow scales with spool (SPEC 5).
+
+throttle:
+  term: throttle
+  explorer_name: The Power Lever
+  aliases: [power lever]
+  explorer: The power lever. Push it up for more fuel and more push. Pull it down to slow the engine.
+  pilot: The power lever. It sets how much fuel is burned, and so the turbine inlet temperature.
+  engineer: The throttle maps linearly to the commanded T4, between T4_idle = 900 K and T4,max (SPEC 5).
+
+fuel:
+  term: jet fuel
+  aliases: [fuel, kerosene, Jet A]
+  explorer: Jet fuel is a liquid a lot like kerosene. It is made from oil. It holds lots of energy, and the energy comes out as heat when it burns.
+  pilot: Kerosene-type fuel (Jet A). Burning it frees its chemical energy as heat, about 43 MJ for every kilogram.
+  engineer: Jet A with lower heating value LHV = 43,000 kJ/kg. The heat release rate is ṁ_f·η_b·LHV.
+
+air_flow:
+  term: air flow
+  aliases: [airflow, mass flow, air mass flow]
+  explorer: How much air goes through the engine each second. More air means more push.
+  pilot: The mass of air going through the engine each second, in kg/s. Thrust grows in step with it.
+  engineer: ṁ_a [kg/s]. All specific quantities are per kilogram of air.
+
+pressure:
+  term: pressure
+  explorer: How hard the air pushes on things. Squeezed air pushes harder.
+  pilot: The force of the gas on each square meter, in kilopascals (kPa). Air at sea level is about 101 kPa.
+  engineer: Static pressure P [kPa] at each station. The cycle is set by P3/P2 and by the expansion back to P0.
+
+pressure_ratio:
+  term: pressure ratio
+  aliases: [compressor pressure ratio, r_p]
+  explorer: How hard the Squeezer squeezes. A ratio of 12 means the air comes out pushing 12 times as hard.
+  pilot: The compressor exit pressure divided by its inlet pressure, r_p = P3/P2. A higher ratio squeezes the air more.
+  engineer: r_p = P3/P2, range 2 to 40. The ideal Brayton efficiency is η_th = 1 − r_p^(−(k−1)/k).
+
+kelvin:
+  term: kelvin
+  aliases: [K]
+  explorer: A way to measure how hot things are that scientists use. Zero kelvin is as cold as it gets. Add 273 to a Celsius number to get kelvin.
+  pilot: The SI temperature scale. K = °C + 273.15, and 0 K is absolute zero.
+  engineer: Absolute temperature [K]. Every temperature in the model is in kelvin.
+
+turbine_inlet_temperature:
+  term: turbine inlet temperature
+  aliases: [T4, fire temperature]
+  explorer: How hot the gas is when it leaves the Fire Room. It is the hottest spot in the engine.
+  pilot: T4, the gas temperature at the turbine inlet. It is the hottest point in the engine and the main thing the throttle controls.
+  engineer: T4 [K], set by the throttle between T4_idle and T4,max, and limited by the turbine blade limit (SPEC 7).
+
+blade_limit:
+  term: blade limit
+  aliases: [turbine blade limit, blade temperature limit]
+  explorer: The most heat the Pinwheel blades can take. Past it, the metal gets soft and weak. Engineers cool the blades with air and coat them to help.
+  pilot: The highest turbine inlet temperature the blades can survive, 1650 K by default. Real blades use special alloys, coatings and cooling air.
+  engineer: T_blade_limit, default 1650 K. T4 above it is a critical overtemperature, and within 50 K of it a caution (SPEC 7).
+
+exhaust:
+  term: exhaust jet
+  aliases: [exhaust, jet, plume]
+  explorer: The hot, fast air that blasts out the back. It takes a lot of heat away with it.
+  pilot: The gas leaving the nozzle. It is fast, which gives the thrust, and still hot, because most of the fuel's energy leaves this way as heat.
+  engineer: State 6, with V6 and T6 at P0. The exhaust heat ṁ_e·h6 − ṁ_a·h0 is the largest energy outflow.
+
+energy:
+  term: energy
+  explorer: Energy is what makes things move or get hot. Fuel stores it. The engine turns it into heat, and then into fast air.
+  pilot: The ability to do work or to heat things, in kJ. Power is energy per second, in kW.
+  engineer: Whole-engine first law ṁ_a(h0 + V0²/2) + ṁ_f·η_b·LHV = ṁ_e(h6 + V6²/2) + shaft loss, closed to machine precision.
+
+efficiency:
+  term: efficiency
+  aliases: [efficiencies]
+  explorer: How much of the fuel's energy does a useful job. The rest goes out as heat.
+  pilot: Useful output divided by input. Thermal efficiency is the share of fuel energy that becomes jet motion. Propulsive efficiency is the share of that which pushes the plane.
+  engineer: η_th = ΔKE/(ṁ_f·LHV), η_p = F·V0/ΔKE and η_o = F·V0/(ṁ_f·LHV) = η_th·η_p.
+
+fuel_flow:
+  term: fuel flow
+  aliases: [fuel used]
+  explorer: How much fuel the engine burns each second.
+  pilot: The fuel burned each second, in kg/s or liters per hour. It sets the running cost and the CO₂ made.
+  engineer: ṁ_f = f·ṁ_a [kg/s].
+
+tsfc:
+  term: TSFC
+  aliases: [thrust-specific fuel consumption, fuel consumption]
+  explorer: How much fuel the engine burns for each bit of push. Less is better.
+  pilot: Thrust-specific fuel consumption, the fuel per second for each unit of thrust. A lower value means a thriftier engine.
+  engineer: TSFC = ṁ_f/F in g/(kN·s) or kg/(N·h). At V0 = 0 it equals V6/(2·η_th·LHV).
+
+specific_thrust:
+  term: specific thrust
+  explorer: How much push the engine gets from each bit of air.
+  pilot: Thrust for each kg/s of air. A high value means a small, light engine can make a lot of thrust.
+  engineer: F/ṁ_a [N·s/kg]. In the ideal static case it peaks at r_p,opt = (T4/T2)^(k/(2(k−1))).
+
+altitude:
+  term: altitude
+  aliases: [height]
+  explorer: How high up you are. Up high the air is thin, so the engine takes in less air.
+  pilot: Height above sea level. The air gets thinner and colder as you climb (the standard atmosphere).
+  engineer: ISA. T = 288.15 − 0.0065h up to 11 km, then 216.65 K, with P from the hydrostatic relations (SPEC 4.3).
+
+co2:
+  term: CO₂
+  aliases: [CO2, carbon dioxide]
+  explorer: A gas that comes out when fuel burns. It traps heat, so more of it in the air warms the Earth.
+  pilot: Carbon dioxide. Burning 1 kg of jet fuel makes about 3.16 kg of CO₂ (ICAO).
+  engineer: Emission factor 3.16 kg CO₂ per kg of fuel (ICAO methodology), so the CO₂ rate is 3.16·ṁ_f.
+
+brayton_cycle:
+  term: Brayton cycle
+  aliases: [Brayton]
+  explorer: The steps every jet engine follows. Squeeze the air, heat it, then let it rush out.
+  pilot: The recipe every jet engine follows. Compress the air, heat it at constant pressure, then expand it through the turbine and nozzle.
+  engineer: Open Brayton cycle with non-isentropic compression, heat addition at constant (or slightly falling) pressure, and expansion through the turbine and nozzle.
+
+ts_diagram:
+  term: T-s diagram
+  aliases: [T-s chart]
+  explorer: A chart that engineers use to follow the air through the engine. Up on the chart means hotter.
+  pilot: Temperature plotted against entropy. Each part of the engine draws one line, and the size of the loop shows how much work the cycle can make.
+  engineer: T against s − s0. Process paths are polytropic between the station states, and the hollow points are the isentropic states 3s, 5s and 6s.
+
+entropy:
+  term: entropy
+  explorer: An idea from science about how spread out energy is. Engineers use it to spot energy that goes to waste.
+  pilot: A measure of disorder. It always rises in a real compressor or turbine, and that rise marks energy lost to friction and mixing.
+  engineer: s − s0 = cp·ln(T/T0) − R_s·ln(P/P0). s_gen ≥ 0 in every adiabatic device.
+
+station:
+  term: station
+  aliases: [stations]
+  explorer: A spot in the engine where we check on the air.
+  pilot: A numbered point along the engine where the gas is measured. 0 is the outside air and 2 to 6 are inside.
+  engineer: 0 freestream, 2 compressor inlet, 3 compressor exit, 4 turbine inlet, 5 turbine exit, 6 nozzle exit (SPEC 4.4).
+
+ambient:
+  term: outside air
+  aliases: [ambient, freestream]
+  explorer: The air outside the engine, before it goes in.
+  pilot: The outside air the engine flies through (station 0), taken from the standard atmosphere.
+  engineer: Station 0. T0 and P0 come from the ISA with ΔT_amb, and V0 is the flight speed.

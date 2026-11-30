@@ -1,0 +1,65 @@
+"""Pilot level: Fly the Engine (SPEC 14.4; the starter page of Phase 7).
+
+Real names and real units, with the controls a pilot has: throttle, altitude,
+flight speed, hot or cold day, and the compressor pressure ratio. The component
+efficiencies and gas-model options are fixed at their standard values and shown as
+"engine quality" (ui/levels.py). The live charts show temperature and pressure
+through the engine, the energy split and the data recorder; the engineer's T-s
+diagram is one toggle away. Fuel cost and CO2 come from the model's fuel flow and
+sourced values (realworld/data.py), with an adjustable fuel price.
+"""
+
+import streamlit as st
+
+from thermo import run_cycle
+from ui import content, controls, engine_diagram, engine_view, levels, plots, state, units
+from ui.operating import operating_inputs
+
+LEVEL = levels.PILOT
+PERCENT = 100.0  # % per unit fraction
+
+words = content.sections("engine", LEVEL)
+st.title(words["title"])
+st.markdown(content.render(words["intro"], LEVEL), unsafe_allow_html=True)
+
+bench = state.FREE_PLAY
+price = controls.render_pilot_controls(bench)
+design = levels.level_design(bench.design_inputs(), LEVEL)
+tau = levels.level_tau(bench.spool_tau(), LEVEL)
+throttle = controls.render_console(bench, design, allow_time_history=False, level=LEVEL, tau=tau)
+running = bench.is_running()
+
+show_ts = st.toggle(words["engineer_view.label"], key="pilot_engineer_view")
+if show_ts:
+    st.markdown(content.render(words["engineer_view.help"], LEVEL), unsafe_allow_html=True)
+panels = engine_diagram.panel_list(LEVEL, show=("ts",) if show_ts else ())
+engine_view.render_engine_component(bench, design, throttle, running, level=LEVEL, panels=panels, tau=tau,
+                                    fuel_price=price)
+
+if not running:
+    st.info(words["stopped"], icon=":material/power_settings_new:")
+else:
+    result = run_cycle(operating_inputs(design, throttle))
+    st.subheader("Warnings")
+    engine_view.render_warnings(result)
+    if plots.finite_result(result):
+        thrust = result.performance.thrust
+        key, count = units.thrust_comparison(thrust)
+        thing = content.section("comparisons", f"plural.{key}", "explorer")
+        columns = st.columns(4)
+        columns[0].metric("Thrust", f"{thrust / units.N_PER_KN:,.1f} kN", help=words["metrics.thrust"])
+        columns[0].caption(content.fill(words["push_comparison"], {"count": f"{count:.1f}", "thing": thing}))
+        columns[1].metric("Fuel", f"{units.fuel_liters_per_hour(result.m_dot_f):,.0f} L/h", help=words["metrics.fuel"])
+        columns[1].caption(f"{result.m_dot_f:.3f} kg/s")
+        columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, price):,.0f}/h",
+                          help=words["metrics.cost"])
+        columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h", help=words["metrics.co2"])
+
+with st.expander(words["quality.title"]):
+    st.markdown(content.fill(words["quality"], {
+        "eta_c": f"{PERCENT * design.eta_c:.0f}",
+        "eta_t": f"{PERCENT * design.eta_t:.0f}",
+        "eta_n": f"{PERCENT * design.eta_n:.0f}",
+        "eta_d": f"{PERCENT * design.eta_d:.0f}",
+        "eta_b": f"{PERCENT * design.eta_b:.0f}",
+    }))

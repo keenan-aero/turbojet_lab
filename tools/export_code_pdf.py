@@ -43,7 +43,7 @@ DOCUMENT_SUBTITLE = "AME 310 Engineering Thermodynamics, USC, Fall 2026"
 NAMED_SOURCE_FILES = ("README.md", "requirements.txt", "requirements-dev.txt")
 SOURCE_SUFFIXES = (".py", ".js")
 TOP_LEVEL_ORDER = ("README.md", "requirements.txt", "requirements-dev.txt", "app.py")
-DIRECTORY_ORDER = ("thermo", "ui", "game", "analysis", "tools", "tests")
+DIRECTORY_ORDER = ("thermo", "ui", "game", "analysis", "realworld", "tools", "tests")
 EXCLUDED_DIRECTORIES = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "results", "submission"}
 
 # Page layout, in PDF points (1/72 inch).

@@ -4,6 +4,9 @@ Widget values live in session state on a bench (ui/state.py: Free Play and Missi
 each have one), so every change reruns the page and is reflected at once in the
 engine view, diagrams and tables. A control named in `locked` is shown but disabled;
 Mission mode uses this so a mission cannot be won with a control it does not allow.
+
+The Explorer and Pilot levels (SPEC 14.2) draw smaller control sets on the same
+Free Play bench: render_explorer_console() and render_pilot_controls().
 """
 
 import time
@@ -18,7 +21,8 @@ from thermo.constants import (
     SPOOL_TAU_MIN,
     T4_IDLE,
 )
-from ui import state, theme
+from realworld import data
+from ui import content, state, theme, units
 from ui.operating import operating_inputs, spool_percent
 
 GAS_MODEL_LABELS = {
@@ -148,7 +152,8 @@ def render_sidebar_controls(bench, locked=frozenset(), show_advanced=True):
     return bench.design_inputs()
 
 
-def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_history=True):
+def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_history=True, level="engineer",
+                   tau=None):
     """Draw the engine console: START / SHUTDOWN / RESET, status light and throttle.
 
     Inputs:
@@ -157,13 +162,16 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
         locked: control names to show disabled ("throttle" locks the throttle).
         on_reset: RESET callback; default turns the engine off and restores the defaults.
         allow_time_history: show the RUN TIME HISTORY button (Free Play only).
+        level: "pilot" shows temperatures in deg C and K; default "engineer" (K).
+        tau: spool time constant [s]; default: the bench's.
     Output:
         Throttle setting [%].
     """
     running = bench.is_running()
+    tau = bench.spool_tau() if tau is None else tau
     # Bring the spool-up playback up to date before drawing PAUSE, so it is enabled as
     # soon as a spool-up starts (the throttle's value is already in session state).
-    bench.current_transient(design, bench.throttle_percent(), bench.spool_tau(), time.time())
+    bench.current_transient(design, bench.throttle_percent(), tau, time.time())
     with st.container(border=True):
         start_column, stop_column, reset_column, status_column = st.columns([1.3, 1.1, 1.0, 1.4], vertical_alignment="center")
         start_column.button(
@@ -197,8 +205,9 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
         )
         throttle = bench.throttle_percent()
         commanded = operating_inputs(design, throttle)
+        commanded_text = units.format_temperature(commanded.T4, level) if level == "pilot" else f"{commanded.T4:.0f} K"
         st.markdown(
-            f'<span class="tc-readout">Commanded T4 = {commanded.T4:.0f} K &nbsp;|&nbsp; '
+            f'<span class="tc-readout">Commanded T4 = {commanded_text} &nbsp;|&nbsp; '
             f"air flow {spool_percent(design, throttle):.0f} % of design = {commanded.m_dot_a:.1f} kg/s"
             + ("" if running else " &nbsp;|&nbsp; engine stopped")
             + "</span>",
@@ -224,9 +233,9 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
                 help="Scripted idle -> max -> cruise throttle run (SPEC 8.4); plays on the engine and plots below.",
                 **theme.button_icon(":material/timeline:"),
             )
+        where = "set tau under Advanced" if level == "engineer" else "fixed at this level"
         note_column.caption(
-            f"Spool-up: T4 follows the throttle with a first-order lag, tau = {bench.spool_tau():g} s "
-            "(quasi-steady; set tau under Advanced)."
+            f"Spool-up: T4 follows the throttle with a first-order lag, tau = {tau:g} s (quasi-steady; {where})."
         )
     return throttle
 
@@ -281,3 +290,75 @@ def render_save_case(design, throttle, result):
                 else (". Start the engine to save one." if result is None else ". Press Save as case to store this setup.")
             )
         )
+
+
+# --- Explorer and Pilot controls (SPEC 14.3 and 14.4) ---------------------------------------------------
+
+FUEL_PRICE_KEY = "fuel_price"  # US$/US gal, shared by the levels that show fuel cost
+FUEL_PRICE_RANGE = (0.5, 15.0)  # US$/US gal, accepted prices
+
+
+def fuel_price():
+    """Return the fuel price in session state [US$/US gal] (the sourced default until changed)."""
+    return st.session_state.setdefault(FUEL_PRICE_KEY, round(units.default_fuel_price(), 2))
+
+
+def render_explorer_console(bench, design, tau):
+    """Draw the Explorer console: big START and STOP buttons and the power lever.
+
+    Inputs:
+        bench: the Free Play bench (shared with the other levels).
+        design: EngineInputs the Explorer level runs (ui.levels.level_design).
+        tau: spool time constant [s].
+    Output:
+        Throttle setting [%].
+    """
+    words = content.sections("engine", "explorer")
+    running = bench.is_running()
+    bench.current_transient(design, bench.throttle_percent(), tau, time.time())
+    with st.container(border=True):
+        start_column, stop_column, status_column = st.columns([1.2, 1.2, 2.6], vertical_alignment="center")
+        start_column.button(words["start"], key="btn_start", type="primary", on_click=bench.start_engine,
+                            disabled=running, **theme.button_icon(":material/play_arrow:"))
+        stop_column.button(words["stop"], key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
+                           **theme.button_icon(":material/stop:"))
+        status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
+        status_column.markdown(f'<span class="tc-status {status_class}">ENGINE {status_text}</span>',
+                               unsafe_allow_html=True)
+        st.slider(words["lever"], min_value=0, max_value=100, step=1, format="%d%%",
+                  key=bench.control_key("throttle"), help=words["lever_help"])
+    return bench.throttle_percent()
+
+
+def render_pilot_controls(bench):
+    """Draw the Pilot sidebar: flight conditions, pressure ratio and fuel price.
+
+    The sliders are the Free Play bench's own controls, so the values carry over to
+    the other levels. Everything else is held at its standard value (ui.levels).
+
+    Input:
+        bench: the Free Play bench.
+    Output:
+        Fuel price [US$/US gal].
+    """
+    words = content.sections("engine", "pilot")
+    sidebar = st.sidebar
+    sidebar.subheader(words["sidebar.flight"])
+    _slider(bench, sidebar, "altitude", words["altitude.label"], 100.0, "%.0f", frozenset(), words["altitude.help"])
+    _slider(bench, sidebar, "V0", words["speed.label"], 5.0, "%.0f", frozenset(), words["speed.help"])
+    _slider(bench, sidebar, "delta_T_amb", words["day.label"], 1.0, "%+.0f", frozenset(), words["day.help"])
+    sidebar.subheader(words["sidebar.engine"])
+    _slider(bench, sidebar, "r_p", words["r_p.label"], 0.5, "%.1f", frozenset(), words["r_p.help"])
+    sidebar.subheader(words["sidebar.cost"])
+    fuel_price()
+    source = data.citation("jet_fuel_price")
+    sidebar.number_input(
+        words["fuel_price.label"],
+        min_value=FUEL_PRICE_RANGE[0],
+        max_value=FUEL_PRICE_RANGE[1],
+        step=0.05,
+        format="%.2f",
+        key=FUEL_PRICE_KEY,
+        help=content.fill(words["fuel_price.help"], {"source": source}),
+    )
+    return st.session_state[FUEL_PRICE_KEY]

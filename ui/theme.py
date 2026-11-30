@@ -174,6 +174,14 @@ def apply_css():
         .tc-running {{ color: {STATUS_GOOD}; }}
         .tc-stopped {{ color: {INK_MUTED}; }}
         .tc-readout {{ color: {INK_SECONDARY}; font-size: 0.9rem; }}
+        .tc-gloss {{ border-bottom: 1px dotted {INK_SECONDARY}; cursor: help; position: relative; outline: none; }}
+        .tc-gloss:hover::after, .tc-gloss:focus::after {{
+            content: attr(data-tip); position: absolute; left: 0; top: 1.5em; z-index: 1000;
+            width: max-content; max-width: min(24rem, 80vw); white-space: normal; text-align: left;
+            background: {SURFACE_RAISED}; color: {INK_PRIMARY}; border: 1px solid {AXIS}; border-radius: 6px;
+            padding: 0.45rem 0.6rem; font-size: 0.85rem; line-height: 1.35; font-weight: 400;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }}
+        .tc-gloss:focus {{ color: {INK_PRIMARY}; }}
         </style>
         """,
         unsafe_allow_html=True,

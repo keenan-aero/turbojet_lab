@@ -4,3 +4,4 @@ pandas>=2.2.2
 matplotlib>=3.9
 plotly>=5.18
 streamlit>=1.44
+pyyaml>=6.0.1

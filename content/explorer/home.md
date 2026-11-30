@@ -1,0 +1,22 @@
+<!-- Explorer home page (ages 8-12). Keep sentences short: tests check grade 5 or below. -->
+
+## title
+Jet Engine Explorer
+
+## intro
+A [[jet engine]] is a machine that pushes a plane through the sky. It takes in air, squeezes it, heats it with fire, and blows it out the back very fast. Pick a place to start.
+
+## card.explorer_engine.title
+Explore the Engine
+
+## card.explorer_engine.text
+Start a real jet engine. Move the power lever and watch the air, the fire and the push.
+
+## card.glossary.title
+Word Book
+
+## card.glossary.text
+New words, told in plain talk.
+
+## more
+More things to do are on the way: lessons, a quiz, and a trip in a plane.

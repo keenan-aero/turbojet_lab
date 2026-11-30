@@ -11,7 +11,7 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import controls, engine_view, mission_state, theme
+from ui import controls, engine_diagram, engine_view, mission_state, theme
 from ui.state import CONTROL_DEFAULTS, MISSION
 
 CARDS_PER_ROW = 3
@@ -153,7 +153,10 @@ def render_mission(mission):
     throttle = controls.render_console(MISSION, design, locked, on_reset=mission_state.restart,
                                        allow_time_history=False)
     running = MISSION.is_running()
-    engine_view.render_engine_component(MISSION, design, throttle, running)
+    show_everything = mission.kind != "diagnose"
+    hidden = () if show_everything else ("energy",)  # the energy split would hint at the fault, like the Sankey
+    engine_view.render_engine_component(MISSION, design, throttle, running,
+                                        panels=engine_diagram.panel_list("engineer", hide=hidden))
 
     st.subheader("Scoring")
     if mission.kind == "diagnose":
@@ -161,7 +164,6 @@ def render_mission(mission):
     else:
         _render_operate_scoring()
 
-    show_everything = mission.kind != "diagnose"
     engine_view.render_operating_point(design, throttle, running, show_components=show_everything,
                                        show_energy=show_everything)
 

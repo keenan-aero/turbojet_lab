@@ -1,10 +1,12 @@
 """Shared engine view for Free Play and Missions (SPEC 8.2).
 
-The animated cross-section with its gauges (ui/engine_diagram.py) plays the spool-up
-toward the throttle setting in the browser. Everything below it (warnings,
-performance, T-s and P-v diagrams, energy-flow Sankey, and the station, component
-and conservation tables) shows the steady operating point at the current throttle,
-which is where the playback ends.
+The animated cross-section with its gauges and live charts (ui/engine_diagram.py)
+plays the spool-up toward the throttle setting in the browser: T-s and P-v
+diagrams, temperature and pressure through the engine, energy split, data recorder
+and performance maps all follow the playback (SPEC 14.6). Everything below the
+component (warnings, performance, zoomable diagrams, energy-flow Sankey, and the
+station, component and conservation tables) shows the steady operating point at
+the current throttle, which is where the playback ends.
 """
 
 import time
@@ -16,50 +18,107 @@ from thermo import EngineInputs, run_cycle
 from thermo.checks import SEVERITY_CAUTION, SEVERITY_CRITICAL
 from thermo.constants import SCRIPTED_DURATION, SCRIPTED_THROTTLE_SCHEDULE
 from thermo.dynamics import simulate_rk45
-from ui import engine_diagram, plots, spool, theme
+from ui import engine_diagram, live_data, plots, recorder, spool, theme
 from ui.operating import operating_inputs
 
 SEVERITY_ORDER = {SEVERITY_CRITICAL: 0, SEVERITY_CAUTION: 1}
 MACHINE_PRECISION = 1e-12  # -, relative residual counted as exact conservation
 METRICS_PER_ROW = 4
 PLAYBACK_CACHE_ENTRIES = 32
+MAP_CACHE_ENTRIES = 16
+CYCLE_PANELS = {"ts", "pv", "along", "energy"}
+
+
+def _design_values(design):
+    """Return EngineInputs as a hashable, sorted tuple of (field, value) pairs (a cache key)."""
+    return tuple(sorted(asdict(design).items()))
 
 
 @st.cache_data(max_entries=PLAYBACK_CACHE_ENTRIES, show_spinner=False)
-def _playback_samples(design_values, schedule, T4_initial, T4_max, tau):
-    """Compute (once per command change) the samples the browser plays back.
+def _playback(design_values, schedule, T4_initial, T4_max, tau):
+    """Compute (once per command change) the samples and chart data the browser plays back.
 
     Inputs:
         design_values: tuple of EngineInputs (field, value) pairs.
         schedule, T4_initial, T4_max, tau: the transient's command (see ui.spool.Transient).
     Output:
-        engine_diagram.cycle_samples() dict.
+        engine_diagram.live_samples() (samples, cycle).
     """
     design = EngineInputs(**dict(design_values))
     transient = spool.new_transient(schedule, T4_initial, T4_max, tau, now=0.0)
-    return engine_diagram.playback_samples(design, transient)
+    return engine_diagram.live_playback(design, transient)
 
 
 @st.cache_data(max_entries=PLAYBACK_CACHE_ENTRIES, show_spinner=False)
-def _steady_samples(design_values, throttle_fraction):
-    """Return the single steady sample shown once a spool-up has settled."""
-    return engine_diagram.steady_samples(EngineInputs(**dict(design_values)), throttle_fraction)
+def _steady(design_values, throttle_fraction):
+    """Return the single steady sample (and its chart data) shown once a spool-up has settled."""
+    return engine_diagram.live_steady(EngineInputs(**dict(design_values)), throttle_fraction)
 
 
-def _render_engine_component(bench, design, throttle, running, now):
-    """Draw the animated engine and its gauges, starting a new spool-up if the command changed."""
-    transient = bench.current_transient(design, throttle, bench.spool_tau(), now)
-    design_values = tuple(sorted(asdict(design).items()))
+@st.cache_data(max_entries=MAP_CACHE_ENTRIES, show_spinner=False)
+def _maps(design_values):
+    """Return the performance map and the operating line for a design (run_cycle sweeps, cached)."""
+    design = EngineInputs(**dict(design_values))
+    return {"map": live_data.performance_map(design), "line": live_data.operating_line(design)}
+
+
+@st.cache_data(max_entries=MAP_CACHE_ENTRIES, show_spinner=False)
+def _ranges(design_values):
+    """Return the fixed chart axes for a design (idle to full throttle, cached)."""
+    return live_data.chart_ranges(EngineInputs(**dict(design_values)))
+
+
+def _clean_columns(columns):
+    """Return a dict of number lists with NaN and infinities replaced by None (JSON-safe)."""
+    return {name: [engine_diagram._clean(value) for value in values] for name, values in columns.items()}
+
+
+def _render_engine_component(bench, design, throttle, running, now, level="engineer", panels=None, tau=None,
+                             fuel_price=None):
+    """Draw the animated engine, gauges and live charts, starting a new spool-up if the command changed."""
+    tau = bench.spool_tau() if tau is None else tau
+    transient = bench.current_transient(design, throttle, tau, now)
+    design_values = _design_values(design)
+    log, change = recorder.update(bench.recorder_log(), design_values, transient, now)
+    bench.set_recorder_log(log)
+    panels = engine_diagram.panel_list(level) if panels is None else panels
+    ids = {panel["id"] for panel in panels}
+    maps = _maps(design_values) if ids & set(engine_diagram.MAP_PANELS) else None
+    ranges = _ranges(design_values) if ids & CYCLE_PANELS else None
     if transient is None:
-        payload = engine_diagram.build_payload(design, running=False, now=now)
-    elif spool.is_settled(transient, now):
-        samples = _steady_samples(design_values, transient.final_throttle)
-        payload = engine_diagram.build_payload(design, True, samples, None, now)
+        payload = engine_diagram.build_payload(design, False, now=now, level=level, panels=panels, maps=maps,
+                                               ranges=ranges, fuel_price=fuel_price)
+        engine_diagram.render(payload)
+        return
+    if spool.is_settled(transient, now):
+        samples, cycle = _steady(design_values, transient.final_throttle)
+        shown = None
     else:
-        samples = _playback_samples(
-            design_values, transient.schedule, transient.T4_initial, transient.T4_max, transient.tau
-        )
-        payload = engine_diagram.build_payload(design, True, samples, transient, now)
+        samples, cycle = _playback(design_values, transient.schedule, transient.T4_initial, transient.T4_max,
+                                   transient.tau)
+        shown = transient
+    history = None
+    if "recorder" in ids:
+        history = {
+            "t_now": recorder.engine_time(log, now),
+            "window": recorder.WINDOW,
+            "history": _clean_columns(recorder.history(log, now)),
+            "lanes": engine_diagram.recorder_lanes(design, level),
+        }
+    previous = None
+    if change is not None:  # a setting changed: animate from the old state at the current playback time
+        old_samples, old_cycle = engine_diagram.state_at(EngineInputs(**dict(change.design_values)), change.transient,
+                                                         change.t)
+        previous = {
+            "samples": old_samples,
+            "cycle": old_cycle,
+            "maps": _maps(change.design_values) if maps else None,
+            "ranges": _ranges(change.design_values) if ranges else None,
+        }
+    payload = engine_diagram.build_payload(
+        design, running, samples, shown, now, level=level, panels=panels, cycle=cycle, maps=maps, ranges=ranges,
+        recorder=history, previous=previous, fuel_price=fuel_price,
+    )
     engine_diagram.render(payload)
 
 
@@ -152,16 +211,21 @@ def _render_energy_flow(result):
     )
 
 
-def render_engine_component(bench, design, throttle, running):
-    """Draw the animated engine with its gauges (spool-up playback runs in the browser).
+def render_engine_component(bench, design, throttle, running, level="engineer", panels=None, tau=None,
+                            fuel_price=None):
+    """Draw the animated engine with its gauges and live charts (the playback runs in the browser).
 
     Inputs:
         bench: ui.state.Bench whose engine this is.
         design: EngineInputs at the design (full-throttle) settings.
         throttle: throttle setting [%].
         running: whether the engine is started.
+        level: "explorer", "pilot" or "engineer" (names, units, gauges and panels).
+        panels: chart panels (engine_diagram.panel_list()); default: the level's panels.
+        tau: spool time constant [s]; default: the bench's.
+        fuel_price: US$/US gal for the Pilot cost gauge.
     """
-    _render_engine_component(bench, design, throttle, running, time.time())
+    _render_engine_component(bench, design, throttle, running, time.time(), level, panels, tau, fuel_price)
 
 
 @st.cache_data(max_entries=PLAYBACK_CACHE_ENTRIES, show_spinner=False)
@@ -220,15 +284,20 @@ def render_operating_point(design, throttle, running, show_components=True, show
     _render_metrics(result)
 
     st.subheader("Thermodynamic diagrams")
-    ts_column, pv_column = st.columns(2)
-    with ts_column:
-        theme.show_plotly(plots.ts_diagram(result), key="ts_diagram")
-    with pv_column:
-        theme.show_plotly(plots.pv_diagram(result), key="pv_diagram")
     st.caption(
-        "Points along each process are colored by temperature (blue = cold, orange, white-hot). "
-        "Hover for state properties. Dotted lines on the T-s diagram are the isentropes to 3s, 5s and 6s."
+        "The live T-s and P-v diagrams above follow the spool-up. These are the same diagrams for the steady "
+        "operating point, with zoom and hover for every process point."
     )
+    with st.expander("Zoomable steady-point T-s and P-v diagrams", expanded=False):
+        ts_column, pv_column = st.columns(2)
+        with ts_column:
+            theme.show_plotly(plots.ts_diagram(result), key="ts_diagram")
+        with pv_column:
+            theme.show_plotly(plots.pv_diagram(result), key="pv_diagram")
+        st.caption(
+            "Points along each process are colored by temperature (blue = cold, orange, white-hot). "
+            "Hover for state properties. Dotted lines on the T-s diagram are the isentropes to 3s, 5s and 6s."
+        )
 
     if show_energy:
         st.subheader("Energy flow")

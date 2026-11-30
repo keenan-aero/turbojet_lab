@@ -81,6 +81,16 @@ def elapsed(transient, now):
     return min(max(played, 0.0), transient.t_end)
 
 
+def played(transient, now):
+    """Return the playback time reached at wall-clock time `now` [s], not clipped at t_end.
+
+    Past t_end the engine sits at its steady point, but this clock keeps running (the
+    data recorder scrolls on); it stops while the playback is paused.
+    """
+    played_time = transient.paused_at if transient.paused_at is not None else now - transient.start_wall
+    return max(played_time, 0.0)
+
+
 def is_settled(transient, now, T4_idle=T4_IDLE):
     """Return True once the playback has reached its end, or if there is nothing to play.
 

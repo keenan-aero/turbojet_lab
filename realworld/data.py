@@ -1,0 +1,199 @@
+"""Sourced real-world reference values (SPEC 14.1 rule 3 and 14.7).
+
+Every number the app shows that does not come from the thermodynamic model lives
+here, with its units, its source, the source's year, and a flag that says whether
+it is approximate or illustrative. Values with real spread carry a low-high range.
+No value is invented: each was looked up on the date in ACCESSED, and the note says
+how it was read. tests/test_realworld_data.py checks that every entry is complete,
+and tests/test_units.py recomputes every comparison the app shows from these values.
+
+Temperatures are in degrees Celsius here because that is how the sources state
+them; ui/units.py converts them to kelvin where it compares them with the model.
+"""
+
+from dataclasses import dataclass
+
+ACCESSED = "2026-11-29"  # date the sources below were read
+
+
+@dataclass(frozen=True)
+class SourcedValue:
+    """One real-world reference value.
+
+    Fields:
+        label: what the value describes, in plain words.
+        value: the value used by the app [units].
+        low, high: range of the value [units]; equal to value when there is no spread.
+        units: units of value, low and high.
+        source: who publishes it, and the document.
+        url: where it was read.
+        year: year of the source (or of access, for an undated page; see note).
+        approximate: True when the value is approximate or illustrative.
+        note: how the value was read, and its limits.
+    """
+
+    label: str
+    value: float
+    low: float
+    high: float
+    units: str
+    source: str
+    url: str
+    year: int
+    approximate: bool
+    note: str = ""
+
+
+# --- Unit definitions (exact) ------------------------------------------------------------------
+POUND_KG = 0.45359237  # kg per avoirdupois pound (exact, NIST Handbook 44)
+US_GALLON_L = 3.785411784  # L per US gallon (exact, NIST Handbook 44)
+BARREL_US_GALLONS = 42.0  # US gallons per barrel of petroleum (EIA)
+FAHRENHEIT_ZERO = 32.0  # deg F at 0 deg C
+FAHRENHEIT_PER_CELSIUS = 1.8  # deg F per deg C
+
+
+def _celsius(fahrenheit):
+    """Convert a temperature from deg F to deg C: C = (F - 32)/1.8."""
+    return (fahrenheit - FAHRENHEIT_ZERO) / FAHRENHEIT_PER_CELSIUS
+
+
+NIST_HANDBOOK_44 = "https://www.nist.gov/pml/owm/nist-handbook-44-current-edition"
+USGS_HAWAII_FAQ = "https://www.usgs.gov/faqs/how-hot-a-hawaiian-volcano"
+
+DATA = {
+    # --- Definitions ------------------------------------------------------------------------------
+    "standard_gravity": SourcedValue(
+        label="standard acceleration of gravity, g_n",
+        value=9.80665, low=9.80665, high=9.80665, units="m/s^2",
+        source="NIST, CODATA 2022 recommended values (exact by definition)",
+        url="https://physics.nist.gov/cgi-bin/cuu/Value?gn", year=2022, approximate=False,
+        note="Turns a mass into its weight, W = m*g_n.",
+    ),
+    "pound": SourcedValue(
+        label="one pound (avoirdupois)", value=POUND_KG, low=POUND_KG, high=POUND_KG, units="kg",
+        source="NIST Handbook 44, Appendix C (exact definition)", url=NIST_HANDBOOK_44, year=2024,
+        approximate=False,
+    ),
+    "us_gallon": SourcedValue(
+        label="one US gallon", value=US_GALLON_L, low=US_GALLON_L, high=US_GALLON_L, units="L",
+        source="NIST Handbook 44, Appendix C (exact definition)", url=NIST_HANDBOOK_44, year=2024,
+        approximate=False,
+    ),
+    "barrel": SourcedValue(
+        label="one barrel of petroleum", value=BARREL_US_GALLONS, low=BARREL_US_GALLONS, high=BARREL_US_GALLONS,
+        units="US gal", source="U.S. Energy Information Administration, Units and calculators explained",
+        url="https://www.eia.gov/energyexplained/units-and-calculators/", year=2026, approximate=False,
+    ),
+    # --- Masses for thrust comparisons ---------------------------------------------------------------
+    "horse_mass": SourcedValue(
+        label="an adult riding horse", value=1133.0 * POUND_KG, low=937.0 * POUND_KG, high=1300.0 * POUND_KG,
+        units="kg",
+        source="University of Minnesota Extension, Estimating horse bodyweight (breed averages measured on "
+               "livestock scales, 2011-2017; page reviewed 2024)",
+        url="https://extension.umn.edu/horse-health/estimating-horse-bodyweight", year=2024, approximate=True,
+        note="Value: saddle-type average, 1133 lb. Range: Arabian (937 lb) to warmblood (1300 lb) averages.",
+    ),
+    "car_mass": SourcedValue(
+        label="an average new car", value=4354.0 * POUND_KG, low=4354.0 * POUND_KG, high=4372.0 * POUND_KG,
+        units="kg",
+        source="U.S. EPA, 2025 Automotive Trends Report (EPA-420-R-26-001): average new U.S. light-duty vehicle, "
+               "model year 2024",
+        url="https://www.epa.gov/automotive-trends/highlights-automotive-trends-report", year=2026, approximate=True,
+        note="4354 lb (model year 2024) to 4372 lb (model year 2023), including SUVs and pickups. The EPA page "
+             "shows the weight in a figure, so the pound values were read from a news report of the EPA data "
+             "(Jalopnik, 2026).",
+    ),
+    "elephant_mass": SourcedValue(
+        label="an adult African savanna elephant (male)", value=6000.0, low=2800.0, high=6000.0, units="kg",
+        source="San Diego Zoo Wildlife Alliance Library, African Elephant fact sheet: Characteristics "
+               "(after Wittemyer 2011)",
+        url="https://ielc.libguides.com/sdzg/factsheets/african_elephant/characteristics", year=2026,
+        approximate=True,
+        note="Average adult body weight: male 6000 kg, female 2800 kg.",
+    ),
+    # --- Reference temperatures (deg C, as published) -------------------------------------------------
+    "oven_max_temperature": SourcedValue(
+        label="a home oven at its hottest bake setting", value=_celsius(550.0), low=_celsius(500.0),
+        high=_celsius(550.0), units="deg C",
+        source="GE Appliances, Range and Wall Oven: Oven Temperature Limits",
+        url="https://products.geappliances.com/appliance/gea-support-search-content?contentId=18501", year=2026,
+        approximate=True,
+        note="Bake range 170-550 F on most ranges and wall ovens, 170-500 F on some. The page is undated, so "
+             "the year is the access year.",
+    ),
+    "red_glow_temperature": SourcedValue(
+        label="rock glowing red-hot", value=700.0, low=600.0, high=800.0, units="deg C",
+        source="U.S. Geological Survey FAQ, How hot is a Hawaiian volcano? (color of incandescent rock)",
+        url=USGS_HAWAII_FAQ, year=2026, approximate=True,
+        note="USGS: red indicates about 600-800 C. Color is only a rough guide to temperature.",
+    ),
+    "yellow_glow_temperature": SourcedValue(
+        label="rock glowing yellow-hot", value=1100.0, low=1000.0, high=1200.0, units="deg C",
+        source="U.S. Geological Survey FAQ, How hot is a Hawaiian volcano? (color of incandescent rock)",
+        url=USGS_HAWAII_FAQ, year=2026, approximate=True,
+        note="USGS: yellow indicates about 1000-1200 C.",
+    ),
+    "lava_temperature": SourcedValue(
+        label="erupting lava from Kilauea volcano", value=1170.0, low=1140.0, high=1250.0, units="deg C",
+        source="U.S. Geological Survey FAQ, How hot is a Hawaiian volcano?",
+        url=USGS_HAWAII_FAQ, year=2026, approximate=True,
+        note="Eruption temperature about 1170 C; lava in tubes about 1250 C; lava reaching the ocean about 1140 C.",
+    ),
+    "superalloy_melting": SourcedValue(
+        label="nickel superalloy, the metal of the engine's hot parts, as it starts to melt",
+        value=1260.0, low=1260.0, high=1336.0, units="deg C",
+        source="Special Metals Corporation, INCONEL alloy 718 technical bulletin (melting range)",
+        url="https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-718.pdf", year=2007,
+        approximate=True,
+        note="Melting range 2300-2437 F (1260-1336 C), so it starts to melt at 1260 C. Cast turbine-blade alloys "
+             "melt in a similar range (IN-713C about 1260-1290 C in supplier datasheets). The bulletin year is "
+             "approximate.",
+    ),
+    # --- Volumes for fuel comparisons ------------------------------------------------------------------
+    "bucket_volume": SourcedValue(
+        label="a big 5-gallon bucket", value=5.0 * US_GALLON_L, low=5.0 * US_GALLON_L, high=5.0 * US_GALLON_L,
+        units="L", source="Nominal 5 US gallon pail; the gallon from NIST Handbook 44, Appendix C",
+        url=NIST_HANDBOOK_44, year=2024, approximate=False,
+    ),
+    "bathtub_volume": SourcedValue(
+        label="a full bathtub", value=70.0 * US_GALLON_L, low=70.0 * US_GALLON_L, high=70.0 * US_GALLON_L,
+        units="L", source="U.S. EPA WaterSense (archived page): a full bathtub requires about 70 gallons",
+        url="https://webarchive.library.unt.edu/eot2008/20080916161824/http:/www.epa.gov/watersense/water/simple.htm",
+        year=2008, approximate=True, note="About 70 US gallons; real bathtubs vary in size.",
+    ),
+    # --- Fuel ------------------------------------------------------------------------------------------
+    "jet_a_density": SourcedValue(
+        label="Jet A fuel density at 15 C", value=800.0, low=775.0, high=840.0, units="kg/m^3",
+        source="ASTM D1655 limits for Jet A and Jet A-1, as listed on the ExxonMobil Jet Fuel product data sheet",
+        url="https://www.mobil.com/en-us/commercial-fuel/pds/gl-xx-jetfuel-series", year=2026, approximate=True,
+        note="The specification allows 775-840 kg/m^3; 800 kg/m^3 is a typical value inside it.",
+    ),
+    "co2_per_kg_fuel": SourcedValue(
+        label="CO2 made by burning one kilogram of jet fuel", value=3.16, low=3.157, high=3.16, units="kg/kg",
+        source="ICAO Carbon Emissions Calculator Methodology (3.157 in the passenger methodology; 3.16 in the "
+               "freighter methodology 1.0, 2023)",
+        url="https://applications.icao.int/icec/Freighter_Methodology_1.0.pdf", year=2023, approximate=False,
+        note="CO2 from the engine exhaust only, with no other climate effects.",
+    ),
+    "jet_fuel_price": SourcedValue(
+        label="jet fuel price (global weekly average)", value=154.76 / BARREL_US_GALLONS,
+        low=154.76 / BARREL_US_GALLONS, high=169.82 / BARREL_US_GALLONS, units="USD/US gal",
+        source="IATA Jet Fuel Price Monitor: global average jet fuel price for the week before 2026-11-23",
+        url="https://www.iata.org/en/publications/economics/fuel-monitor/", year=2026, approximate=True,
+        note="$154.76/bbl, 8.9 % below the week before (about $169.8/bbl), divided by 42 US gal per barrel. "
+             "Prices change every week, and airlines pay more once taxes and delivery are added, so the app "
+             "lets you change it.",
+    ),
+}
+
+
+def value(key):
+    """Return the value of a reference entry [its units]."""
+    return DATA[key].value
+
+
+def citation(key):
+    """Return a one-line citation for a reference entry: source, year, and whether it is approximate."""
+    entry = DATA[key]
+    flag = "approximate" if entry.approximate else "exact or standard value"
+    return f"{entry.label}: {entry.source} ({entry.year}; {flag})."

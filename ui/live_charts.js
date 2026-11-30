@@ -1,0 +1,772 @@
+/*
+ * Jet Engine Test Cell: live charts inside the engine component (SPEC 14.6).
+ *
+ * Every chart follows the same playback clock as the engine animation and gauges
+ * (ui/engine_diagram.js calls LiveCharts.frame on every animation frame), so the
+ * charts change while the engine spools up or runs a time history, with no
+ * Streamlit reruns:
+ *  - T-s and P-v diagrams: the cycle grows inside fixed axes as T4 rises.
+ *  - Temperature and pressure through the engine, station by station.
+ *  - Energy split: where the fuel's energy goes (it closes exactly, ui/plots.py).
+ *  - Data recorder: thrust, T4 (with the dashed command), fuel and air flow
+ *    scrolling over the last 30 s, continuous across throttle changes.
+ *  - Performance maps with a "you are here" marker: specific thrust and TSFC against
+ *    pressure ratio for a family of T4, and the operating line against throttle.
+ *  - A live numbers strip.
+ * After a setting changes, points, lines and axes animate from the previous state.
+ *
+ * All numbers come from Python (run_cycle); this script only draws and interpolates.
+ * Charts redraw at most 30 times a second, and only while something changes; the
+ * recorder scrolls about 10 times a second. window.__charts exposes the state for
+ * the browser checks.
+ */
+(function () {
+  "use strict";
+
+  var DATA = window.ENGINE_PAYLOAD;
+  var COLORS = DATA.colors;
+  var TC = window.TC;
+  var isNumber = TC.isNumber;
+
+  var CHART_H = 250; // px, one chart panel
+  var LANE_CHART_H = 270; // px, a two-lane chart
+  var RECORDER_H = 300; // px
+  var REDRAW_MS = 1000 / 30; // ms, minimum time between redraws while charts change
+  var RECORDER_MS = 100; // ms, recorder scroll interval
+  var LIVE_RECORD_MS = 100; // ms, interval of points the browser adds to the recorder
+  var HOVER_RADIUS = 12; // px
+  var MARKER_RADIUS = 7; // px
+  var LABEL_GAP = 11; // px, closest two curve labels may sit
+  var ENERGY_ZERO = 1e-6; // kW, flows smaller than this are round-off
+  var STATIONS = ["0", "2", "3", "4", "5", "6"];
+  var PATH_NAMES = ["diffuser", "compressor", "combustor", "turbine", "nozzle"];
+  var IDEAL_FROM = { "3s": "2", "5s": "4", "6s": "5" };
+  var SECTIONS_BETWEEN = [["0", "2", "inlet"], ["2", "3", "compressor"], ["3", "4", "combustor"],
+    ["4", "5", "turbine"], ["5", "6", "nozzle"]];
+  var SERIES = COLORS.series;
+  var ENERGY_PARTS = [ // sample field, label, color
+    ["energy_jet_kinetic", "Jet kinetic energy (useful)", SERIES[2]],
+    ["energy_exhaust_heat", "Exhaust heat", "#7d7b75"],
+    ["energy_combustion_loss", "Unburned fuel", "#5a5955"],
+    ["energy_shaft_loss", "Shaft friction", "#a9a79f"],
+  ];
+
+  var panels = [];
+  var lastDraw = -1e9;
+  var lastRecorderDraw = -1e9;
+  var lastLiveRecord = -1e9;
+  var dirty = true;
+  var draws = 0;
+  var liveRecord = [];
+  var state = { panels: [], draws: 0 };
+  window.__charts = state;
+
+  var PREVIOUS = DATA.running && DATA.previous ? DATA.previous : null;
+
+  // --- Styles and layout ------------------------------------------------------------------------
+  var style = document.createElement("style");
+  style.textContent = [
+    "#charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; margin-top: 6px; }",
+    ".chart-card { position: relative; background: " + COLORS.page + "; border: 1px solid " + COLORS.axis + ";",
+    "  border-radius: 8px; padding: 6px 8px 4px; min-width: 0; }",
+    ".chart-card.wide { grid-column: 1 / -1; }",
+    ".chart-title { font-size: 12px; font-weight: 600; color: " + COLORS.ink_secondary + "; margin: 0 0 2px; }",
+    ".chart-card canvas { display: block; }",
+    ".chart-tip { position: absolute; display: none; pointer-events: none; background: " + COLORS.surface_raised + ";",
+    "  border: 1px solid " + COLORS.axis + "; border-radius: 6px; padding: 5px 8px; font-size: 11px; line-height: 1.45;",
+    "  color: " + COLORS.ink_primary + "; white-space: nowrap; z-index: 5; font-variant-numeric: tabular-nums; }",
+    ".numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 14px; }",
+    ".numbers div { font-size: 11px; color: " + COLORS.ink_muted + "; }",
+    ".numbers b { display: block; font-size: 16px; font-weight: 600; color: " + COLORS.ink_primary + ";",
+    "  font-variant-numeric: tabular-nums; }",
+  ].join("\n");
+  document.head.appendChild(style);
+
+  function createPanel(container, spec) {
+    var card = document.createElement("div");
+    card.className = "chart-card" + (spec.id === "recorder" || spec.id === "numbers" ? " wide" : "");
+    card.setAttribute("data-panel", spec.id);
+    var title = document.createElement("div");
+    title.className = "chart-title";
+    title.textContent = spec.title;
+    card.appendChild(title);
+    var panel = { id: spec.id, card: card, hover: null };
+    if (spec.id === "numbers") {
+      panel.box = document.createElement("div");
+      panel.box.className = "numbers";
+      card.appendChild(panel.box);
+    } else {
+      panel.canvas = document.createElement("canvas");
+      panel.context = panel.canvas.getContext("2d");
+      panel.height = spec.id === "recorder" ? RECORDER_H
+        : spec.id === "along" || spec.id === "operating_line" ? LANE_CHART_H : CHART_H;
+      card.appendChild(panel.canvas);
+      panel.tip = document.createElement("div");
+      panel.tip.className = "chart-tip";
+      card.appendChild(panel.tip);
+      panel.canvas.addEventListener("mousemove", function (event) {
+        var box = panel.canvas.getBoundingClientRect();
+        panel.hover = { x: event.clientX - box.left, y: event.clientY - box.top };
+        dirty = true;
+      });
+      panel.canvas.addEventListener("mouseleave", function () {
+        panel.hover = null;
+        dirty = true;
+      });
+    }
+    container.appendChild(card);
+    return panel;
+  }
+
+  function layout() {
+    panels.forEach(function (panel) {
+      if (!panel.canvas) return;
+      var width = Math.max(panel.card.clientWidth - 16, 160);
+      var ratio = window.devicePixelRatio || 1;
+      panel.width = width;
+      panel.canvas.style.width = width + "px";
+      panel.canvas.style.height = panel.height + "px";
+      panel.canvas.width = Math.round(width * ratio);
+      panel.canvas.height = Math.round(panel.height * ratio);
+      panel.context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    });
+    dirty = true;
+  }
+
+  // --- Drawing helpers --------------------------------------------------------------------------
+  function mapper(range, p0, p1, log) {
+    var low = log ? Math.log(range[0]) : range[0];
+    var high = log ? Math.log(range[1]) : range[1];
+    var span = high - low || 1;
+    return function (value) {
+      if (!isNumber(value) || (log && value <= 0)) return null;
+      return p0 + ((log ? Math.log(value) : value) - low) / span * (p1 - p0);
+    };
+  }
+
+  function area(panel, margin, top, bottom) {
+    return {
+      x0: margin.l,
+      x1: panel.width - margin.r,
+      y0: top === undefined ? margin.t : top,
+      y1: bottom === undefined ? panel.height - margin.b : bottom,
+    };
+  }
+
+  // Grid, ticks and axis titles; returns the value-to-pixel mappers.
+  function axes(context, box, xRange, yRange, options) {
+    var X = mapper(xRange, box.x0, box.x1, options.xLog);
+    var Y = mapper(yRange, box.y1, box.y0, options.yLog);
+    var xTicks = options.xTicks || (options.xLog ? TC.logTicks(xRange[0], xRange[1]) : TC.niceTicks(xRange[0], xRange[1], 6));
+    var yTicks = options.yTicks || (options.yLog ? TC.logTicks(yRange[0], yRange[1]) : TC.niceTicks(yRange[0], yRange[1], 4));
+    context.lineWidth = 1;
+    context.font = "10px " + COLORS.font;
+    context.fillStyle = COLORS.ink_muted;
+    context.strokeStyle = COLORS.grid;
+    context.textAlign = "right";
+    yTicks.forEach(function (value) {
+      var y = Y(value);
+      if (y === null) return;
+      context.beginPath();
+      context.moveTo(box.x0, y);
+      context.lineTo(box.x1, y);
+      context.stroke();
+      context.fillText(TC.tickLabel(value), box.x0 - 5, y + 3);
+    });
+    context.textAlign = "center";
+    if (!options.noXLabels) {
+      xTicks.forEach(function (value) {
+        var x = X(value);
+        if (x === null) return;
+        context.beginPath();
+        context.moveTo(x, box.y0);
+        context.lineTo(x, box.y1);
+        context.stroke();
+        context.fillText(options.xFormat ? options.xFormat(value) : TC.tickLabel(value), x, box.y1 + 13);
+      });
+    }
+    context.strokeStyle = COLORS.axis;
+    context.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    context.fillStyle = COLORS.ink_secondary;
+    context.font = "11px " + COLORS.font;
+    if (options.xTitle) context.fillText(options.xTitle, (box.x0 + box.x1) / 2, box.y1 + 27);
+    if (options.yTitle) {
+      context.save();
+      context.translate(12, (box.y0 + box.y1) / 2);
+      context.rotate(-Math.PI / 2);
+      context.fillText(options.yTitle, 0, 0);
+      context.restore();
+    }
+    return { X: X, Y: Y };
+  }
+
+  function clip(context, box) {
+    context.save();
+    context.beginPath();
+    context.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    context.clip();
+  }
+
+  function note(context, box, text) {
+    context.fillStyle = COLORS.ink_muted;
+    context.font = "12px " + COLORS.font;
+    context.textAlign = "center";
+    context.fillText(text, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
+  }
+
+  function heat(T, alpha) {
+    return TC.rgba(TC.heatRgb(T), alpha === undefined ? 1 : alpha);
+  }
+
+  // A polyline; points with missing values break the line.
+  function polyline(context, xs, ys, X, Y) {
+    var drawing = false;
+    context.beginPath();
+    for (var i = 0; i < xs.length; i++) {
+      var x = X(xs[i]);
+      var y = Y(ys[i]);
+      if (x === null || y === null) {
+        drawing = false;
+        continue;
+      }
+      if (drawing) context.lineTo(x, y); else context.moveTo(x, y);
+      drawing = true;
+    }
+    context.stroke();
+  }
+
+  function marker(context, x, y, fill, radius, hollow) {
+    context.beginPath();
+    context.arc(x, y, radius, 0, 2 * Math.PI);
+    if (hollow) {
+      context.strokeStyle = fill;
+      context.lineWidth = 2;
+      context.stroke();
+    } else {
+      context.fillStyle = fill;
+      context.fill();
+      context.strokeStyle = COLORS.surface;
+      context.lineWidth = 2;
+      context.stroke();
+    }
+  }
+
+  function showTip(panel, html, x, y) {
+    if (!html) {
+      panel.tip.style.display = "none";
+      return;
+    }
+    panel.tip.innerHTML = html;
+    panel.tip.style.display = "block";
+    var left = Math.min(Math.max(x + 14, 0), panel.width - panel.tip.offsetWidth);
+    panel.tip.style.left = left + "px";
+    panel.tip.style.top = Math.max(y - 10, 20) + "px";
+  }
+
+  // The nearest of a set of [x, y, html] points to the mouse, within HOVER_RADIUS.
+  function nearest(panel, candidates) {
+    if (!panel.hover) return null;
+    var best = null;
+    var bestDistance = HOVER_RADIUS;
+    candidates.forEach(function (candidate) {
+      if (candidate[0] === null || candidate[1] === null) return;
+      var distance = Math.hypot(candidate[0] - panel.hover.x, candidate[1] - panel.hover.y);
+      if (distance < bestDistance) {
+        best = candidate;
+        bestDistance = distance;
+      }
+    });
+    return best;
+  }
+
+  function stationName(id) {
+    return DATA.vocab.stations[id].name;
+  }
+
+  // --- Interpolated chart inputs (animated after a setting change) ---------------------------------
+  function current(field, info) {
+    var value = DATA[field];
+    if (PREVIOUS && PREVIOUS[field] && value && info.tween < 1) return TC.blend(PREVIOUS[field], value, TC.ease(info.tween));
+    return value;
+  }
+
+  // --- T-s and P-v diagrams --------------------------------------------------------------------------
+  function drawCycle(panel, info, kind) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var ranges = current("ranges", info);
+    if (!ranges) return;
+    var ts = kind === "ts";
+    var x = ts ? "s" : "v";
+    var y = ts ? "T" : "P";
+    var box = area(panel, { l: 56, r: 12, t: 8, b: 38 });
+    var ax = axes(context, box, ts ? ranges.ts.s : ranges.pv.v, ts ? ranges.ts.T : ranges.pv.P, {
+      xLog: !ts,
+      yLog: !ts,
+      xTitle: ts ? "s - s0 [kJ/(kg K)]" : "v [m\u00b3/kg]",
+      yTitle: ts ? "T [K]" : "P [kPa]",
+    });
+    var sample = info.sample;
+    if (!sample || !sample.paths) {
+      note(context, box, "Engine stopped");
+      return;
+    }
+    clip(context, box);
+    if (ts && sample.ideal) { // isentropes to the ideal points
+      context.setLineDash([2, 3]);
+      context.strokeStyle = COLORS.ink_muted;
+      context.lineWidth = 1;
+      Object.keys(IDEAL_FROM).forEach(function (id) {
+        var inlet = sample.stations[IDEAL_FROM[id]];
+        polyline(context, [inlet.s, sample.ideal[id].s], [inlet.T, sample.ideal[id].T], ax.X, ax.Y);
+      });
+      context.setLineDash([]);
+    }
+    var points = 0;
+    PATH_NAMES.forEach(function (name) {
+      var path = sample.paths[name];
+      if (!path || !path.T || path.T.length < 2) return;
+      context.lineWidth = 2.6;
+      for (var i = 1; i < path.T.length; i++) {
+        context.strokeStyle = heat((path.T[i - 1] + path.T[i]) / 2);
+        polyline(context, [path[x][i - 1], path[x][i]], [path[y][i - 1], path[y][i]], ax.X, ax.Y);
+        points += 1;
+      }
+    });
+    var hoverables = [];
+    if (sample.ideal) {
+      Object.keys(IDEAL_FROM).forEach(function (id) {
+        var point = sample.ideal[id];
+        var px = ax.X(point[x]);
+        var py = ax.Y(point[y]);
+        if (px === null || py === null) return;
+        marker(context, px, py, COLORS.ink_secondary, 4, true);
+        context.fillStyle = COLORS.ink_secondary;
+        context.font = "10px " + COLORS.font;
+        context.textAlign = "left";
+        context.fillText(id, px + 6, py + 11);
+        hoverables.push([px, py, "<b>Ideal point " + id + "</b> (isentropic from station " + IDEAL_FROM[id] + ")<br>T = "
+          + TC.format(point.T, 1) + " K, P = " + TC.format(point.P, 2) + " kPa"]);
+      });
+    }
+    STATIONS.forEach(function (id) {
+      var station = sample.stations[id];
+      var px = ax.X(station[x]);
+      var py = ax.Y(station[y]);
+      if (px === null || py === null) return;
+      marker(context, px, py, heat(station.T), 5);
+      context.fillStyle = COLORS.ink_primary;
+      context.font = "600 11px " + COLORS.font;
+      context.textAlign = "right";
+      context.fillText(id, px - 6, py - 6);
+      hoverables.push([px, py, "<b>Station " + id + "</b> &middot; " + stationName(id) + "<br>T = "
+        + TC.format(station.T, 1) + " K<br>P = " + TC.format(station.P, 2) + " kPa<br>s - s0 = "
+        + TC.format(station.s, 4) + " kJ/(kg K)<br>v = " + TC.format(station.v, 4) + " m\u00b3/kg"]);
+    });
+    context.restore();
+    var hit = nearest(panel, hoverables);
+    showTip(panel, hit && hit[2], hit ? hit[0] : 0, hit ? hit[1] : 0);
+    state[kind + "_segments"] = points;
+  }
+
+  // --- Temperature and pressure through the engine ----------------------------------------------------
+  function drawAlong(panel, info) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var ranges = current("ranges", info);
+    if (!ranges) return;
+    var unit = DATA.chart_units.T;
+    var middle = Math.round(panel.height * 0.52);
+    var upper = area(panel, { l: 56, r: 12, t: 30, b: 0 }, 30, middle - 8);
+    var lower = area(panel, { l: 56, r: 12, t: 0, b: 26 }, middle + 8, panel.height - 26);
+    var xRange = [-0.5, STATIONS.length - 0.5];
+    var ticks = STATIONS.map(function (_, i) { return i; });
+    var Trange = [TC.convert(unit, ranges.along.T[0]), TC.convert(unit, ranges.along.T[1])];
+    var top = axes(context, upper, xRange, Trange, { xTicks: ticks, noXLabels: true, yTitle: "T [" + unit.label + "]" });
+    var bottom = axes(context, lower, xRange, ranges.along.P, {
+      xTicks: ticks,
+      xFormat: function (i) { return STATIONS[i]; },
+      yTitle: "P [kPa]",
+    });
+    context.fillStyle = COLORS.ink_muted;
+    context.font = "10px " + COLORS.font;
+    context.textAlign = "center";
+    SECTIONS_BETWEEN.forEach(function (section) {
+      var i = STATIONS.indexOf(section[0]);
+      var words = DATA.vocab.sections[section[2]] || { name: section[2] };
+      context.fillText(words.name, top.X(i + 0.5), 14);
+    });
+    var sample = info.sample;
+    if (!sample) {
+      note(context, upper, "Engine stopped");
+      return;
+    }
+    var temperatures = STATIONS.map(function (id) { return TC.convert(unit, sample.stations[id].T); });
+    var pressures = STATIONS.map(function (id) { return sample.stations[id].P; });
+    context.strokeStyle = COLORS.ink_muted;
+    context.lineWidth = 1.5;
+    polyline(context, ticks, temperatures, top.X, top.Y);
+    polyline(context, ticks, pressures, bottom.X, bottom.Y);
+    var hoverables = [];
+    STATIONS.forEach(function (id, i) {
+      var station = sample.stations[id];
+      var px = top.X(i);
+      var ty = top.Y(temperatures[i]);
+      var py = bottom.Y(pressures[i]);
+      context.textAlign = "center";
+      context.font = "10px " + COLORS.font;
+      if (ty !== null) {
+        marker(context, px, ty, heat(station.T), 5);
+        context.fillStyle = COLORS.ink_primary;
+        context.fillText(TC.format(temperatures[i], 0), px, ty - 9);
+      }
+      if (py !== null) {
+        marker(context, px, py, SERIES[0], 4);
+        context.fillStyle = COLORS.ink_primary;
+        context.fillText(TC.format(pressures[i], 0), px, py - 8);
+      }
+      var html = "<b>Station " + id + "</b> &middot; " + stationName(id) + "<br>T = " + TC.format(temperatures[i], 1)
+        + " " + unit.label + "<br>P = " + TC.format(pressures[i], 2) + " kPa";
+      hoverables.push([px, ty, html], [px, py, html]);
+    });
+    var hit = nearest(panel, hoverables);
+    showTip(panel, hit && hit[2], hit ? hit[0] : 0, hit ? hit[1] : 0);
+    state.along = { T4: sample.stations["4"].T, P3: sample.stations["3"].P };
+  }
+
+  // --- Energy split ---------------------------------------------------------------------------------------
+  function energyText(kW) {
+    if (!isNumber(kW)) return "n/a";
+    return Math.abs(kW) >= 10000 ? TC.format(kW / 1000, 1) + " MW" : TC.formatGrouped(kW, 0) + " kW";
+  }
+
+  function drawEnergy(panel, info) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var ranges = current("ranges", info);
+    var box = area(panel, { l: 12, r: 12, t: 6, b: 8 });
+    var sample = info.sample;
+    if (!sample || !ranges) {
+      note(context, box, "Engine stopped");
+      return;
+    }
+    var fuel = sample.energy_fuel;
+    var parts = ENERGY_PARTS.map(function (part) { // round-off below ENERGY_ZERO kW shows as 0, not -0
+      var value = sample[part[0]];
+      return isNumber(value) && Math.abs(value) < ENERGY_ZERO ? 0 : value;
+    });
+    var negative = !isNumber(fuel) || parts.some(function (value) { return !isNumber(value) || value < -1e-6; });
+    if (negative) {
+      note(context, box, "A flow is negative here (the jet is slower than the flight): no split drawn");
+      return;
+    }
+    var full = Math.max(ranges.energy.max, fuel, 1);
+    var width = box.x1 - box.x0;
+    var barH = 26;
+    var y = box.y0 + 18;
+    context.fillStyle = COLORS.ink_secondary;
+    context.font = "11px " + COLORS.font;
+    context.textAlign = "left";
+    context.fillText("Fuel energy " + energyText(fuel) + " (bar length to scale with full throttle)", box.x0, y - 5);
+    var x = box.x0;
+    parts.forEach(function (value, k) {
+      var w = width * Math.max(value, 0) / full;
+      context.fillStyle = ENERGY_PARTS[k][2];
+      context.fillRect(x, y, w, barH);
+      if (w > 36) {
+        context.fillStyle = k === 0 ? "#0b0b0b" : COLORS.ink_primary;
+        context.font = "600 11px " + COLORS.font;
+        context.textAlign = "center";
+        context.fillText(TC.format(100 * value / fuel, 0) + " %", x + w / 2, y + 17);
+      }
+      x += w;
+    });
+    context.strokeStyle = COLORS.axis;
+    context.strokeRect(box.x0, y, width, barH);
+    var y2 = y + barH + 30;
+    var compressor = sample.energy_compressor_work;
+    context.fillStyle = COLORS.ink_secondary;
+    context.font = "11px " + COLORS.font;
+    context.textAlign = "left";
+    context.fillText("Compressor work " + energyText(compressor) + " (circulates: turbine, shaft, compressor)",
+      box.x0, y2 - 5);
+    context.fillStyle = SERIES[0];
+    context.fillRect(box.x0, y2, width * Math.max(compressor, 0) / full, 14);
+    var legendY = y2 + 34;
+    ENERGY_PARTS.forEach(function (part, k) {
+      var ly = legendY + k * 18;
+      context.fillStyle = part[2];
+      context.fillRect(box.x0, ly - 9, 10, 10);
+      context.fillStyle = COLORS.ink_primary;
+      context.font = "11px " + COLORS.font;
+      context.fillText(part[1] + ": " + energyText(parts[k]) + " (" + TC.format(100 * parts[k] / fuel, 1) + " %)",
+        box.x0 + 15, ly);
+    });
+    state.energy = { fuel: fuel, jet: parts[0], closure: fuel - parts.reduce(function (a, b) { return a + b; }, 0) };
+  }
+
+  // --- Data recorder -----------------------------------------------------------------------------------------
+  function engineTime(info) {
+    var recorder = DATA.recorder;
+    if (!recorder) return 0;
+    return recorder.t_now + (DATA.paused ? 0 : info.elapsed);
+  }
+
+  function recordLive(info, now) {
+    if (!DATA.recorder || !info.recorded || now - lastLiveRecord < LIVE_RECORD_MS) return;
+    lastLiveRecord = now;
+    var sample = info.recorded;
+    var point = { t: engineTime(info), thrust: sample.thrust, T4: sample.stations["4"].T, T4_cmd: sample.T4_cmd,
+      m_dot_f: sample.m_dot_f, m_dot_a: sample.m_dot_a };
+    var last = liveRecord[liveRecord.length - 1];
+    if (!last || point.t > last.t) liveRecord.push(point);
+    var keep = point.t - DATA.recorder.window - 1;
+    while (liveRecord.length && liveRecord[0].t < keep) liveRecord.shift();
+  }
+
+  function recorderSeries(field) {
+    var history = DATA.recorder.history;
+    var t = history.t.slice();
+    var values = history[field].slice();
+    liveRecord.forEach(function (point) {
+      t.push(point.t);
+      values.push(point[field]);
+    });
+    return { t: t, values: values };
+  }
+
+  function drawRecorder(panel, info) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var box = area(panel, { l: 56, r: 76, t: 4, b: 26 });
+    if (!DATA.recorder) {
+      note(context, box, "Start the engine to record");
+      return;
+    }
+    var lanes = DATA.recorder.lanes;
+    var now = engineTime(info);
+    var windowStart = now - DATA.recorder.window;
+    var laneH = (box.y1 - box.y0) / lanes.length;
+    var xRange = [windowStart, now];
+    var points = 0;
+    lanes.forEach(function (lane, k) {
+      var laneBox = { x0: box.x0, x1: box.x1, y0: box.y0 + k * laneH + 4, y1: box.y0 + (k + 1) * laneH - 4 };
+      var last = k === lanes.length - 1;
+      var ticks = TC.niceTicks(Math.max(windowStart, 0), now, 6);
+      var ax = axes(context, laneBox, xRange, lane.range, {
+        xTicks: ticks,
+        noXLabels: !last,
+        yTicks: [lane.range[0], lane.range[1]],
+        xFormat: function (value) { return TC.format(value, 0) + " s"; },
+      });
+      context.fillStyle = COLORS.ink_secondary;
+      context.font = "10px " + COLORS.font;
+      context.textAlign = "left";
+      context.fillText(lane.title, laneBox.x0 + 4, laneBox.y0 + 11);
+      clip(context, laneBox);
+      if (lane.command) {
+        var command = recorderSeries("T4_cmd");
+        context.setLineDash([5, 4]);
+        context.strokeStyle = COLORS.ink_muted;
+        context.lineWidth = 1.2;
+        polyline(context, command.t, command.values.map(function (v) { return TC.convert(lane, v); }), ax.X, ax.Y);
+        context.setLineDash([]);
+      }
+      var series = recorderSeries(lane.source);
+      var shown = series.values.map(function (v) { return TC.convert(lane, v); });
+      context.strokeStyle = SERIES[0];
+      context.lineWidth = 1.8;
+      polyline(context, series.t, shown, ax.X, ax.Y);
+      context.restore();
+      points += series.t.length;
+      var latest = shown[shown.length - 1];
+      context.fillStyle = COLORS.ink_primary;
+      context.font = "600 12px " + COLORS.font;
+      context.textAlign = "left";
+      context.fillText(TC.formatGrouped(latest, lane.digits), laneBox.x1 + 6, (laneBox.y0 + laneBox.y1) / 2 + 4);
+    });
+    context.fillStyle = COLORS.ink_muted;
+    context.font = "10px " + COLORS.font;
+    context.textAlign = "right";
+    context.fillText("engine time since START", box.x1, panel.height - 2);
+    state.recorder = { points: points, t: now, live: liveRecord.length };
+  }
+
+  // --- Performance maps ------------------------------------------------------------------------------------
+  function drawMap(panel, info, field) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var maps = current("maps", info);
+    if (!maps) return;
+    var map = maps.map;
+    var box = area(panel, { l: 56, r: 50, t: 8, b: 38 });
+    var ax = axes(context, box, [map.r_p[0], map.r_p[map.r_p.length - 1]], map.ranges[field], {
+      xTitle: "Compressor pressure ratio r_p",
+      yTitle: field === "tsfc" ? "TSFC [g/(kN s)]" : "Specific thrust [N s/kg]",
+    });
+    clip(context, box);
+    map.T4.forEach(function (T4, k) {
+      var highlight = k === map.highlight;
+      context.strokeStyle = heat(T4, highlight ? 1 : 0.55);
+      context.lineWidth = highlight ? 2.8 : 1.3;
+      polyline(context, map.r_p, map[field][k], ax.X, ax.Y);
+    });
+    context.restore();
+    context.font = "10px " + COLORS.font;
+    context.textAlign = "left";
+    var labels = [];
+    map.T4.forEach(function (T4, k) { // label each curve at its right end, if that end is on the chart
+      var values = map[field][k];
+      for (var i = values.length - 1; i >= 0; i--) {
+        if (isNumber(values[i])) {
+          var y = ax.Y(values[i]);
+          if (y !== null && y >= box.y0 && y <= box.y1) labels.push({ T4: T4, x: ax.X(map.r_p[i]), y: y, k: k });
+          break;
+        }
+      }
+    });
+    labels.sort(function (a, b) { return a.y - b.y; });
+    var lastY = -1e9;
+    labels.forEach(function (label) { // skip labels that would overlap the one above
+      if (label.y - lastY < LABEL_GAP && label.k !== map.highlight) return;
+      context.fillStyle = heat(label.T4);
+      context.fillText(TC.format(label.T4, 0) + " K", Math.min(label.x, box.x1) + 4, label.y + 3);
+      lastY = label.y;
+    });
+    var sample = info.sample;
+    if (!sample) {
+      note(context, box, "Start the engine to see where it runs");
+      return;
+    }
+    var value = field === "tsfc" ? sample.tsfc : sample.specific_thrust;
+    youAreHere(context, panel, ax.X(DATA.design.r_p), ax.Y(value), sample.stations["4"].T, box,
+      "r_p " + TC.format(DATA.design.r_p, 1) + ", T4 " + TC.format(sample.stations["4"].T, 0) + " K: "
+      + TC.format(value, field === "tsfc" ? 2 : 0) + (field === "tsfc" ? " g/(kN s)" : " N s/kg"));
+    state.marker = state.marker || {};
+    state.marker[field] = { r_p: DATA.design.r_p, value: value };
+  }
+
+  function youAreHere(context, panel, x, y, T, box, text) {
+    if (x === null || y === null) return;
+    x = TC.clamp(x, box.x0, box.x1);
+    y = TC.clamp(y, box.y0, box.y1);
+    context.strokeStyle = COLORS.ink_primary;
+    context.lineWidth = 1;
+    context.setLineDash([3, 3]);
+    context.beginPath();
+    context.moveTo(x, box.y1);
+    context.lineTo(x, y);
+    context.stroke();
+    context.setLineDash([]);
+    marker(context, x, y, heat(T), MARKER_RADIUS);
+    context.beginPath();
+    context.arc(x, y, MARKER_RADIUS + 4, 0, 2 * Math.PI);
+    context.strokeStyle = COLORS.ink_primary;
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.fillStyle = COLORS.ink_primary;
+    context.font = "600 11px " + COLORS.font;
+    var right = x > (box.x0 + box.x1) / 2;
+    context.textAlign = right ? "right" : "left";
+    context.fillText("you are here", x + (right ? -14 : 14), y - 8);
+    if (panel.hover && Math.hypot(panel.hover.x - x, panel.hover.y - y) < HOVER_RADIUS) showTip(panel, text, x, y);
+  }
+
+  function drawOperatingLine(panel, info) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var maps = current("maps", info);
+    if (!maps) return;
+    var line = maps.line;
+    var middle = Math.round(panel.height * 0.5);
+    var upper = area(panel, { l: 56, r: 12, t: 8, b: 0 }, 8, middle - 6);
+    var lower = area(panel, { l: 56, r: 12, t: 0, b: 38 }, middle + 6, panel.height - 38);
+    var xRange = [0, 100];
+    var top = axes(context, upper, xRange, line.ranges.thrust, { noXLabels: true, yTitle: "Thrust [kN]" });
+    var bottom = axes(context, lower, xRange, line.ranges.tsfc, { xTitle: "Throttle [%]", yTitle: "TSFC" });
+    context.strokeStyle = SERIES[1];
+    context.lineWidth = 2;
+    polyline(context, line.throttle, line.thrust, top.X, top.Y);
+    polyline(context, line.throttle, line.tsfc, bottom.X, bottom.Y);
+    var sample = info.sample;
+    if (!sample) return;
+    var throttle = 100 * sample.throttle_equiv;
+    var T4 = sample.stations["4"].T;
+    youAreHere(context, panel, top.X(throttle), top.Y(sample.thrust), T4, upper,
+      TC.format(throttle, 0) + " % throttle: " + TC.format(sample.thrust, 2) + " kN");
+    youAreHere(context, panel, bottom.X(throttle), bottom.Y(sample.tsfc), T4, lower,
+      TC.format(throttle, 0) + " % throttle: TSFC " + TC.format(sample.tsfc, 2) + " g/(kN s)");
+    state.marker = state.marker || {};
+    state.marker.operating_line = { throttle: throttle, thrust: sample.thrust, tsfc: sample.tsfc };
+  }
+
+  // --- Live numbers -------------------------------------------------------------------------------------------
+  function drawNumbers(panel, info) {
+    var sample = info.sample;
+    var rows;
+    if (!sample) {
+      rows = [["Engine", "stopped"]];
+    } else {
+      var etaP = sample.eta_p;
+      var flying = isNumber(sample.stations["0"].V) && sample.stations["0"].V > 0;
+      rows = [
+        ["Thrust", TC.format(sample.thrust, 2) + " kN"],
+        ["Specific thrust", TC.format(sample.specific_thrust, 1) + " N s/kg"],
+        ["TSFC", TC.format(sample.tsfc, 2) + " g/(kN s)"],
+        ["Fuel flow", TC.format(sample.m_dot_f, 4) + " kg/s"],
+        ["Thermal efficiency", TC.format(sample.eta_th, 3)],
+        ["Propulsive efficiency", flying ? TC.format(etaP, 3) : "N/A (static test)"],
+        ["Overall efficiency", flying ? TC.format(sample.eta_o, 3) : "0 (static test)"],
+        ["Heat input", TC.formatGrouped(sample.heat_input, 0) + " kW"],
+      ];
+    }
+    panel.box.innerHTML = rows.map(function (row) { return "<div>" + row[0] + "<b>" + row[1] + "</b></div>"; }).join("");
+  }
+
+  // --- Frame loop ----------------------------------------------------------------------------------------------
+  var DRAW = {
+    numbers: drawNumbers,
+    ts: function (panel, info) { drawCycle(panel, info, "ts"); },
+    pv: function (panel, info) { drawCycle(panel, info, "pv"); },
+    along: drawAlong,
+    energy: drawEnergy,
+    recorder: drawRecorder,
+    map_thrust: function (panel, info) { drawMap(panel, info, "specific_thrust"); },
+    map_tsfc: function (panel, info) { drawMap(panel, info, "tsfc"); },
+    operating_line: drawOperatingLine,
+  };
+
+  function draw(panel, info) {
+    var painter = DRAW[panel.id];
+    if (painter) painter(panel, info);
+  }
+
+  window.LiveCharts = {
+    init: function (container) {
+      if (!container || !DATA.panels || !DATA.panels.length) return;
+      panels = DATA.panels.map(function (spec) { return createPanel(container, spec); });
+      state.panels = panels.map(function (panel) { return panel.id; });
+      window.addEventListener("resize", layout);
+      layout();
+    },
+    frame: function (info) {
+      if (!panels.length) return;
+      var now = performance.now();
+      recordLive(info, now);
+      var changing = info.playing || info.tween < 1 || dirty;
+      if (changing && now - lastDraw >= REDRAW_MS) {
+        panels.forEach(function (panel) { draw(panel, info); });
+        lastDraw = now;
+        lastRecorderDraw = now;
+        dirty = false;
+        draws += 1;
+      } else if (DATA.recorder && now - lastRecorderDraw >= RECORDER_MS) {
+        panels.forEach(function (panel) {
+          if (panel.id === "recorder") draw(panel, info);
+        });
+        lastRecorderDraw = now;
+      }
+      state.draws = draws;
+    },
+  };
+})();

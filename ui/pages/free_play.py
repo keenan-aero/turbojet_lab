@@ -8,13 +8,11 @@ Comparison Lab.
 
 import streamlit as st
 
-from ui import controls, engine_view, state
+from ui import content, controls, engine_view, state
 
-st.title("Free Play")
-st.caption(
-    "Every control is unlocked. Start the engine, then move any control: the engine spools to the new "
-    "operating point, and the diagrams and tables update immediately."
-)
+words = content.sections("free_play", "engineer")
+st.title(words["title"])
+st.caption(words["caption"])
 
 bench = state.FREE_PLAY
 design = controls.render_sidebar_controls(bench)

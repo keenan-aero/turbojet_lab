@@ -17,14 +17,27 @@
  *    anchored so the nozzle-exit speed matches V6. They crowd together where the gas
  *    is dense (through the compressor) and spread out where it expands.
  *  - Blade rotation rate follows the spool level (air-flow fraction).
- *  - Gauges follow the same playback.
+ *  - Gauges and the live charts (ui/live_charts.js) follow the same playback.
+ *  - After a setting changes, everything animates for a moment from the previous
+ *    state (DATA.previous, computed by Python) to the new one (SPEC 14.6 item 4).
+ *  - Names, units and gauges follow the level (DATA.level, DATA.vocab, SPEC 14.2).
  * Drawing coordinates are a 1200 x 300 design space scaled to the frame width.
+ * Shared helpers (window.TC) come from ui/component_common.js.
  */
 (function () {
   "use strict";
 
   var DATA = window.ENGINE_PAYLOAD;
   var COLORS = DATA.colors;
+  var VOCAB = DATA.vocab;
+  var TC = window.TC;
+  var clamp = TC.clamp;
+  var isNumber = TC.isNumber;
+  var hexToRgb = TC.hexToRgb;
+  var rgba = TC.rgba;
+  var heatRgb = TC.heatRgb;
+  var format = TC.format;
+  var HEAT_STOPS = TC.HEAT_STOPS;
 
   // --- Geometry (design space: x to the right, r = distance from the axis) -------------
   var DESIGN_W = 1200;
@@ -32,14 +45,6 @@
   var AXIS = 150;
   var STATION_IDS = ["0", "2", "3", "4", "5", "6"];
   var STATION_X = { "0": 40, "2": 160, "3": 470, "4": 640, "5": 760, "6": 880 };
-  var STATION_NAMES = {
-    "0": "ambient freestream",
-    "2": "compressor inlet",
-    "3": "compressor exit",
-    "4": "turbine inlet",
-    "5": "turbine exit",
-    "6": "nozzle exit",
-  };
   // Casing (inner wall) and hub radius profiles, piecewise linear [x, r]. The nozzle
   // converges to a throat at x = 828 and then diverges to the exit at x = 880.
   var CASING = [[22, 126], [40, 118], [160, 112], [470, 82], [500, 90], [540, 97], [610, 97], [640, 90],
@@ -74,14 +79,6 @@
   var WARM_UP_STEP = 1 / 30;
 
   // --- Small helpers ---------------------------------------------------------------------
-  function clamp(value, low, high) {
-    return Math.min(Math.max(value, low), high);
-  }
-
-  function isNumber(value) {
-    return typeof value === "number" && isFinite(value);
-  }
-
   function profile(points, x) {
     if (x <= points[0][0]) return points[0][1];
     for (var i = 1; i < points.length; i++) {
@@ -103,45 +100,16 @@
     return profile(HUB, x);
   }
 
-  function hexToRgb(hex) {
-    return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-  }
-
-  function rgba(rgb, alpha) {
-    return "rgba(" + Math.round(rgb[0]) + "," + Math.round(rgb[1]) + "," + Math.round(rgb[2]) + "," + alpha + ")";
-  }
-
-  var HEAT_STOPS = DATA.heat_scale.map(function (stop) {
-    return [stop[0], hexToRgb(stop[1])];
-  });
-
-  // Same interpolation as ui/theme.py temperature_color(), so colors match the T-s chart.
-  function heatRgb(T) {
-    if (!isNumber(T)) return hexToRgb(COLORS.ink_muted);
-    var first = HEAT_STOPS[0];
-    var last = HEAT_STOPS[HEAT_STOPS.length - 1];
-    T = clamp(T, first[0], last[0]);
-    for (var i = 1; i < HEAT_STOPS.length; i++) {
-      var a = HEAT_STOPS[i - 1];
-      var b = HEAT_STOPS[i];
-      if (T <= b[0]) {
-        var w = (T - a[0]) / (b[0] - a[0]);
-        return [0, 1, 2].map(function (k) {
-          return a[1][k] + w * (b[1][k] - a[1][k]);
-        });
-      }
-    }
-    return last[1];
-  }
-
-  function format(value, digits, missing) {
-    return isNumber(value) ? value.toFixed(digits) : missing || "n/a";
-  }
-
   // --- Playback samples --------------------------------------------------------------------
   var SAMPLES = DATA.samples;
-  var SCALAR_FIELDS = ["throttle", "T4_cmd", "spool", "m_dot_a", "m_dot_e", "m_dot_f", "thrust", "tsfc", "glow"];
-  var STATION_FIELDS = ["T", "P", "V", "v"];
+  var SCALAR_FIELDS = ["throttle", "T4_cmd", "spool", "m_dot_a", "m_dot_e", "m_dot_f", "thrust", "tsfc", "glow",
+    "specific_thrust", "eta_th", "eta_p", "eta_o", "heat_input", "throttle_equiv", "energy_fuel",
+    "energy_combustion_loss", "energy_compressor_work", "energy_turbine_work", "energy_shaft_loss",
+    "energy_jet_kinetic", "energy_exhaust_heat"];
+  var STATION_FIELDS = ["T", "P", "V", "v", "s"];
+  var COMPONENTS = ["diffuser", "compressor", "combustor", "turbine", "nozzle"];
+  var IDEAL_IDS = ["3s", "5s", "6s"];
+  var CYCLE_FIELDS = ["T", "P", "s", "v"];
 
   function mix(array, i, j, w) {
     var a = array[i];
@@ -150,42 +118,64 @@
     return w < 0.5 ? a : b;
   }
 
-  function sampleAt(t) {
-    var times = SAMPLES.t;
-    var n = times.length;
-    var i = 0;
-    var j = 0;
-    var w = 0;
-    if (n > 1 && t > times[0]) {
-      if (t >= times[n - 1]) {
-        i = j = n - 1;
-      } else {
-        var low = 0;
-        var high = n - 1;
-        while (high - low > 1) {
-          var mid = (low + high) >> 1;
-          if (times[mid] <= t) low = mid; else high = mid;
-        }
-        i = low;
-        j = high;
-        w = (t - times[i]) / (times[j] - times[i]);
-      }
-    }
-    var sample = { valid: SAMPLES.valid[w < 0.5 ? i : j], stations: {} };
+  // Process paths and ideal points at time t, interpolated between the keyframes
+  // (each keyframe is an exact run_cycle state; the blend is for display only).
+  function cycleAt(samples, cycle, t) {
+    if (!cycle || !cycle.index || !cycle.index.length) return null;
+    var times = cycle.index.map(function (index) { return samples.t[index]; });
+    var b = TC.bracket(times, t);
+    var paths = {};
+    COMPONENTS.forEach(function (name) {
+      var source = cycle.paths[name];
+      var path = {};
+      CYCLE_FIELDS.forEach(function (field) {
+        path[field] = TC.blend(source[field][b.i], source[field][b.j], b.w);
+      });
+      paths[name] = path;
+    });
+    var ideal = {};
+    IDEAL_IDS.forEach(function (id) {
+      var point = {};
+      CYCLE_FIELDS.forEach(function (field) {
+        point[field] = mix(cycle.ideal[id][field], b.i, b.j, b.w);
+      });
+      ideal[id] = point;
+    });
+    return { paths: paths, ideal: ideal };
+  }
+
+  function sampleAt(samples, cycle, t) {
+    var b = TC.bracket(samples.t, t);
+    var i = b.i;
+    var j = b.j;
+    var w = b.w;
+    var sample = { valid: samples.valid[w < 0.5 ? i : j], stations: {} };
     SCALAR_FIELDS.forEach(function (name) {
-      sample[name] = mix(SAMPLES[name], i, j, w);
+      sample[name] = mix(samples[name], i, j, w);
     });
     STATION_IDS.forEach(function (id) {
       var station = {};
       STATION_FIELDS.forEach(function (name) {
-        station[name] = mix(SAMPLES.stations[id][name], i, j, w);
+        station[name] = mix(samples.stations[id][name], i, j, w);
       });
       sample.stations[id] = station;
     });
+    var shape = cycleAt(samples, cycle, t);
+    sample.paths = shape ? shape.paths : null;
+    sample.ideal = shape ? shape.ideal : null;
     return sample;
   }
 
+  // State before the latest setting change, to animate from (SPEC 14.6 item 4).
+  var PREVIOUS = DATA.running && DATA.previous && DATA.previous.samples
+    ? sampleAt(DATA.previous.samples, DATA.previous.cycle, 0) : null;
+
   var loadTime = performance.now();
+
+  function tweenWeight() {
+    if (!PREVIOUS) return 1;
+    return TC.clamp((performance.now() - loadTime) / 1000 / DATA.tween_seconds, 0, 1);
+  }
 
   function playbackTime() {
     if (!DATA.running) return 0;
@@ -195,7 +185,7 @@
 
   function ambientSample() {
     var sample = { valid: false, stations: {}, throttle: 0, spool: 0, m_dot_a: 0, m_dot_e: 0, m_dot_f: 0,
-      thrust: 0, tsfc: null, glow: 0, T4_cmd: null };
+      thrust: 0, tsfc: null, glow: 0, T4_cmd: null, paths: null, ideal: null };
     STATION_IDS.forEach(function (id) {
       sample.stations[id] = { T: DATA.ambient.T0, P: DATA.ambient.P0, V: 0, v: null };
     });
@@ -224,6 +214,7 @@
     "  border: 1px solid " + COLORS.axis + "; border-radius: 6px; padding: 6px 9px; font-size: 12px; line-height: 1.45;",
     "  color: " + COLORS.ink_primary + "; white-space: nowrap; z-index: 5; font-variant-numeric: tabular-nums; }",
     ".tooltip .note { color: " + COLORS.ink_muted + "; }",
+    ".tooltip .definition { display: inline-block; white-space: normal; max-width: 280px; margin-top: 3px; }",
     ".legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: " + COLORS.ink_secondary + ";",
     "  margin: 2px 0 0; }",
     ".legend .bar { position: relative; flex: 0 1 320px; height: 10px; border-radius: 3px; }",
@@ -244,6 +235,7 @@
     '    <div id="legendBar" class="bar"></div><div id="legendTicks" class="ticks"></div></div>',
     '    <span id="legendNote"></span></div>',
     '  <canvas id="gauges"></canvas>',
+    '  <div id="charts"></div>',
     "</div>",
   ].join("\n");
 
@@ -266,16 +258,19 @@
     });
     document.getElementById("legendBar").style.background = "linear-gradient(to right, " + stops.join(", ") + ")";
     var ticks = document.getElementById("legendTicks");
-    [200, 500, 1000, 1500, 2100].forEach(function (T, index, all) {
+    var kelvin = VOCAB.temperature === "K";
+    // Tick marks at round numbers in the level's unit (K, or deg C for Pilot and Explorer).
+    var marks = kelvin ? [200, 500, 1000, 1500, 2100] : [0, 400, 800, 1200, 1600];
+    marks.forEach(function (value, index, all) {
+      var T = kelvin ? value : value + 273.15;
       var span = document.createElement("span");
       if (index === 0) span.className = "first";
       if (index === all.length - 1) span.className = "last";
       span.style.left = ((T - low) / (high - low) * 100) + "%";
-      span.textContent = T + " K";
+      span.textContent = value + (kelvin ? " K" : " \u00b0C");
       ticks.appendChild(span);
     });
-    document.getElementById("legendNote").textContent =
-      "same scale as the T-s chart; particle and blade speeds are illustrative";
+    document.getElementById("legendNote").textContent = VOCAB.legend_note;
   })();
 
   // Station badges with hover and click-to-pin tooltips.
@@ -286,7 +281,8 @@
     var badge = document.createElement("button");
     badge.className = "badge";
     badge.textContent = id;
-    badge.setAttribute("aria-label", "Station " + id + ", " + STATION_NAMES[id]);
+    badge.setAttribute("aria-label", "Station " + id + ", " + VOCAB.stations[id].name);
+    if (!VOCAB.show_badges) badge.style.display = "none";
     badge.addEventListener("mouseenter", function () { hovered = id; });
     badge.addEventListener("mouseleave", function () { hovered = null; });
     badge.addEventListener("focus", function () { hovered = id; });
@@ -661,12 +657,24 @@
     context.setLineDash([]);
   }
 
+  // Part names follow the level: the original labels (Engineer), the real names
+  // (Pilot), or the friendly name above the real one (Explorer).
   function drawSectionLabels(context) {
-    context.fillStyle = COLORS.ink_muted;
-    context.font = "11px " + COLORS.font;
     context.textAlign = "center";
     SECTION_LABELS.forEach(function (label) {
-      context.fillText(label[0], label[1], ENGINE_H - 6);
+      var words = VOCAB.sections[label[0]] || { name: label[0], real: "" };
+      if (words.real) {
+        context.fillStyle = COLORS.ink_secondary;
+        context.font = "600 13px " + COLORS.font;
+        context.fillText(words.name, label[1], ENGINE_H - 18);
+        context.fillStyle = COLORS.ink_muted;
+        context.font = "11px " + COLORS.font;
+        context.fillText("(" + words.real + ")", label[1], ENGINE_H - 5);
+      } else {
+        context.fillStyle = COLORS.ink_muted;
+        context.font = "11px " + COLORS.font;
+        context.fillText(words.name, label[1], ENGINE_H - 6);
+      }
     });
   }
 
@@ -700,8 +708,11 @@
     return START_ANGLE + SWEEP * clamp((value - range[0]) / (range[1] - range[0]), 0, 1);
   }
 
-  function drawGauge(context, cx, cy, radius, spec, value) {
+  // raw: the model value (heat colors use it in kelvin); the gauge shows it converted
+  // to the level's units, value = raw*scale + offset.
+  function drawGauge(context, cx, cy, radius, spec, raw) {
     var range = spec.range;
+    var value = TC.convert(spec, raw);
     context.lineCap = "butt";
     context.lineWidth = 10;
     context.strokeStyle = COLORS.grid;
@@ -715,7 +726,7 @@
       context.stroke();
     });
     if (isNumber(value)) {
-      context.strokeStyle = spec.heat ? rgba(heatRgb(value), 1) : spec.color;
+      context.strokeStyle = spec.heat ? rgba(heatRgb(raw), 1) : spec.color;
       context.lineWidth = 6;
       context.beginPath();
       context.arc(cx, cy, radius, START_ANGLE, angleOf(value, range));
@@ -745,9 +756,14 @@
     context.fillText(spec.title, cx, cy + radius + 22);
   }
 
-  function gaugeValues(sample) {
-    if (!DATA.running) return [0, DATA.ambient.T0, 0, 1, null];
-    return [sample.thrust, sample.stations["4"].T, sample.m_dot_f, DATA.design.r_p, sample.tsfc];
+  // Raw model value behind each gauge (spec.source), before unit conversion.
+  function gaugeSource(sample, source) {
+    if (!DATA.running) {
+      return { thrust: 0, T4: DATA.ambient.T0, m_dot_f: 0, r_p: 1, tsfc: null }[source];
+    }
+    if (source === "T4") return sample.stations["4"].T;
+    if (source === "r_p") return DATA.design.r_p;
+    return sample[source];
   }
 
   function drawGauges(sample) {
@@ -755,12 +771,45 @@
     var width = gaugeCanvas.width / (window.devicePixelRatio || 1);
     context.clearRect(0, 0, width, GAUGE_H);
     var specs = DATA.gauges;
-    var values = gaugeValues(sample);
     var cell = width / specs.length;
     var radius = Math.min(cell * 0.32, 52);
     specs.forEach(function (spec, index) {
-      drawGauge(context, cell * (index + 0.5), 70, radius, spec, values[index]);
+      drawGauge(context, cell * (index + 0.5), 70, radius, spec, gaugeSource(sample, spec.source));
     });
+  }
+
+  // --- Level words: temperatures and Explorer comparisons ---------------------------------------------
+  function temperatureText(T, digits) {
+    if (!isNumber(T)) return "n/a";
+    var C = T - 273.15;
+    if (VOCAB.temperature === "C_F") return format(C, 0) + " \u00b0C (" + format(C * 1.8 + 32, 0) + " \u00b0F)";
+    if (VOCAB.temperature === "C_K") return format(C, 0) + " \u00b0C (" + format(T, 0) + " K)";
+    return format(T, digits) + " K";
+  }
+
+  // Explorer: the largest object whose weight the thrust matches at least once
+  // (same rule as ui/units.py thrust_comparison; per_kN = 1000/(m*g_n) from sourced masses).
+  function pushPhrase(thrust) {
+    if (!VOCAB.push || !isNumber(thrust)) return "";
+    var objects = VOCAB.push.objects;
+    for (var k = objects.length - 1; k >= 0; k--) {
+      var count = thrust * objects[k].per_kN;
+      if (count >= 1) {
+        return VOCAB.push.template.replace("{count}", count.toFixed(1)).replace("{thing}", objects[k].plural);
+      }
+    }
+    return VOCAB.push.weak.replace("{thing}", objects[0].single);
+  }
+
+  // Explorer: same rule as ui/units.py temperature_comparison (hottest reference first).
+  function heatPhrase(T) {
+    if (!VOCAB.heat || !isNumber(T)) return "";
+    for (var k = 0; k < VOCAB.heat.length; k++) {
+      var reference = VOCAB.heat[k];
+      if (T > reference.high) return reference.hotter;
+      if (T >= reference.low) return reference.about;
+    }
+    return "";
   }
 
   // --- Header and tooltip ------------------------------------------------------------------------------
@@ -783,13 +832,28 @@
     statusPill.textContent = state;
     statusPill.style.color = color;
     if (!DATA.running) {
-      readout.textContent = "Ambient T0 = " + format(DATA.ambient.T0, 1) + " K, P0 = " + format(DATA.ambient.P0, 2) + " kPa";
+      readout.textContent = DATA.level === "explorer" ? "Outside air " + temperatureText(DATA.ambient.T0)
+        : "Ambient T0 = " + temperatureText(DATA.ambient.T0, 1) + ", P0 = " + format(DATA.ambient.P0, 2) + " kPa";
       return;
     }
     var parts = [];
+    if (DATA.level === "explorer") {
+      parts.push("Power lever " + format(sample.throttle * 100, 0) + " %");
+      parts.push(pushPhrase(sample.thrust));
+      var T4 = sample.stations["4"].T;
+      var heat = heatPhrase(T4);
+      parts.push("Fire heat " + temperatureText(T4) + (heat ? ": " + heat : ""));
+      readout.textContent = parts.join("   |   ");
+      return;
+    }
     if (DATA.t_end > 0) parts.push("t = " + t.toFixed(1) + " / " + DATA.t_end.toFixed(1) + " s");
     parts.push("throttle " + format(sample.throttle * 100, 0) + " %");
-    parts.push("T4 " + format(sample.stations["4"].T, 0) + " K (command " + format(sample.T4_cmd, 0) + " K)");
+    if (VOCAB.temperature === "K") {
+      parts.push("T4 " + format(sample.stations["4"].T, 0) + " K (command " + format(sample.T4_cmd, 0) + " K)");
+    } else {
+      parts.push("T4 " + temperatureText(sample.stations["4"].T, 0) + ", command "
+        + format(sample.T4_cmd - 273.15, 0) + " \u00b0C");
+    }
     parts.push("spool " + format(sample.spool * 100, 0) + " % air flow");
     readout.textContent = parts.join("   |   ");
   }
@@ -803,13 +867,15 @@
     var station = sample.stations[id];
     var speedNote = id === "0" ? "flight speed V0" : id === "6" ? "jet velocity V6"
       : "kinetic energy neglected inside the engine";
+    var words = VOCAB.stations[id];
     var lines = [
-      "<b>Station " + id + "</b> &middot; " + STATION_NAMES[id],
-      "T = " + format(station.T, 1) + " K",
+      "<b>Station " + id + "</b> &middot; " + words.name,
+      "T = " + temperatureText(station.T, 1),
       "P = " + format(station.P, 2) + " kPa",
       "V = " + format(station.V, 1) + " m/s <span class=\"note\">(" + speedNote + ")</span>",
     ];
     if (!DATA.running) lines.push("<span class=\"note\">engine stopped: ambient conditions</span>");
+    lines.push("<span class=\"note definition\">" + escapeHtml(words.definition) + "</span>");
     tooltip.innerHTML = lines.join("<br>");
     tooltip.style.display = "block";
     var x = STATION_X[id] * scale;
@@ -818,23 +884,40 @@
     tooltip.style.top = 26 + "px";
   }
 
+  function escapeHtml(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
   // --- Main loop ----------------------------------------------------------------------------------------
   var rotation = 0;
   var lastFrame = performance.now();
   var frames = 0;
+  var fpsFrames = 0;
+  var fpsSince = performance.now();
+  var fps = 0;
+
+  // The state on show at playback time t: the playback sample, animated from the
+  // previous state for a moment after a setting changed.
+  function displayedSample(t) {
+    var current = sampleAt(SAMPLES, DATA.cycle, t);
+    var w = tweenWeight();
+    return PREVIOUS && w < 1 ? TC.blend(PREVIOUS, current, TC.ease(w)) : current;
+  }
 
   // Pre-fill the flow so the engine does not start empty.
   (function warmUp() {
     if (!DATA.running) return;
-    var sample = sampleAt(playbackTime());
+    var sample = sampleAt(SAMPLES, DATA.cycle, playbackTime());
     for (var step = 0; step < WARM_UP_SECONDS / WARM_UP_STEP; step++) stepParticles(sample, WARM_UP_STEP);
   })();
+
+  if (window.LiveCharts) window.LiveCharts.init(document.getElementById("charts"));
 
   function frame(now) {
     var dt = Math.min((now - lastFrame) / 1000, 0.05);
     lastFrame = now;
     var t = playbackTime();
-    var sample = DATA.running ? sampleAt(t) : ambientSample();
+    var sample = DATA.running ? displayedSample(t) : ambientSample();
     if (DATA.running) {
       stepParticles(sample, dt);
       rotation = (rotation + BLADE_TURNS_PER_SECOND * clamp(sample.spool || 0, 0, 1.5) * dt) % 1;
@@ -843,16 +926,35 @@
     drawGauges(sample);
     updateHeader(sample, t);
     updateTooltip(sample);
+    if (window.LiveCharts) {
+      window.LiveCharts.frame({
+        sample: DATA.running ? sample : null,
+        recorded: DATA.running ? sampleAt(SAMPLES, DATA.cycle, t) : null,
+        t: t,
+        tween: tweenWeight(),
+        elapsed: (now - loadTime) / 1000,
+        playing: DATA.running && !DATA.paused && t < DATA.t_end,
+      });
+    }
     frames += 1;
+    fpsFrames += 1;
+    if (now - fpsSince >= 1000) {
+      fps = fpsFrames * 1000 / (now - fpsSince);
+      fpsFrames = 0;
+      fpsSince = now;
+    }
     window.__engine = {
       t: t,
       frames: frames,
+      fps: fps,
       particles: particles.length,
       thrust: sample.thrust,
       T4: sample.stations["4"].T,
       m_dot_f: sample.m_dot_f,
       plume: DATA.running ? plumeLength(sample) : 0,
       status: statusPill.textContent,
+      readout: readout.textContent,
+      level: DATA.level,
     };
     window.requestAnimationFrame(frame);
   }

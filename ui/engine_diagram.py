@@ -1,12 +1,17 @@
-"""Animated engine cross-section with gauges and spool-up playback (SPEC 8.2 and Rev 3).
+"""Animated engine cross-section, gauges, live charts and spool-up playback (SPEC 8.2, Rev 3, 14.6).
 
 Python prepares the data; the browser does all the animation. For each spool-up
 transient this module integrates the lag equation once with solve_ivp
 (thermo.dynamics.simulate_rk45), evaluates the steady cycle at every sample
-(quasi-steady assumption), and sends the arrays to the component in
-ui/engine_diagram.js. The script plays them back in real time and draws the engine,
-flow particles, combustor glow, exhaust plume and the five gauges, so the gauges
-follow the playback without any Streamlit reruns.
+(quasi-steady assumption), and sends the arrays to the component. Its scripts
+(ui/component_common.js, ui/live_charts.js and ui/engine_diagram.js, joined into one
+page) play them back in real time and draw the engine, flow particles, combustor
+glow, exhaust plume, gauges and the live charts (T-s, P-v, temperature and pressure
+through the engine, energy split, data recorder, performance maps). Gauges and
+charts follow the playback without any Streamlit reruns.
+
+What each level sees (SPEC 14.2) is set here: gauge units through linear
+conversions (ui/units.py), the names of the parts, and which chart panels appear.
 
 The payload builders are pure functions; render() is the only Streamlit call.
 """
@@ -16,19 +21,27 @@ import math
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import streamlit as st
 
 from thermo import run_cycle
-from thermo.constants import INPUT_RANGES
+from thermo.constants import INPUT_RANGES, T4_IDLE
 from thermo.dynamics import commanded_T4, quasi_steady_inputs, simulate_rk45, spool_fraction
-from thermo.engine import STATION_IDS
-from ui import spool, theme
+from thermo.engine import COMPONENT_NAMES, IDEAL_POINT_IDS, STATION_IDS
+from ui import content, spool, theme, units
 from ui.operating import ambient_state
+from ui.plots import energy_flows
 
-SCRIPT = (Path(__file__).resolve().parent / "engine_diagram.js").read_text(encoding="utf-8")
-COMPONENT_HEIGHT = 580  # px, fixed height for Streamlit versions without st.iframe (drawing at full scale)
+HERE = Path(__file__).resolve().parent
+SCRIPT_FILES = ("component_common.js", "live_charts.js", "engine_diagram.js")  # joined in this order
+SCRIPT = "\n".join((HERE / name).read_text(encoding="utf-8") for name in SCRIPT_FILES)
+COMPONENT_HEIGHT = 580  # px, engine and gauges at full scale, for Streamlit versions without st.iframe
+CHART_ROW_HEIGHT = 292  # px per row of two chart panels (fixed-height fallback only)
+RECORDER_HEIGHT = 352  # px, recorder panel (fixed-height fallback only)
+NUMBERS_HEIGHT = 74  # px, live numbers panel (fixed-height fallback only)
 SIGNIFICANT_DIGITS = 6  # rounding of payload numbers, to keep the page small
 N_PER_KN = 1000.0  # N/kN
+DEGREE = "\u00b0"  # degree sign (escape keeps the source ASCII)
 
 # Gauge ranges, scaled with the design air flow so a larger engine still fits.
 THRUST_RANGE_PER_KG_S = 1.4  # kN per kg/s of design air flow
@@ -38,6 +51,36 @@ TSFC_RANGE = (0, 60)  # g/(kN*s)
 T4_GAUGE_HEADROOM = 150.0  # K above the blade limit
 CAUTION_BAND = 50.0  # K below the blade limit (SPEC 7)
 GLOW_REFERENCE_T4 = INPUT_RANGES["T4"][1]  # K, full glow at the fuel flow for the highest allowed T4
+RECORDER_T4_FLOOR = T4_IDLE - 100.0  # K, bottom of the recorder's T4 lane
+AIR_FLOW_HEADROOM = 1.05  # -, top of the recorder's air-flow lane per design air flow
+TWEEN_SECONDS = 0.6  # s, animation from the old to the new state after a setting changes
+TEMPERATURE_ROUNDING = 100.0  # K or deg C, gauge and recorder temperature ranges end on multiples of this
+
+# Playback data for the live charts: process paths are sent at keyframes, not every sample.
+MAX_KEYFRAMES = 60  # -, cap on keyframes per playback
+PATH_POINTS_SENT = 13  # -, points per process path sent to the browser (of thermo PATH_POINTS)
+ENERGY_FIELDS = ("fuel", "combustion_loss", "compressor_work", "turbine_work", "shaft_loss", "jet_kinetic",
+                 "exhaust_heat")
+STATION_FIELDS = ("T", "P", "V", "v", "s")
+IDEAL_FIELDS = ("T", "P", "s", "v")
+
+PANEL_TITLES = {
+    "numbers": "Live performance",
+    "ts": "T-s diagram (live)",
+    "pv": "P-v diagram, log scales (live)",
+    "along": "Temperature and pressure through the engine",
+    "energy": "Where the fuel energy goes",
+    "recorder": "Data recorder: last 30 s",
+    "map_thrust": "Specific thrust map: you are here",
+    "map_tsfc": "TSFC map: you are here",
+    "operating_line": "Operating line: thrust and TSFC against throttle",
+}
+LEVEL_PANELS = {
+    "engineer": ("numbers", "ts", "pv", "along", "energy", "recorder", "map_thrust", "map_tsfc", "operating_line"),
+    "pilot": ("along", "energy", "recorder"),
+    "explorer": (),
+}
+MAP_PANELS = ("map_thrust", "map_tsfc", "operating_line")
 
 _TEMPLATE = """<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
@@ -80,8 +123,84 @@ def glow_reference(design):
     return fuel if math.isfinite(fuel) and fuel > 0.0 else None
 
 
-def cycle_samples(design, times, throttles, T4_values):
-    """Evaluate the quasi-steady cycle at each playback sample.
+def throttle_equivalent(T4, T4_max, T4_idle=T4_IDLE):
+    """Return the throttle setting [-] whose steady T4 equals T4 (where a marker sits on the operating line).
+
+    Equation: inverse of T4 = T4_idle + throttle*(T4_max - T4_idle), clipped to [0, 1].
+    """
+    if T4_max <= T4_idle:
+        return 1.0
+    return min(max((T4 - T4_idle) / (T4_max - T4_idle), 0.0), 1.0)
+
+
+def keyframe_indices(count):
+    """Return the sample indices at which process paths are sent: evenly spaced, with the last sample."""
+    stride = max(1, math.ceil(count / MAX_KEYFRAMES))
+    indices = list(range(0, count, stride))
+    if indices[-1] != count - 1:
+        indices.append(count - 1)
+    return indices
+
+
+def path_point_indices(length, points=PATH_POINTS_SENT):
+    """Return which points of a process path are sent (evenly spaced, both ends kept)."""
+    if length == 0:
+        return []
+    return sorted(set(int(index) for index in np.round(np.linspace(0, length - 1, min(points, length)))))
+
+
+def _evaluate(design, times, throttles, T4_values):
+    """Run the quasi-steady cycle at each sample; return (samples, cycle). See live_samples()."""
+    reference = glow_reference(design)
+    names = ("t", "throttle", "T4_cmd", "spool", "m_dot_a", "m_dot_e", "m_dot_f", "thrust", "tsfc", "glow", "valid",
+             "specific_thrust", "eta_th", "eta_p", "eta_o", "heat_input", "throttle_equiv")
+    columns = {name: [] for name in names + tuple(f"energy_{field}" for field in ENERGY_FIELDS)}
+    stations = {key: {name: [] for name in STATION_FIELDS} for key in STATION_IDS}
+    count = len(times)
+    keyframes = keyframe_indices(count) if count else []
+    keyframe_set = set(keyframes)
+    paths = {name: {field: [] for field in IDEAL_FIELDS} for name in COMPONENT_NAMES}
+    ideal = {key: {field: [] for field in IDEAL_FIELDS} for key in IDEAL_POINT_IDS}
+    for index, (t, throttle, T4) in enumerate(zip(times, throttles, T4_values)):
+        result = run_cycle(quasi_steady_inputs(design, T4))
+        performance = result.performance
+        glow = min(max(result.m_dot_f / reference, 0.0), 1.0) if reference and math.isfinite(result.m_dot_f) else 0.0
+        row = {
+            "t": t, "throttle": throttle, "T4_cmd": commanded_T4(throttle, design.T4),
+            "spool": spool_fraction(T4, design.T4), "m_dot_a": result.m_dot_a, "m_dot_e": result.m_dot_out,
+            "m_dot_f": result.m_dot_f, "thrust": performance.thrust / N_PER_KN, "tsfc": performance.tsfc_g_per_kN_s,
+            "glow": glow, "specific_thrust": performance.specific_thrust, "eta_th": performance.eta_th,
+            "eta_p": performance.eta_p, "eta_o": performance.eta_o, "heat_input": performance.heat_input_rate,
+            "throttle_equiv": throttle_equivalent(T4, design.T4),
+        }
+        for name, value in row.items():
+            columns[name].append(_clean(value))
+        columns["valid"].append(bool(result.valid))
+        flows = energy_flows(result)
+        for field in ENERGY_FIELDS:
+            columns[f"energy_{field}"].append(_clean(flows[field]))
+        for key in STATION_IDS:
+            station = result.stations[key]
+            for name in STATION_FIELDS:
+                stations[key][name].append(_clean(getattr(station, name)))
+        if index in keyframe_set:
+            for name in COMPONENT_NAMES:
+                path = result.paths[name]
+                picked = path_point_indices(len(path.T))
+                for field in IDEAL_FIELDS:
+                    values = getattr(path, field)
+                    paths[name][field].append([_clean(values[i]) for i in picked])
+            for key in IDEAL_POINT_IDS:
+                point = result.ideal_points[key]
+                for field in IDEAL_FIELDS:
+                    ideal[key][field].append(_clean(getattr(point, field)))
+    columns["stations"] = stations
+    cycle = {"index": keyframes, "paths": paths, "ideal": ideal}
+    return columns, cycle
+
+
+def live_samples(design, times, throttles, T4_values):
+    """Evaluate the quasi-steady cycle at each playback sample, for the gauges and the live charts.
 
     Inputs:
         design: EngineInputs at the design settings (design.T4 = maximum T4).
@@ -89,51 +208,34 @@ def cycle_samples(design, times, throttles, T4_values):
         throttles: throttle fractions [-] at each sample.
         T4_values: turbine inlet temperatures [K] at each sample.
     Output:
-        Columnar dict of JSON-safe lists: t [s], throttle [-], T4_cmd [K], spool [-],
-        m_dot_a, m_dot_e, m_dot_f [kg/s], thrust [kN], tsfc [g/(kN*s)], glow [0-1],
-        valid, and per station T [K], P [kPa], V [m/s], v [m^3/kg].
+        (samples, cycle).
+        samples: columnar dict of JSON-safe lists: t [s], throttle [-], T4_cmd [K],
+            spool [-], m_dot_a, m_dot_e, m_dot_f [kg/s], thrust [kN], tsfc [g/(kN*s)],
+            glow [0-1], valid, specific_thrust [N*s/kg], eta_th, eta_p, eta_o [-],
+            heat_input [kW], throttle_equiv [-], energy_<flow> [kW] for each energy
+            flow of ui.plots.energy_flows, and per station T [K], P [kPa], V [m/s],
+            v [m^3/kg], s [kJ/(kg*K)].
+        cycle: the process paths and ideal points at keyframe samples (index = which
+            samples): paths[component][T|P|s|v] and ideal[3s|5s|6s][T|P|s|v], one entry
+            per keyframe, with PATH_POINTS_SENT points per path.
     Equations:
         Each sample is run_cycle at quasi_steady_inputs(design, T4) (SPEC 5);
         glow = m_dot_f/m_dot_f(T4 = 2000 K, full spool), clipped to [0, 1].
     """
-    reference = glow_reference(design)
-    columns = {name: [] for name in ("t", "throttle", "T4_cmd", "spool", "m_dot_a", "m_dot_e", "m_dot_f", "thrust",
-                                     "tsfc", "glow", "valid")}
-    stations = {key: {"T": [], "P": [], "V": [], "v": []} for key in STATION_IDS}
-    for t, throttle, T4 in zip(times, throttles, T4_values):
-        result = run_cycle(quasi_steady_inputs(design, T4))
-        performance = result.performance
-        glow = min(max(result.m_dot_f / reference, 0.0), 1.0) if reference and math.isfinite(result.m_dot_f) else 0.0
-        columns["t"].append(_clean(t))
-        columns["throttle"].append(_clean(throttle))
-        columns["T4_cmd"].append(_clean(commanded_T4(throttle, design.T4)))
-        columns["spool"].append(_clean(spool_fraction(T4, design.T4)))
-        columns["m_dot_a"].append(_clean(result.m_dot_a))
-        columns["m_dot_e"].append(_clean(result.m_dot_out))
-        columns["m_dot_f"].append(_clean(result.m_dot_f))
-        columns["thrust"].append(_clean(performance.thrust / N_PER_KN))
-        columns["tsfc"].append(_clean(performance.tsfc_g_per_kN_s))
-        columns["glow"].append(_clean(glow))
-        columns["valid"].append(bool(result.valid))
-        for key in STATION_IDS:
-            station = result.stations[key]
-            for name in ("T", "P", "V", "v"):
-                stations[key][name].append(_clean(getattr(station, name)))
-    columns["stations"] = stations
-    return columns
+    return _evaluate(design, times, throttles, T4_values)
 
 
-def playback_samples(design, transient):
-    """Integrate one spool-up transient with solve_ivp and sample the cycle along it.
+def cycle_samples(design, times, throttles, T4_values):
+    """Return only the samples of live_samples() (the gauges' data)."""
+    return _evaluate(design, times, throttles, T4_values)[0]
 
-    Inputs:
-        design: EngineInputs at the design settings.
-        transient: ui.spool.Transient.
-    Output:
-        cycle_samples() dict. The last sample is placed exactly on the steady point of
-        the final command, so the gauges end on the same numbers as the tables.
-    Equation:
-        dT4/dt = (T4_cmd - T4)/tau, RK45.
+
+def _playback_inputs(design, transient):
+    """Integrate one transient with solve_ivp and return (times, throttles, T4 values).
+
+    The last T4 is placed exactly on the steady point of the final command, so the
+    gauges end on the same numbers as the tables.
+    Equation: dT4/dt = (T4_cmd - T4)/tau, RK45.
     """
     history = simulate_rk45(
         design,
@@ -145,7 +247,17 @@ def playback_samples(design, transient):
     )
     T4_values = list(history.T4)
     T4_values[-1] = commanded_T4(transient.final_throttle, design.T4)
-    return cycle_samples(design, history.t, history.throttle, T4_values)
+    return history.t, history.throttle, T4_values
+
+
+def playback_samples(design, transient):
+    """Integrate one spool-up transient with solve_ivp and sample the cycle along it (gauge data only)."""
+    return cycle_samples(design, *_playback_inputs(design, transient))
+
+
+def live_playback(design, transient):
+    """Return (samples, cycle) for a spool-up transient (see live_samples)."""
+    return live_samples(design, *_playback_inputs(design, transient))
 
 
 def steady_samples(design, throttle_fraction):
@@ -153,37 +265,196 @@ def steady_samples(design, throttle_fraction):
     return cycle_samples(design, [0.0], [throttle_fraction], [commanded_T4(throttle_fraction, design.T4)])
 
 
-def gauge_specs(design):
-    """Return the five gauge definitions: thrust, T4, fuel flow, pressure ratio, TSFC.
+def live_steady(design, throttle_fraction):
+    """Return (samples, cycle) for the steady point at a throttle setting."""
+    return live_samples(design, [0.0], [throttle_fraction], [commanded_T4(throttle_fraction, design.T4)])
 
-    Input:
-        design: EngineInputs (for the ranges and the blade limit).
-    Output:
-        List of dicts with title, range, digits, color, and for T4 the caution and red
-        bands, the limit marker and heat-scale coloring.
+
+def state_at(design, transient, t):
+    """Return (samples, cycle) with one sample: the state of a transient at playback time t.
+
+    Used to animate from the old state when a setting changes (SPEC 14.6 item 4).
+    Equation: T4 from the exact lag solution (spool.T4_at), then run_cycle.
     """
+    T4 = spool.T4_at(transient, t)
+    return live_samples(design, [0.0], [transient.final_throttle], [T4])
+
+
+# --- Gauges ---------------------------------------------------------------------------------------
+
+
+def _gauge(title, source, value_range, digits, conversion="none", fuel_price=None, **extra):
+    """Return one gauge definition with its linear unit conversion."""
+    spec = {"title": title, "source": source, "range": value_range, "digits": digits, "color": theme.SERIES[0]}
+    spec.update(units.linear_spec(conversion, fuel_price))
+    spec.update(extra)
+    return spec
+
+
+def round_range(low, high, step=TEMPERATURE_ROUNDING):
+    """Return [low, high] widened to whole multiples of step (clean end labels in deg C)."""
+    return [float(math.floor(low / step) * step), float(math.ceil(high / step) * step)]
+
+
+def _T4_gauge(design, title, conversion):
+    """Return the T4 gauge, with the caution and red bands and the blade-limit marker, in shown units."""
     limit = design.T_blade_limit
-    T4_range = [theme.TEMPERATURE_MIN, max(limit + T4_GAUGE_HEADROOM, theme.TEMPERATURE_MAX)]
+    to_shown = units.linear_spec(conversion)
+    raw_range = [theme.TEMPERATURE_MIN, max(limit + T4_GAUGE_HEADROOM, theme.TEMPERATURE_MAX)]
+
+    def shown(T):
+        return _clean(units.apply(to_shown, T))
+
+    shown_range = [shown(T) for T in raw_range]
+    if conversion != "none":
+        shown_range = round_range(*shown_range)
+    return _gauge(
+        title, "T4", shown_range, 0, conversion,
+        heat=True,
+        threshold=shown(limit),
+        bands=[
+            {"from": shown(limit - CAUTION_BAND), "to": shown(limit), "color": "rgba(250, 178, 25, 0.45)"},
+            {"from": shown(limit), "to": shown(raw_range[1]), "color": "rgba(208, 59, 59, 0.55)"},
+        ],
+    )
+
+
+def gauge_specs(design, level="engineer", fuel_price=None):
+    """Return the gauge definitions for a level.
+
+    Inputs:
+        design: EngineInputs (for the ranges and the blade limit).
+        level: "engineer" (thrust, T4, fuel flow, pressure ratio, TSFC), "pilot"
+            (thrust kN, T4 deg C, fuel L/h, fuel cost US$/h, CO2 kg/h) or "explorer"
+            (push in cars, fire heat deg C, fuel in buckets per minute).
+        fuel_price: US$/US gal for the Pilot cost gauge (default: the sourced price).
+    Output:
+        List of dicts: title, source (sample quantity), scale and offset (shown =
+        raw*scale + offset), range and bands in shown units, digits, color, and for
+        T4 the heat-scale coloring (from the raw kelvin value).
+    """
+    thrust_max = nice_ceiling(THRUST_RANGE_PER_KG_S * design.m_dot_a)  # kN
+    fuel_max = FUEL_RANGE_PER_KG_S * design.m_dot_a  # kg/s
+    if level == "explorer":
+        words = content.sections("comparisons", "explorer")
+        cars = units.linear_spec("cars")["scale"]
+        buckets = units.linear_spec("buckets")["scale"]
+        return [
+            _gauge(words["gauge.push"], "thrust", [0, nice_ceiling(thrust_max * cars)], 1, "cars"),
+            _T4_gauge(design, words["gauge.temperature"], "celsius"),
+            _gauge(words["gauge.fuel"], "m_dot_f", [0, nice_ceiling(fuel_max * buckets)], 1, "buckets"),
+        ]
+    if level == "pilot":
+        price = units.default_fuel_price() if fuel_price is None else fuel_price
+        liters = units.linear_spec("L_per_h")["scale"]
+        dollars = units.linear_spec("usd_per_h", price)["scale"]
+        co2 = units.linear_spec("co2_per_h")["scale"]
+        return [
+            _gauge("Thrust [kN]", "thrust", [0, thrust_max], 1),
+            _T4_gauge(design, f"T4 [{DEGREE}C]", "celsius"),
+            _gauge("Fuel [L/h]", "m_dot_f", [0, nice_ceiling(fuel_max * liters)], 0, "L_per_h"),
+            _gauge("Fuel cost [US$/h]", "m_dot_f", [0, nice_ceiling(fuel_max * dollars)], 0, "usd_per_h", price),
+            _gauge("CO\u2082 [kg/h]", "m_dot_f", [0, nice_ceiling(fuel_max * co2)], 0, "co2_per_h"),
+        ]
     return [
-        {"title": "Thrust [kN]", "range": [0, nice_ceiling(THRUST_RANGE_PER_KG_S * design.m_dot_a)], "digits": 1,
-         "color": theme.SERIES[0]},
-        {
-            "title": "T4 [K]",
-            "range": T4_range,
-            "digits": 0,
-            "heat": True,
-            "color": theme.SERIES[0],
-            "threshold": limit,
-            "bands": [
-                {"from": limit - CAUTION_BAND, "to": limit, "color": "rgba(250, 178, 25, 0.45)"},
-                {"from": limit, "to": T4_range[1], "color": "rgba(208, 59, 59, 0.55)"},
-            ],
-        },
-        {"title": "Fuel flow [kg/s]", "range": [0, nice_ceiling(FUEL_RANGE_PER_KG_S * design.m_dot_a)], "digits": 3,
-         "color": theme.SERIES[0]},
-        {"title": "Pressure ratio", "range": list(PRESSURE_RATIO_RANGE), "digits": 1, "color": theme.SERIES[0]},
-        {"title": "TSFC [g/(kN s)]", "range": list(TSFC_RANGE), "digits": 2, "color": theme.SERIES[0]},
+        _gauge("Thrust [kN]", "thrust", [0, thrust_max], 1),
+        _T4_gauge(design, "T4 [K]", "none"),
+        _gauge("Fuel flow [kg/s]", "m_dot_f", [0, nice_ceiling(fuel_max)], 3),
+        _gauge("Pressure ratio", "r_p", list(PRESSURE_RATIO_RANGE), 1),
+        _gauge("TSFC [g/(kN s)]", "tsfc", list(TSFC_RANGE), 2),
     ]
+
+
+# --- Level vocabulary, panels and recorder lanes ------------------------------------------------------
+
+
+def vocabulary(level):
+    """Return the words the component draws for a level.
+
+    Output:
+        dict: sections {label: {name, real}}, stations {id: {name, definition}},
+        show_badges, temperature ("K", "C_K" or "C_F"), and for Explorer the thrust
+        comparisons (push: objects with their count per kN of thrust, from sourced
+        masses) and temperature comparisons (heat: ranges in K, hottest first).
+    """
+    words = {
+        "sections": units.section_labels(level),
+        "stations": units.station_vocabulary(level),
+        "show_badges": level != "explorer",
+        "temperature": {"explorer": "C_F", "pilot": "C_K"}.get(level, "K"),
+        "legend_note": (content.section("comparisons", "legend_note", "explorer") if level == "explorer"
+                        else "same scale as the T-s chart; particle and blade speeds are illustrative"),
+        "push": None,
+        "heat": None,
+    }
+    if level == "explorer":
+        phrases = content.sections("comparisons", "explorer")
+        words["push"] = {
+            "objects": [
+                {"key": key, "per_kN": N_PER_KN / units.weight_N(key), "plural": phrases[f"plural.{key}"],
+                 "single": phrases.get(f"single.{key}", "")}
+                for key in units.COMPARISON_MASSES
+            ],
+            "template": phrases["push"],
+            "weak": phrases["push.weak"],
+        }
+        references = sorted(units.TEMPERATURE_REFERENCES, key=lambda key: -units.reference_range_K(key)[1])
+        words["heat"] = [
+            {
+                "low": units.reference_range_K(key)[0],
+                "high": units.reference_range_K(key)[1],
+                "hotter": content.fill(phrases["hotter"], {"thing": phrases[f"thing.{key}"]}),
+                "about": content.fill(phrases["about"], {"thing": phrases[f"thing.{key}"]}),
+            }
+            for key in references
+        ]
+    return words
+
+
+def panel_list(level, hide=(), show=()):
+    """Return the chart panels for a level as [{id, title}], minus `hide`, plus `show`."""
+    ids = [panel for panel in LEVEL_PANELS.get(level, LEVEL_PANELS["engineer"]) if panel not in hide]
+    ids += [panel for panel in show if panel not in ids]
+    order = list(PANEL_TITLES)
+    return [{"id": panel, "title": PANEL_TITLES[panel]} for panel in sorted(ids, key=order.index)]
+
+
+def chart_units(level):
+    """Return the temperature unit the charts use: K, or deg C for Pilot."""
+    if level == "pilot":
+        return {"T": {**units.linear_spec("celsius"), "label": f"{DEGREE}C"}}
+    return {"T": {**units.linear_spec("none"), "label": "K"}}
+
+
+def recorder_lanes(design, level="engineer"):
+    """Return the strip-chart lanes: thrust, T4 (with the command), fuel flow and air flow.
+
+    Output:
+        List of dicts: source, title, range (shown units), scale, offset, digits, and
+        command (draw the commanded T4 as a dashed line).
+    """
+    T4_top = max(design.T_blade_limit + T4_GAUGE_HEADROOM, design.T4 + T4_GAUGE_HEADROOM)
+    temperature = "celsius" if level == "pilot" else "none"
+    temperature_spec = units.linear_spec(temperature)
+    fuel_max = nice_ceiling(FUEL_RANGE_PER_KG_S * design.m_dot_a)
+    lanes = [
+        {"source": "thrust", "title": "Thrust [kN]", "range": [0, nice_ceiling(THRUST_RANGE_PER_KG_S * design.m_dot_a)],
+         "digits": 1, **units.linear_spec("none")},
+        {"source": "T4", "title": f"T4 [{chart_units(level)['T']['label']}] (dashed: command)",
+         "range": round_range(units.apply(temperature_spec, RECORDER_T4_FLOOR), units.apply(temperature_spec, T4_top)),
+         "digits": 0, "command": True, **temperature_spec},
+    ]
+    if level == "pilot":
+        liters = units.linear_spec("L_per_h")
+        lanes.append({"source": "m_dot_f", "title": "Fuel [L/h]", "range": [0, nice_ceiling(fuel_max * liters["scale"])],
+                      "digits": 0, **liters})
+    else:
+        lanes.append({"source": "m_dot_f", "title": "Fuel flow [kg/s]", "range": [0, fuel_max], "digits": 3,
+                      **units.linear_spec("none")})
+    lanes.append({"source": "m_dot_a", "title": "Air flow [kg/s]",
+                  "range": [0, nice_ceiling(AIR_FLOW_HEADROOM * design.m_dot_a)], "digits": 1,
+                  **units.linear_spec("none")})
+    return lanes
 
 
 def theme_colors():
@@ -200,21 +471,32 @@ def theme_colors():
         "good": theme.STATUS_GOOD,
         "warning": theme.STATUS_WARNING,
         "critical": theme.STATUS_CRITICAL,
+        "series": list(theme.SERIES),
         "font": theme.FONT_FAMILY,
     }
 
 
-def build_payload(design, running, samples=None, transient=None, now=0.0):
+def build_payload(design, running, samples=None, transient=None, now=0.0, *, level="engineer", panels=None,
+                  cycle=None, maps=None, ranges=None, recorder=None, previous=None, fuel_price=None):
     """Assemble everything the component needs.
 
     Inputs:
         design: EngineInputs at the design settings.
         running: whether the engine is started.
-        samples: cycle_samples() dict to play (None when stopped).
+        samples: live_samples() samples to play (None when stopped).
         transient: ui.spool.Transient being played, or None for a steady display.
         now: wall-clock time [s], used to find how far the playback has got.
+        level: "explorer", "pilot" or "engineer".
+        panels: chart panels (panel_list()); default: the level's panels.
+        cycle: live_samples() cycle data (process paths at keyframes) for the charts.
+        maps: {"map": live_data.performance_map(), "line": live_data.operating_line()}.
+        ranges: live_data.chart_ranges().
+        recorder: {"t_now", "window", "history", "lanes"} for the data recorder.
+        previous: {"samples", "cycle", "maps", "ranges"} of the state before a
+            setting changed; the browser animates from it to the new state.
+        fuel_price: US$/US gal for the Pilot cost gauge.
     Output:
-        JSON-serializable dict.
+        JSON-serializable dict. Every key is always present (None when unused).
     """
     T0, P0 = ambient_state(design)
     playing = running and transient is not None and samples is not None and len(samples["t"]) > 1
@@ -224,18 +506,39 @@ def build_payload(design, running, samples=None, transient=None, now=0.0):
         "t_offset": spool.elapsed(transient, now) if playing else 0.0,
         "t_end": transient.t_end if playing else 0.0,
         "samples": samples if running else None,
+        "cycle": cycle if running else None,
         "ambient": {"T0": _clean(T0), "P0": _clean(P0)},
-        "design": {"r_p": design.r_p, "m_dot_design": design.m_dot_a},
-        "gauges": gauge_specs(design),
+        "design": {"r_p": design.r_p, "m_dot_design": design.m_dot_a, "T4_max": design.T4,
+                   "T_blade_limit": design.T_blade_limit, "T4_idle": T4_IDLE},
+        "gauges": gauge_specs(design, level, fuel_price),
         "heat_scale": [[T, color] for T, color in theme.TEMPERATURE_STOPS],
         "colors": theme_colors(),
+        "level": level,
+        "vocab": vocabulary(level),
+        "panels": panel_list(level) if panels is None else panels,
+        "chart_units": chart_units(level),
+        "maps": maps,
+        "ranges": ranges,
+        "recorder": recorder if running else None,
+        "previous": previous if running else None,
+        "tween_seconds": TWEEN_SECONDS,
     }
 
 
 def page_html(payload):
-    """Return the component page: the payload as a script variable, then the drawing script."""
+    """Return the component page: the payload as a script variable, then the drawing scripts."""
     data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("</", "<\\/")
     return _TEMPLATE.replace("__PAYLOAD__", data).replace("__SCRIPT__", SCRIPT)
+
+
+def component_height(panels):
+    """Return a fixed component height [px] for Streamlit versions without st.iframe (two charts per row)."""
+    ids = [panel["id"] for panel in panels]
+    charts = [panel for panel in ids if panel not in ("numbers", "recorder")]
+    height = COMPONENT_HEIGHT + CHART_ROW_HEIGHT * math.ceil(len(charts) / 2)
+    height += RECORDER_HEIGHT if "recorder" in ids else 0
+    height += NUMBERS_HEIGHT if "numbers" in ids else 0
+    return height
 
 
 def render(payload):
@@ -251,4 +554,4 @@ def render(payload):
     else:
         import streamlit.components.v1 as components  # Streamlit before st.iframe existed
 
-        components.html(html, height=COMPONENT_HEIGHT)
+        components.html(html, height=component_height(payload["panels"]), scrolling=True)

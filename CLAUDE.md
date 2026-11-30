@@ -137,3 +137,44 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Phase 6 (documentation) was never run.** It is now Phase 11 (SPEC 14.10), so the documents describe the final app.
 - **Deadline:** the project is due 2026-12-04. Every phase must end deployable (`streamlit run app.py` and Streamlit Community Cloud).
 - **Plan agreed with the user:** Phase 7 framework and live graphs; Phase 8 Explorer; Phase 9 Pilot; Phase 10 real-world (it also takes the simplified Budget Engine and the failure-diagnosis challenge from Phase 9); Phase 11 documentation. Each phase has must/should/could tiers so cuts are possible.
+
+### Phase 7: Level framework and live graphs (complete, 2026-11-29; SPEC Rev 6 records the specifics)
+- **Built:**
+  - `app.py`:
+    - The first screen is the level picker. Every page is registered on every run (`st.navigation(position="hidden")`), and a custom sidebar menu lists only the current level's pages.
+    - The level lives in session state (`tc_level`) and in `?level=`. The sidebar radio (`level_choice`) switches level and moves to the matching page.
+    - A direct link to a page without `?level=` sets the level that owns the page.
+  - `ui/levels.py`: the levels, pages, roles and counterparts, and `level_design()`. Explorer and Pilot share the Free Play bench; their hidden inputs and tau run at the SPEC 4.2 defaults.
+  - `ui/home.py`: the picker and the level homes. The Engineer home is the old main menu.
+  - `ui/pages/explorer_engine.py`, `pilot_engine.py` and `glossary.py`: starter pages for Phases 8 and 9.
+  - `content/`: `levels.md`, `<level>/*.md` (`## key` sections, `[[term|shown]]` marks, `{placeholders}`) and `glossary.yaml` (30 terms x 3 levels).
+  - `ui/content.py` reads `content/` and renders hover/tap tooltips (CSS in `theme.apply_css`).
+  - `analysis/readability.py`: Flesch-Kincaid, implemented directly.
+  - `realworld/data.py`: `SourcedValue` entries, each researched on 2026-11-29. They cover:
+    - masses: horse (UMN), car (EPA 2025 Trends), elephant (San Diego Zoo);
+    - temperatures: oven (GE), red and yellow glow and lava (USGS), INCONEL 718 melting (Special Metals);
+    - volumes: bucket and bathtub (EPA);
+    - fuel: Jet A density (ASTM D1655 via ExxonMobil), CO2 3.16 (ICAO), fuel price $154.76/bbl (IATA, week before 2026-11-23);
+    - unit definitions (NIST, EIA).
+  - `ui/units.py`: the per-level formatters and comparisons, plus the linear scale/offset specs the browser applies.
+  - **Live graphs (Canvas):**
+    - `ui/live_charts.js` draws T-s, log P-v, temperature and pressure through the engine, the energy split, a 30 s data recorder, the specific-thrust and TSFC maps, the operating line (each map with a you-are-here marker) and a live numbers strip.
+    - `ui/component_common.js` holds the shared helpers (`window.TC`). `engine_diagram.py` joins the three scripts into one `<script>`.
+    - `live_samples()` sends the exact `run_cycle` state at every sample, plus paths and ideal points at 60 or fewer keyframes (13 points per path).
+    - `ui/live_data.py` builds the maps, the operating line and the fixed axis ranges.
+    - `ui/recorder.py` keeps a segment log per bench, re-evaluated with `run_cycle` at the exact lag T4.
+    - A setting change returns a `recorder.Change`, and `engine_view` sends `previous`, so the browser animates for 0.6 s.
+  - `engine_view.render_engine_component(..., level, panels, tau, fuel_price)`. The Plotly T-s and P-v diagrams moved into an expander. Diagnosis hides the energy panel.
+- **Tests:** 637 pass and 1 is skipped, on both the current versions and the exact minimum versions (Streamlit 1.44, numpy 2.0, PyYAML 6.0.1).
+  - New files: `test_levels.py`, `test_content.py` (FK grade 5.0 or below per Explorer file and definition), `test_realworld_data.py`, `test_units.py`, `test_live_charts.py` (arrays against `run_cycle` at sampled times) and `test_recorder.py`.
+  - `test_submission.py` now covers `realworld/` and maps `yaml` to `pyyaml`.
+  - The only change to an old test: `test_main_menu_lists_every_mode` picks Engineer first (user-approved).
+- **Browser:** headless Edge on 1.67 and 1.44 showed zero exceptions and zero JS errors at 60 fps. Level switches keep the engine running, `?level=` survives page switches, and a 390 px phone view has no horizontal scroll. Screenshots are in `screenshots/phase7/` (git-ignored).
+- **Findings:**
+  - The default engine makes 40.8 kN, about 2.1 average new cars or 0.7 of an elephant, so the addendum's "8 elephants" is illustrative only (annotated in SPEC 14.2).
+  - The TSFC map axis stops at 2.5x its lowest value, because TSFC diverges as thrust goes to zero.
+- **Tooling notes:**
+  - The Bash heredoc breaks on some apostrophes, so write edit scripts to files.
+  - The file tools still turn `\uXXXX` into literal characters. Re-escape with the scratchpad `ascii_fix.py` (`chr(92)`).
+  - A running server caches the joined JS at import, so restart it after editing a `.js` file.
+- **Not done (planned):** Explorer lessons and activities (Phase 8), Pilot explanations and missions (Phase 9), real-world cost, building and failures (Phase 10), docs (Phase 11). At 390 px the five Engineer gauges are cramped (unchanged since Phase 4).

@@ -5,6 +5,9 @@ An interactive turbojet test-cell simulator for AME 310 Engineering Thermodynami
 devices (diffuser, compressor, combustor, turbine and nozzle). The physics lives in
 the `thermo/` package, which is kept separate from the Streamlit interface.
 
+One engine model is explained at three levels: **Explorer** (ages 8 to 12),
+**Pilot** (some science background) and **Engineer** (thermodynamics background).
+
 - **Live app:** https://turbojet-test-cell.streamlit.app/
 - **GitHub repository:** https://github.com/keenan-aero/turbojet_lab
 
@@ -14,9 +17,10 @@ Developed and tested with **Python 3.12.10**. When deploying on Streamlit Commun
 Cloud, choose **Python 3.12** under *Advanced settings*.
 
 Package versions used in development: numpy 2.5.5, scipy 1.18.1, pandas 3.1.1,
-matplotlib 3.11.2, plotly 7.2.0, streamlit 1.67.0. `requirements.txt` gives the
-minimum versions (numpy 2.0, scipy 1.13.1, pandas 2.2.2, matplotlib 3.9, plotly 5.18,
-streamlit 1.44). The app was also run against exactly those minimums. Streamlit 1.37 to
+matplotlib 3.11.2, plotly 7.2.0, streamlit 1.67.0, pyyaml 6.0.4. `requirements.txt`
+gives the minimum versions (numpy 2.0, scipy 1.13.1, pandas 2.2.2, matplotlib 3.9,
+plotly 5.18, streamlit 1.44, pyyaml 6.0.1). The test suite was also run against exactly
+those minimums. PyYAML reads the shared glossary, `content/glossary.yaml`. Streamlit 1.37 to
 1.43 show a spurious "Page not found" dialog when a page is opened by its URL, so
 1.44 is the minimum.
 
@@ -54,18 +58,44 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
 
 ## Using the app
 
-- **Main menu:** a card for each mode. The sidebar lists every page.
+- **Level picker:** the first screen has a card for each level. The sidebar's
+  *Level* switch changes level at any time. The engine and its settings carry over,
+  and controls that a level hides run at their standard values there. The level is
+  also in the URL (`?level=explorer`, `pilot` or `engineer`), so a link opens the
+  right level.
+- **Explorer:** *Explore the Engine* has big START and STOP buttons and a power
+  lever. The parts have friendly names ("The Squeezer (compressor)"), and the push,
+  heat and fuel are shown as everyday comparisons (cars, glowing rock, buckets),
+  computed from the model and sourced reference values. The *Word Book* explains
+  every term.
+- **Pilot:** *Fly the Engine* has the throttle, altitude, flight speed, hot or cold
+  day, and pressure ratio. It shows live charts of temperature and pressure through
+  the engine, the energy split and the data recorder, plus fuel cost and CO2 per hour
+  at an adjustable fuel price. The engineer's T-s diagram is one toggle away.
+- **Engineer main menu:** a card for each Engineer page. The sidebar lists every page
+  of the current level.
 - **Free Play:** press START ENGINE and the engine spools up from idle.
   - The animated cutaway shows the engine colored by temperature, with spinning
     blades, flow particles, a combustor glow that brightens with fuel flow, and an
     exhaust plume. Its gauges follow the spool-up in real time.
-  - Hover or click a station number (0, 2, 3, 4, 5, 6) for its T, P and V.
+  - Hover or click a station number (0, 2, 3, 4, 5, 6) for its T, P, V and definition.
+  - Live charts follow the same playback as the engine:
+    - T-s and P-v diagrams, where the cycle grows as T4 rises;
+    - temperature and pressure through the engine;
+    - where the fuel energy goes;
+    - a data recorder that scrolls thrust, T4, fuel flow and air flow over the last
+      30 s;
+    - performance maps with a "you are here" marker (specific thrust and TSFC against
+      pressure ratio, and thrust and TSFC against throttle);
+    - live efficiencies.
+
+    When a setting changes, the charts move smoothly to the new state.
   - Move the throttle and the engine spools to the new setting. PAUSE SPOOL freezes
     the spool-up.
   - RUN TIME HISTORY plays the scripted idle -> max -> cruise run and plots it.
-  - Below the engine are the warnings, the T-s and P-v diagrams, the energy-flow
-    (Sankey) diagram, and the station, component and conservation tables, all for
-    the steady operating point.
+  - Below the engine are the warnings, the zoomable T-s and P-v diagrams, the
+    energy-flow (Sankey) diagram, and the station, component and conservation tables,
+    all for the steady operating point.
   - SHUTDOWN stops the engine. RESET turns it off and restores every control to its
     default. *Save as case* stores the setup for the Comparison Lab.
 - **Missions:** six missions on the mission-select screen, which shows your best
@@ -85,6 +115,26 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
 - **Validation:** the SPEC Section 6 checks run live, with results cached on the
   server. The textbook case shows as pending until its numbers are entered in
   `analysis/textbook_case.py`.
+- **Glossary:** every term, with the definition for the current level and the other
+  two levels' versions. Terms marked in the text show their definition on hover or
+  tap.
+
+## Editing the teaching text
+
+All teaching text lives in `content/`, not in the code:
+
+- `content/levels.md` holds the level cards.
+- `content/<level>/*.md` holds each level's pages. A section starts at a `## key` line.
+  `[[term]]` or `[[term|shown words]]` marks a glossary word, and `{name}` is a
+  number the page fills in.
+- `content/glossary.yaml` holds every term, with a definition for each level.
+
+Edit the words freely. `python -m pytest tests/test_content.py` checks that every
+marked term exists, and that the Explorer text reads at grade 5 or below
+(Flesch-Kincaid).
+
+Real-world numbers (masses, temperatures, fuel price, the CO2 factor) live in
+`realworld/data.py`, each with its units, source, year and an approximate flag.
 
 ## Development and submission tools
 
@@ -123,7 +173,9 @@ app.py          Streamlit entry point (streamlit run app.py)
 thermo/         physics only: atmosphere, gas relations, components, cycle, performance
 ui/             interface code other than the entry point
 game/           missions and engineering-based scoring
-analysis/       validation checks and parameter investigations
+analysis/       validation checks, parameter investigations, reading-level check
+realworld/      sourced real-world reference values (and, later, labeled empirical models)
+content/        teaching text by level and the shared glossary
 results/        generated figures, CSV data and the validation report
 tools/          export_code_pdf.py, which builds the submission PDF
 tests/          pytest suite

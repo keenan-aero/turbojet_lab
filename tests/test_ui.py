@@ -173,6 +173,9 @@ def metric(app, label):
 
 
 def test_main_menu_lists_every_mode(app):
+    # SPEC Rev 5 (14.2): the first screen is now the level picker, so pick Engineer first;
+    # the Engineer home is the original main menu, with the same checks as before.
+    app.button(key="pick_engineer").click().run()
     assert not app.exception
     assert [title.value for title in app.title] == ["Jet Engine Test Cell"]
     assert len(app.subheader) == len(PAGES)

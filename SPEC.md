@@ -13,6 +13,7 @@
 | 3 | 2026-11-28 | Phase 4 specifics from the user. (a) The engine cross-section is a side-view cutaway in the style of a technical illustration on the dark theme. It shows an inlet cone, distinct compressor stages that get shorter toward the combustor, combustor cans, turbine stages and a converging-diverging nozzle (the model assumes full expansion). Every section is colored with the T-s temperature scale. The combustor glows orange to white-hot as fuel flow increases. The exhaust plume's length scales with V6 and its color follows T6, with no shock diamonds. Hovering a station label shows its T, P and V. (b) All animation runs client-side in the HTML/JS component (`ui/engine_diagram.js`). Python computes each spool-up transient once with `solve_ivp` when the command changes and sends only the states. The browser plays them back in real time, and Streamlit reruns never drive the animation. (c) As a consequence, the five gauges are drawn inside that component so they follow the playback; they replace the Plotly indicators of Section 8.2. (d) Pause/resume are console buttons that freeze the playback clock. The spool time constant τ is a control. The scripted time history also plays on the engine. (e) The source PDF now includes `.js` files (Section 13). Sections 3, 5, 8.2, 8.3, 8.4 and 13 now match. |
 | 4 | 2026-11-28 | Phase 5 specifics from the user. (a) Every mission must be achievable but not trivial. `tests/test_missions.py` proves each one is achievable with SciPy, and shows that its starting settings do not already pass. (b) Each mission locks the controls it does not allow. (c) Scoring uses only the steady operating point after the spool-up has finished, with engineering criteria, and shows the score breakdown. (d) Every debrief quotes the attempt's numbers. (e) In Engine Diagnosis, the fault must be identifiable from the station table and T-s diagram alone. The faulty component is randomized for each engine, and a wrong guess gets a hint pointing to the right station data. (f) Each player's best score per mission is kept in `st.session_state`, and a mission-select screen shows completion status. (g) The Comparison Lab adds three presets and a one-line physical explanation of the biggest difference. (h) The Theory page groups every equation by component and includes the static TSFC identity. (i) The Validation page caches its results and shows the textbook case as pending. Section 8.5 now records the mission targets, and it corrects the physics in mission 1 (see the note there). |
 | 5 | 2026-11-29 | Added the instructor's progress-review requests as Section 14 (merged from SPEC_ADDENDUM_LEVELS.md, which is deleted): three experience levels (Explorer, Pilot, Engineer) with their own navigation, content files, glossary and units; graphs that update live in the HTML/JS component; real-world engineering content (operating cost and CO₂, what it takes to build an engine, failure modes) in a sourced `realworld/` package; missions by level; and the matching tests. Phase 6 (documentation) was never run and moves to the end as Phase 11; Phases 7–11 are listed in 14.10. Sections 3, 8.1 and 10 now match. |
+| 6 | 2026-11-29 | Phase 7 specifics from the user. (a) The first screen is the level picker. A direct link to a page without `?level=` opens it at the level that owns it (Engineer for the original pages), so old links keep working. The original main-menu test now picks Engineer first and makes the same checks. (b) Every page is registered on every run, and the sidebar menu lists only the current level's pages. Switching levels moves to the matching page (Free Play, Fly the Engine, Explore the Engine), or to the home page. (c) The levels share the Free Play bench. Explorer and Pilot show only their controls; the inputs they hide (and τ) run at the Section 4.2 defaults there, and the Engineer's own values are kept. (d) The live charts are drawn with Canvas in the engine component, because Plotly.js would add 4.8 MB to every rerun. Python sends the exact `run_cycle` state at every playback sample and the process paths at up to 60 keyframes; the browser only interpolates for display. The zoomable Plotly T-s and P-v diagrams stay below the component, in an expander. (e) The data recorder keeps a segment log per bench, so its 30 s history continues across throttle and setting changes. (f) Teaching text lives in `content/` (Markdown sections and `glossary.yaml`, read with PyYAML). Mission briefings and debriefs, built from computed numbers, stay in `game/`. (g) `realworld/data.py` starts in Phase 7 with the values the comparisons need. (h) The Pilot fuel price is adjustable, with a sourced default. (i) Explorer text is checked at Flesch–Kincaid grade 5.0 or below, per file and per glossary definition. Sections 2, 3, 14.2 and 14.6 now match. |
 
 ---
 
@@ -47,7 +48,7 @@ The assignment requires an interactive Python application that functions as a **
 ## 2. Tech stack
 
 - Python 3.10+. Develop and deploy on the same version, and record it in the README (Section 13).
-- `numpy`, `scipy`, `plotly`, `matplotlib` (for report-quality static figures), `streamlit`, `pandas`, `pytest`
+- `numpy`, `scipy`, `plotly`, `matplotlib` (for report-quality static figures), `streamlit`, `pandas`, `pyyaml` (reads `content/glossary.yaml`, Rev 6), `pytest`
 - `requirements.txt`: one package per line, each with a pinned minimum version, listing every non-standard-library package the app imports. Streamlit Community Cloud installs this file.
 - `requirements-dev.txt`: starts with `-r requirements.txt`, then adds `pytest` and any other dev-only tools (such as the PDF libraries used by `tools/export_code_pdf.py`).
 - Check the installed Streamlit version before using newer APIs (e.g., `st.fragment(run_every=...)`). If an API is unavailable, use a working fallback and note it in the README.
@@ -85,9 +86,17 @@ turbojet_lab/
 │   │                        #   (registered from app.py with st.navigation / st.Page)
 │   ├── engine_diagram.py    # animated engine cross-section: payload builder for the HTML/JS component
 │   ├── engine_diagram.js    # the component's client-side drawing, animation, gauges and playback
+│   ├── live_charts.js       # the component's live charts (Section 14.6, Rev 6)
+│   ├── component_common.js  # helpers shared by the component's scripts
+│   ├── levels.py            # the three levels: pages, controls, level_design() (Section 14.2)
+│   ├── content.py           # reads content/ and renders glossary tooltips
+│   ├── units.py             # units, vocabulary and everyday comparisons per level
+│   ├── live_data.py         # performance maps, operating line and chart axes for the live charts
+│   ├── recorder.py          # data-recorder log behind the live strip charts
 │   └── plots.py             # T-s, P-v, gauges, Sankey, station table
 ├── content/                 # teaching text by level (Section 14.2): explorer/, pilot/, engineer/*.md, glossary.yaml
 ├── realworld/               # real-world data with sources (data.py) and labeled empirical models (Section 14.7)
+│   └── data.py              # every real-world value with units, source, year and an approximate flag
 ├── analysis/
 │   ├── validation.py        # runs all validation checks; offline run writes results/validation_report.md
 │   └── investigations.py    # parameter sweeps; offline run writes PNG + CSV to results/
@@ -440,7 +449,7 @@ After reviewing the working app, the instructor asked for:
   | Fuel | "fuel tank" level, fuel used per trip in buckets/bathtubs | kg/s, L/h, cost per hour | kg/s, TSFC |
   | Stations | named parts ("squeezer", "fire room") with the real name shown | real names, station numbers optional | station numbers 0–6 |
   
-  All comparisons are **computed from the model's real output** using sourced reference values (14.1 rule 3). Example: "holds up 8 elephants" = F / (m_elephant · g).
+  All comparisons are **computed from the model's real output** using sourced reference values (14.1 rule 3). Example: "holds up 8 elephants" = F / (m_elephant · g). *(Rev 6: the count in this example is illustrative only. The default engine makes 40.8 kN at full throttle, about 0.7 of an adult male African elephant's weight or 2.1 average new cars. The app therefore picks the largest of horse, car and elephant that the thrust matches at least once. It says "pushes as hard as 2.1 cars weigh", which does not contradict "engines push, wings lift" in 14.3.)*
 
 ---
 
@@ -502,7 +511,7 @@ The current app shows the animated engine live but the plots below it show the e
 2. **Live strip charts:** thrust, T4, fuel flow and air flow scroll in real time during spool-up and time-history runs, like a test-cell data recorder.
 3. **"You are here" performance maps:** precompute curves in Python (e.g., thrust and TSFC vs. pressure ratio for several T4) and show the current operating point as a moving marker that slides along the curves as the user changes settings or the engine spools. This turns the investigations into live charts.
 4. **Smooth transitions** when a slider changes: points and lines animate to their new positions instead of jumping.
-5. **Implementation (keep it smooth on Streamlit Community Cloud's free tier):** render these charts client-side in the same HTML/JS component as the engine animation, driven by the time-history arrays Python already computes. Do not animate by triggering rapid Streamlit reruns. Use Plotly.js embedded from the installed Python `plotly` package (`plotly.offline.get_plotlyjs()`) or Canvas, so nothing depends on an external CDN. Keep the frame rate reasonable and test that it stays smooth.
+5. **Implementation (keep it smooth on Streamlit Community Cloud's free tier):** render these charts client-side in the same HTML/JS component as the engine animation, driven by the time-history arrays Python already computes. Do not animate by triggering rapid Streamlit reruns. Use Plotly.js embedded from the installed Python `plotly` package (`plotly.offline.get_plotlyjs()`) or Canvas, so nothing depends on an external CDN. Keep the frame rate reasonable and test that it stays smooth. *(Rev 6: Canvas is used. The embedded Plotly.js would be 4.8 MB, re-sent on every rerun.)*
 6. Static report-quality figures (Matplotlib, `results/`) stay as they are for the report.
 
 ---

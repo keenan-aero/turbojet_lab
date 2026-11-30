@@ -77,6 +77,7 @@ class Bench:
         self.running_key = prefix + "engine_running"
         self.transient_key = prefix + "spool_transient"  # ui.spool.Transient being played, or None
         self.history_key = prefix + "show_time_history"
+        self.recorder_key = prefix + "recorder_log"  # ui.recorder segments for the live strip charts
 
     # --- Controls -------------------------------------------------------------------------
 
@@ -94,6 +95,7 @@ class Bench:
         st.session_state.setdefault(self.running_key, False)
         st.session_state.setdefault(self.transient_key, None)
         st.session_state.setdefault(self.history_key, False)
+        st.session_state.setdefault(self.recorder_key, ())
 
     def set_controls(self, values):
         """Set control values (only from a callback or before the widgets are drawn)."""
@@ -122,11 +124,13 @@ class Bench:
         """Button callback: start the engine; it spools up from idle to the throttle setting."""
         st.session_state[self.running_key] = True
         st.session_state[self.transient_key] = None
+        st.session_state[self.recorder_key] = ()
 
     def shut_down_engine(self):
         """Button callback: shut the engine down."""
         st.session_state[self.running_key] = False
         st.session_state[self.transient_key] = None
+        st.session_state[self.recorder_key] = ()
 
     def reset(self, overrides=None):
         """Engine off and every control back to its default, then apply `overrides`.
@@ -137,6 +141,7 @@ class Bench:
         st.session_state[self.running_key] = False
         st.session_state[self.transient_key] = None
         st.session_state[self.history_key] = False
+        st.session_state[self.recorder_key] = ()
         self.set_controls(CONTROL_DEFAULTS)
         self.set_controls(overrides or {})
 
@@ -204,9 +209,18 @@ class Bench:
         st.session_state[self.keys["throttle"]] = round(PERCENT * SCRIPTED_THROTTLE_SCHEDULE[-1][1])
         st.session_state[self.running_key] = True
         st.session_state[self.history_key] = True
+        st.session_state[self.recorder_key] = ()
         st.session_state[self.transient_key] = spool.new_transient(
             SCRIPTED_THROTTLE_SCHEDULE, spool.idle_T4(design.T4), design.T4, self.spool_tau(), time.time()
         )
+
+    def recorder_log(self):
+        """Return the data-recorder log (tuple of ui.recorder.Segment)."""
+        return st.session_state.get(self.recorder_key, ())
+
+    def set_recorder_log(self, log):
+        """Store the data-recorder log."""
+        st.session_state[self.recorder_key] = log
 
     def show_time_history(self):
         """Return True once the scripted time history has been run on this bench."""
