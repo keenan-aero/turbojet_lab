@@ -1,7 +1,7 @@
 # SPEC: Jet Engine Test Cell — AME 310 Thermodynamics Virtual Laboratory
 
 > This file is the single source of truth for the project. Read it fully before writing any code.
-> Build in the phases listed in Section 10 and Section 14.10 (Rev 5). Do not start a phase until the previous phase's tests pass.
+> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Do not start a phase until the previous phase's tests pass.
 
 ## Revision history
 
@@ -14,6 +14,7 @@
 | 4 | 2026-11-28 | Phase 5 specifics from the user. (a) Every mission must be achievable but not trivial. `tests/test_missions.py` proves each one is achievable with SciPy, and shows that its starting settings do not already pass. (b) Each mission locks the controls it does not allow. (c) Scoring uses only the steady operating point after the spool-up has finished, with engineering criteria, and shows the score breakdown. (d) Every debrief quotes the attempt's numbers. (e) In Engine Diagnosis, the fault must be identifiable from the station table and T-s diagram alone. The faulty component is randomized for each engine, and a wrong guess gets a hint pointing to the right station data. (f) Each player's best score per mission is kept in `st.session_state`, and a mission-select screen shows completion status. (g) The Comparison Lab adds three presets and a one-line physical explanation of the biggest difference. (h) The Theory page groups every equation by component and includes the static TSFC identity. (i) The Validation page caches its results and shows the textbook case as pending. Section 8.5 now records the mission targets, and it corrects the physics in mission 1 (see the note there). |
 | 5 | 2026-11-29 | Added the instructor's progress-review requests as Section 14 (merged from SPEC_ADDENDUM_LEVELS.md, which is deleted): three experience levels (Explorer, Pilot, Engineer) with their own navigation, content files, glossary and units; graphs that update live in the HTML/JS component; real-world engineering content (operating cost and CO₂, what it takes to build an engine, failure modes) in a sourced `realworld/` package; missions by level; and the matching tests. Phase 6 (documentation) was never run and moves to the end as Phase 11; Phases 7–11 are listed in 14.10. Sections 3, 8.1 and 10 now match. |
 | 6 | 2026-11-29 | Phase 7 specifics from the user. (a) The first screen is the level picker. A direct link to a page without `?level=` opens it at the level that owns it (Engineer for the original pages), so old links keep working. The original main-menu test now picks Engineer first and makes the same checks. (b) Every page is registered on every run, and the sidebar menu lists only the current level's pages. Switching levels moves to the matching page (Free Play, Fly the Engine, Explore the Engine), or to the home page. (c) The levels share the Free Play bench. Explorer and Pilot show only their controls; the inputs they hide (and τ) run at the Section 4.2 defaults there, and the Engineer's own values are kept. (d) The live charts are drawn with Canvas in the engine component, because Plotly.js would add 4.8 MB to every rerun. Python sends the exact `run_cycle` state at every playback sample and the process paths at up to 60 keyframes; the browser only interpolates for display. The zoomable Plotly T-s and P-v diagrams stay below the component, in an expander. (e) The data recorder keeps a segment log per bench, so its 30 s history continues across throttle and setting changes. (f) Teaching text lives in `content/` (Markdown sections and `glossary.yaml`, read with PyYAML). Mission briefings and debriefs, built from computed numbers, stay in `game/`. (g) `realworld/data.py` starts in Phase 7 with the values the comparisons need. (h) The Pilot fuel price is adjustable, with a sourced default. (i) Explorer text is checked at Flesch–Kincaid grade 5.0 or below, per file and per glossary definition. Sections 2, 3, 14.2 and 14.6 now match. |
+| 7 | 2026-11-30 | Added the user's design extension as Section 15, "Interactive engine, part pages and missions by level": every part of the engine view (inlet, compressor, combustor, turbine, nozzle, shaft, fuel line) is interactive, with hover readings, click-to-focus and keyboard-reachable part buttons, and clicks reach Python through a bidirectional component without a page reload; one part page per part and level, addressed by `?part=`; the Build the Engine mission in three levels; a mission-select screen and new missions for each level; look-and-feel and accessibility requirements; and the matching tests. Section 15 mainly extends Phase 8 (Explorer) and also touches Pilot and Engineer. Its must items come first. Section 14.10 now matches. |
 
 ---
 
@@ -359,7 +360,7 @@ Also write `results/investigations_summary.md` with one short paragraph per inve
 5. **Phase 5 — Game layer:** missions, scoring, debriefs, Comparison Lab, Theory and Validation pages, `tests/test_missions.py`.
 6. **Phase 6 — Documentation** *(Rev 5: never run; moved to the end as Phase 11, Section 14.10, so the documents describe the final app)*: complete the README.md (begun in Rev 1 with the Section 13 contents), THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report. Rebuild `submission/source_code.pdf` with `python tools/export_code_pdf.py`.
 
-Phases 7–11 (Rev 5) are listed in Section 14.10.
+Phases 7–11 (Rev 5) are listed in Section 14.10. Section 15 (Rev 7) extends Phase 8.
 
 After each phase, update the progress log in CLAUDE.md and summarize what was built, what was tested, and anything the user should review. Every phase must keep the Section 13 rules satisfied (`tests/test_submission.py` passes).
 
@@ -575,7 +576,7 @@ Every mission must be proven achievable (and not trivially passed by defaults) i
 Previous Phase 6 (documentation) moves to the end as Phase 11, so docs describe the final app.
 
 7. **Framework and live graphs:** level selector, per-level navigation, content-file structure, glossary, unit/vocabulary system; 14.6 live graphs for the existing Advanced mode. Deploy.
-8. **Explorer mode:** all 14.3 lessons and activities, the simple aircraft model, quizzes and badges, read-aloud. Deploy.
+8. **Explorer mode:** all 14.3 lessons and activities, the simple aircraft model, quizzes and badges, read-aloud. Deploy. *(Rev 7: Phase 8 also includes Section 15, the interactive engine, part pages and missions by level, which touches Pilot and Engineer too. Section 15's must items come first.)*
 9. **Pilot mode:** 14.4 pages, guided missions, learn panels. Deploy.
 10. **Real-world engineering:** `realworld/` data and models with sources, cost and CO₂ displays, exploded view, Budget Engine, Failure Modes page and Failure Simulator, at all three depths. Deploy.
 11. **Documentation and polish:** README, THEORY.md (study guide, including the real-world models and their limits), final comment pass, screenshot checklist for the report and presentation, rebuild the code PDF. Deploy.
@@ -591,3 +592,84 @@ After each phase: run all tests, run the app headless and save screenshots to `s
 - Analogies must be marked as analogies when they could mislead.
 - Keep Explorer friendly and calm; no frightening descriptions of accidents.
 - Use original art and characters only; no existing brands, logos or mascots.
+
+---
+
+## 15. Interactive engine, part pages and missions by level (Rev 7)
+
+Added in Rev 7 (2026-11-30). A design extension from the user that mainly affects Phase 8 (Explorer) but also touches Pilot and Engineer. If Phase 8 is already partly or fully built, integrate these changes into it rather than rebuilding. Everything in Sections 1–14 still applies unless this section changes it. Items are tiered **[must]**, **[should]** and **[could]**; the project is due 2026-12-04, so must-tier items come first and every step stays deployable.
+
+### 15.0 Goal
+
+The engine should feel like something you explore and play with, not a picture you look at. Each part of the engine is clickable and leads to its own page, and each level gets missions that fit its audience.
+
+### 15.1 Rules (unchanged)
+
+Every number comes from `run_cycle()` or the sourced `realworld/` module; `thermo/` stays pure; explanations can simplify but never say anything false; the app must stay smooth on Streamlit Community Cloud.
+
+### 15.2 Interactive engine (all levels, depth per level) [must]
+
+- Every part of the engine view is its own interactive region: inlet, compressor, combustor, turbine, nozzle, plus the shaft and the fuel line. Hovering highlights the part and shows its name and live readings for that level. Clicking a part focuses it: the view zooms toward it, the other parts dim, and a panel shows a short summary with a button such as "Explore the compressor →" that opens that part's page.
+- Part names are also real, keyboard-focusable links/buttons next to the diagram (Tab + Enter works, screen readers can read them), so the feature doesn't depend on clicking the drawing.
+- **Technical note:** clicks inside the drawing must reach Python without a full browser reload, because a reload starts a new Streamlit session and loses state. The current `st.iframe`/`components.html` view is one-way. Use a bidirectional custom component (`components.v1.declare_component` with a local static frontend, no npm build if possible), or another approach that keeps session state, and check it works on Streamlit 1.44 and on Community Cloud. State in the plan which approach was chosen and why.
+- **[should]** "Follow the air" mode: one highlighted air parcel travels through the engine with a live readout of its temperature, pressure and speed as it passes each part.
+- **[should]** Exploded view: the parts slide apart along the engine axis, and each one stays clickable. This should later connect to the Phase 10 "what it takes to build" content (14.7.2).
+- **[should]** Cutaway toggle between the outside casing and the inside view.
+- **[could]** Engine sound from the Web Audio API whose pitch and loudness follow the throttle. Muted by default with a clear toggle; no audio files.
+
+### 15.3 Part pages [must]
+
+- One page per part, using a single page with the part in the URL (e.g. `?level=explorer&part=compressor`) so links can be shared. "← Previous part / Next part →" buttons follow the air's path. A small engine map at the top highlights where you are, and clicking another part there jumps to it.
+- Text lives in `content/<level>/parts/<part>.md`. Explorer files must pass the existing reading-level test.
+- **Explorer version:** friendly name with the real name ("The Squeezer — compressor"), what it does in one or two sentences, an everyday analogy (bike pump, campfire, pinwheel, garden-hose nozzle), a small hands-on demo for that part, "What if this part were missing?", and one quiz question.
+  - Demo ideas: compressor — pump a bike-pump button and watch pressure and temperature arrows rise; combustor — a fuel slider that changes the flame and the temperature; turbine — hotter gas spins the pinwheel faster, and the shaft spins the compressor with it; nozzle — narrowing the nozzle speeds up the jet; inlet — thinner air at higher altitude. All values come from the model.
+- **Pilot version:** real names and units, temperature and pressure before and after the part as a small live chart, what the part is made of, what can go wrong (link to Failure Modes once Phase 10 exists), and one "Why?" explainer.
+- **Engineer version:** the governing equation(s) with station numbers, an efficiency slider for that component alone with its effect on thrust and TSFC, entropy generation, the part's process highlighted on the T-s diagram, and operating limits.
+
+### 15.4 Build the Engine mission (Explorer's first mission) [must]
+
+- A parts tray with shuffled pieces and empty slots along the engine axis. Drag and drop with mouse and touch, plus a tap-to-pick, tap-to-place alternative for phones and keyboard users.
+- **Level 1:** place the five main parts in order, with labels. **Level 2:** pictures only, and also connect the shaft and the fuel line. **Level 3:** add one or two parts that don't belong (silly ones that are clearly not engine parts), and earn stars for finishing quickly.
+- A "Test Run" button. A correct engine starts with a celebration animation and real model numbers. A wrong one shows what goes wrong, with a short kid-friendly explanation for each mistake. Use the actual model wherever it can compute the case: for example, no compressor is r_p = 1, which the model shows gives no thrust. Use correct qualitative explanations where it can't (no turbine: nothing turns the compressor; no shaft: the turbine spins but the compressor doesn't; no fuel: no fire; no nozzle: the gas leaves slowly, so the push is weak; parts out of order: say which part is in the wrong place and why).
+- Stars, not failure: encourage retries, and give a hint after two wrong tries.
+
+### 15.5 Missions for each level
+
+Each level has its own mission-select screen with completion status. Every mission is proven achievable in `tests/test_missions.py`, and no mission except tutorials is passed by the default settings.
+
+**Explorer** (stars, encouraging, no harsh failure):
+- **[must]** Build the Engine (15.4).
+- **[must]** Follow the Air: tap the parts in the order the air travels; each correct tap shows what happens to the air.
+- **[must]** First Flight: use one big throttle lever to push the thrust bar past the "needed to take off" line, using the simple aircraft model.
+- **[should]** Light It Up: start the engine in the right order (starter spins the compressor → fuel on → spark → the engine runs on its own). Label it a simplified start sequence; the model takes over at idle.
+- **[should]** Don't Melt It: reach a thrust goal while keeping the blade-temperature meter out of the red.
+- **[should]** Fix the Engine: one part is broken, shown by picture clues (glowing too hot, not spinning). Tap the broken part.
+- **[could]** Fuel for the Trip (Flight Adventure), if not already built.
+
+**Pilot** (guided, real numbers, hints available):
+- **[must]** The existing Takeoff, Hot Day and Cruise missions with clearer briefings, a hint button, and plain-language debriefs.
+- **[must]** Station Detective: drag scrambled temperature and pressure readings to the correct parts of the engine, then check against the live model.
+- **[should]** Predict and Test: two engine setups side by side. Predict which gives more thrust or uses less fuel, then run both and see the explanation.
+- **[should]** What Went Wrong?: a failure is injected (multiple-choice diagnosis using the station readings).
+
+**Engineer** (all existing missions unchanged), plus:
+- **[must]** Predict Then Verify: the app shows the inputs (e.g. r_p, η_c, T2) and asks for a hand-calculated value such as T3, w_c, T5 or V6. The answer is checked against the model within 1 %, and the full worked solution is shown afterward. Randomize the inputs each attempt.
+- **[should]** Design Review: meet thrust, TSFC, T3 and T4 limits at the same time (connect to the Budget Engine when Phase 10 exists).
+- **[should]** Timed Failure Diagnosis, reusing the Engine Diagnosis machinery.
+
+### 15.6 Look and feel [must]
+
+- Clear hover and focus states, large tap targets (at least 44 px), and smooth animated transitions when focusing a part or switching pages.
+- Explorer keeps the friendly guide character, who introduces each part page and mission in one or two sentences.
+- Works at phone width (390 px) with no horizontal scroll.
+
+### 15.7 Tests and checks
+
+- All existing tests still pass.
+- Part pages load for every part at every level; Previous/Next follow the air's order; URLs with `?part=` open the right page.
+- Clicks from the engine component reach Python and session state survives (headless browser test).
+- Build the Engine: unit tests for the arrangement checker, covering the correct order and every type of mistake, each returning the right explanation.
+- Predict Then Verify: tolerance checks for every question type.
+- Keyboard-only run-through of one part page and one mission.
+
+When done with each tier: run all tests, run the app headless, save screenshots to `screenshots/phase8/` (engine hover, focused part, one part page per level, Build the Engine before and after Test Run, each level's mission screen), commit, push, update CLAUDE.md, and say exactly what to click to try it.

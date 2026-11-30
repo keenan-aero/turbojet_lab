@@ -178,3 +178,7 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - The file tools still turn `\uXXXX` into literal characters. Re-escape with the scratchpad `ascii_fix.py` (`chr(92)`).
   - A running server caches the joined JS at import, so restart it after editing a `.js` file.
 - **Not done (planned):** Explorer lessons and activities (Phase 8), Pilot explanations and missions (Phase 9), real-world cost, building and failures (Phase 10), docs (Phase 11). At 390 px the five Engineer gauges are cramped (unchanged since Phase 4).
+
+### SPEC Rev 7: interactive engine, part pages, missions by level (2026-11-30)
+- **What changed:** the user's design extension is SPEC Section 15. It mainly extends Phase 8 (Explorer) and also touches Pilot and Engineer: clickable engine parts (7, including the shaft and fuel line) with keyboard-reachable part buttons, one part page per part and level (`?part=`), Build the Engine in three levels, a mission-select screen and new missions for each level, look and feel (44 px targets, 390 px), and tests (including a headless click-reaches-Python check and a keyboard-only run).
+- **Status:** Phase 8 had not been started, so Section 15 is built into it, must tier first. The plan with tiers and estimates was given to the user on 2026-11-30.
