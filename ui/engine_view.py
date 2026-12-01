@@ -7,6 +7,11 @@ and performance maps all follow the playback (SPEC 14.6). Everything below the
 component (warnings, performance, zoomable diagrams, energy-flow Sankey, and the
 station, component and conservation tables) shows the steady operating point at
 the current throttle, which is where the playback ends.
+
+The parts of the engine are interactive (SPEC 15.2): hover for readings, click to
+focus, and "Explore" opens the part's page. render_part_picker() draws the same
+parts as ordinary buttons beside the drawing, so the keyboard and screen readers
+reach them too.
 """
 
 import time
@@ -18,7 +23,7 @@ from thermo import EngineInputs, run_cycle
 from thermo.checks import SEVERITY_CAUTION, SEVERITY_CRITICAL
 from thermo.constants import SCRIPTED_DURATION, SCRIPTED_THROTTLE_SCHEDULE
 from thermo.dynamics import simulate_rk45
-from ui import engine_diagram, live_data, plots, recorder, spool, theme
+from ui import content, engine_diagram, live_data, parts, plots, recorder, spool, theme
 from ui.operating import operating_inputs
 
 SEVERITY_ORDER = {SEVERITY_CRITICAL: 0, SEVERITY_CAUTION: 1}
@@ -26,7 +31,7 @@ MACHINE_PRECISION = 1e-12  # -, relative residual counted as exact conservation
 METRICS_PER_ROW = 4
 PLAYBACK_CACHE_ENTRIES = 32
 MAP_CACHE_ENTRIES = 16
-CYCLE_PANELS = {"ts", "pv", "along", "energy"}
+CYCLE_PANELS = {"ts", "pv", "along", "energy", "part"}
 
 
 def _design_values(design):
@@ -73,10 +78,19 @@ def _clean_columns(columns):
     return {name: [engine_diagram._clean(value) for value in values] for name, values in columns.items()}
 
 
+def part_values(design):
+    """Return the numbers the part summaries quote ({r_p})."""
+    return {"r_p": f"{design.r_p:g}"}
+
+
 def _render_engine_component(bench, design, throttle, running, now, level="engineer", panels=None, tau=None,
-                             fuel_price=None):
+                             fuel_price=None, key="engine", interactive=None, gauges=True,
+                             on_event=parts.handle_engine_event):
     """Draw the animated engine, gauges and live charts, starting a new spool-up if the command changed."""
     tau = bench.spool_tau() if tau is None else tau
+    if interactive is None:
+        interactive = engine_diagram.interaction(level, focus=parts.focused(), values=part_values(design))
+    options = {"interactive": interactive, "gauges": gauges}
     transient = bench.current_transient(design, throttle, tau, now)
     design_values = _design_values(design)
     log, change = recorder.update(bench.recorder_log(), design_values, transient, now)
@@ -87,8 +101,8 @@ def _render_engine_component(bench, design, throttle, running, now, level="engin
     ranges = _ranges(design_values) if ids & CYCLE_PANELS else None
     if transient is None:
         payload = engine_diagram.build_payload(design, False, now=now, level=level, panels=panels, maps=maps,
-                                               ranges=ranges, fuel_price=fuel_price)
-        engine_diagram.render(payload)
+                                               ranges=ranges, fuel_price=fuel_price, **options)
+        engine_diagram.render(payload, key, on_event)
         return
     if spool.is_settled(transient, now):
         samples, cycle = _steady(design_values, transient.final_throttle)
@@ -117,9 +131,9 @@ def _render_engine_component(bench, design, throttle, running, now, level="engin
         }
     payload = engine_diagram.build_payload(
         design, running, samples, shown, now, level=level, panels=panels, cycle=cycle, maps=maps, ranges=ranges,
-        recorder=history, previous=previous, fuel_price=fuel_price,
+        recorder=history, previous=previous, fuel_price=fuel_price, **options,
     )
-    engine_diagram.render(payload)
+    engine_diagram.render(payload, key, on_event)
 
 
 def render_warnings(result):
@@ -212,7 +226,8 @@ def _render_energy_flow(result):
 
 
 def render_engine_component(bench, design, throttle, running, level="engineer", panels=None, tau=None,
-                            fuel_price=None):
+                            fuel_price=None, key="engine", interactive=None, gauges=True,
+                            on_event=parts.handle_engine_event):
     """Draw the animated engine with its gauges and live charts (the playback runs in the browser).
 
     Inputs:
@@ -224,8 +239,64 @@ def render_engine_component(bench, design, throttle, running, level="engineer", 
         panels: chart panels (engine_diagram.panel_list()); default: the level's panels.
         tau: spool time constant [s]; default: the bench's.
         fuel_price: US$/US gal for the Pilot cost gauge.
+        key: widget key, one per page (keeps the same frame across reruns).
+        interactive: engine_diagram.interaction(); default: full mode with the focused part.
+        gauges: False leaves out the gauges (the part page's compact map).
+        on_event: function(event) for clicks on the parts (default: ui.parts.handle_engine_event).
     """
-    _render_engine_component(bench, design, throttle, running, time.time(), level, panels, tau, fuel_price)
+    _render_engine_component(bench, design, throttle, running, time.time(), level, panels, tau, fuel_price, key,
+                             interactive, gauges, on_event)
+
+
+def render_part_buttons(level, key, selected, on_pick, label):
+    """Draw one button per part in a wrapping row (keyboard and screen-reader reachable, SPEC 15.2).
+
+    Inputs:
+        level: "explorer", "pilot" or "engineer" (button names).
+        key: widget key prefix.
+        selected: the part shown as chosen (primary style), or None.
+        on_pick: callback(part) when a button is pressed.
+        label: caption above the row.
+    """
+    st.caption(label)
+    with theme.button_row(key):
+        for part in parts.PART_KEYS:
+            st.button(parts.names(part, level)[0], key=f"{key}_part_{part}", on_click=on_pick, args=(part,),
+                      type="primary" if part == selected else "secondary")
+
+
+def _pick_part(part):
+    """Part-button callback: focus the part (pressing the focused one again clears the focus)."""
+    parts.set_focus(None if parts.focused() == part else part)
+
+
+def render_part_picker(level, key, design):
+    """Draw the part buttons beside the drawing and the focused part's summary (SPEC 15.2).
+
+    The buttons are ordinary Streamlit buttons, so Tab and Enter reach them and screen
+    readers read them; pressing one focuses that part on the drawing, exactly like
+    clicking it there. The summary card has the "Explore" button that opens the
+    part's page.
+
+    Inputs:
+        level: "explorer", "pilot" or "engineer".
+        key: widget key prefix, one per page.
+        design: EngineInputs (for the numbers the summaries quote).
+    """
+    words = content.sections("part_page", level)
+    focus = parts.focused()
+    render_part_buttons(level, key, focus, _pick_part, words["parts_label"])
+    if focus is None:
+        st.caption(words["focus_prompt"])
+        return
+    name, real = parts.names(focus, level)
+    explore_name = engine_diagram.explore_name(focus, level)
+    with st.container(border=True):
+        st.markdown(f"**{name}**" + (f" ({real})" if real else ""))
+        st.markdown(content.render(parts.text(focus, level)["summary"], level, part_values(design)),
+                    unsafe_allow_html=True)
+        st.button(content.fill(words["engine.explore"], {"name": explore_name}), key=f"{key}_explore",
+                  type="primary", on_click=parts.request_page, args=(focus,))
 
 
 @st.cache_data(max_entries=PLAYBACK_CACHE_ENTRIES, show_spinner=False)

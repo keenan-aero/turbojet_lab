@@ -20,7 +20,9 @@
  * recorder scrolls about 10 times a second. window.__charts exposes the state for
  * the browser checks.
  */
-(function () {
+window.TC_MODULES = window.TC_MODULES || {};
+// Run by ui/frontend/host.js each time a new payload arrives (see host.js).
+window.TC_MODULES.charts = function () {
   "use strict";
 
   var DATA = window.ENGINE_PAYLOAD;
@@ -724,7 +726,87 @@
   }
 
   // --- Frame loop ----------------------------------------------------------------------------------------------
+  // Before and after one part (the part page's part, DATA.interactive.focus; SPEC 15.3):
+  // bars that follow the playback. Parts on the air's path show temperature and pressure
+  // at their inlet and outlet stations; the shaft and the fuel line compare the powers
+  // they carry. Axes are fixed over idle to full throttle (DATA.ranges).
+  function drawPart(panel, info) {
+    var context = panel.context;
+    context.clearRect(0, 0, panel.width, panel.height);
+    var interactive = DATA.interactive || {};
+    var spec = interactive.parts && interactive.parts[interactive.focus];
+    var words = interactive.words || {};
+    var ranges = current("ranges", info);
+    var box = area(panel, { l: 10, r: 10, t: 6, b: 6 });
+    if (!spec || !ranges) return;
+    var sample = info.sample;
+    if (!sample) {
+      note(context, box, words.stopped || "Engine stopped");
+      return;
+    }
+    var unit = DATA.chart_units.T;
+    var groups;
+    if (spec.station_in) {
+      var a = sample.stations[spec.station_in];
+      var b = sample.stations[spec.station_out];
+      var labels = [String(words.before || "{s}").replace("{s}", spec.station_in),
+        String(words.after || "{s}").replace("{s}", spec.station_out)];
+      groups = [
+        { title: "T [" + unit.label + "]", max: TC.convert(unit, ranges.along.T[1]), digits: 0,
+          bars: [[labels[0], TC.convert(unit, a.T), heat(a.T)], [labels[1], TC.convert(unit, b.T), heat(b.T)]] },
+        { title: "P [kPa]", max: ranges.along.P[1], digits: 1,
+          bars: [[labels[0], a.P, SERIES[0]], [labels[1], b.P, SERIES[0]]] },
+      ];
+    } else {
+      var shaft = interactive.focus === "shaft";
+      groups = [{
+        title: words.power_title || "Power [kW]",
+        max: ranges.energy.max,
+        digits: 0,
+        bars: shaft
+          ? [[words.turbine_label || "Turbine", sample.energy_turbine_work, SERIES[1]],
+            [words.compressor_label || "Compressor", sample.energy_compressor_work, SERIES[0]]]
+          : [[words.fuel_label || "Fuel energy", sample.energy_fuel, SERIES[1]],
+            [words.jet_label || "Jet kinetic energy", sample.energy_jet_kinetic, SERIES[2]]],
+      }];
+    }
+    var width = (box.x1 - box.x0) / groups.length;
+    groups.forEach(function (group, g) {
+      var x0 = box.x0 + g * width + 10;
+      var x1 = box.x0 + (g + 1) * width - 10;
+      var top = box.y0 + 30;
+      var bottom = box.y1 - 22;
+      context.fillStyle = COLORS.ink_secondary;
+      context.font = "600 12px " + COLORS.font;
+      context.textAlign = "center";
+      context.fillText(group.title, (x0 + x1) / 2, box.y0 + 12);
+      context.strokeStyle = COLORS.axis;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(x0, bottom);
+      context.lineTo(x1, bottom);
+      context.stroke();
+      var slot = (x1 - x0) / group.bars.length;
+      group.bars.forEach(function (bar, k) {
+        var value = bar[1];
+        var cx = x0 + slot * (k + 0.5);
+        var barWidth = Math.min(slot * 0.55, 70);
+        var fraction = isNumber(value) && group.max > 0 ? TC.clamp(value / group.max, 0, 1) : 0;
+        var y = bottom - fraction * (bottom - top);
+        context.fillStyle = bar[2];
+        context.fillRect(cx - barWidth / 2, y, barWidth, bottom - y);
+        context.fillStyle = COLORS.ink_primary;
+        context.font = "600 12px " + COLORS.font;
+        context.fillText(isNumber(value) ? TC.formatGrouped(value, group.digits) : "n/a", cx, y - 5);
+        context.fillStyle = COLORS.ink_muted;
+        context.font = "11px " + COLORS.font;
+        context.fillText(bar[0], cx, bottom + 14);
+      });
+    });
+  }
+
   var DRAW = {
+    part: drawPart,
     numbers: drawNumbers,
     ts: function (panel, info) { drawCycle(panel, info, "ts"); },
     pv: function (panel, info) { drawCycle(panel, info, "pv"); },
@@ -769,4 +851,4 @@
       state.draws = draws;
     },
   };
-})();
+};

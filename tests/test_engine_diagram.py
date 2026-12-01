@@ -108,12 +108,22 @@ def test_heat_scale_matches_the_t_s_chart():
     assert payload["heat_scale"] == [[T, color] for T, color in theme.TEMPERATURE_STOPS]
 
 
-def test_page_embeds_payload_and_script_safely():
+def test_payload_is_sent_as_strict_json_and_never_embedded_in_html():
     payload = engine_diagram.build_payload(EngineInputs(), running=False, now=NOW)
     payload["design"]["note"] = "</script><script>alert(1)</script>"
-    html = engine_diagram.page_html(payload)
-    assert html.count("</script>") == 2  # only the two real closing tags
-    assert "window.ENGINE_PAYLOAD = " in html and SCRIPT in html
+    text = engine_diagram.payload_json(payload)
+    assert json.loads(text) == payload  # the browser JSON.parses it; it is never written into the page's HTML
+    with pytest.raises(ValueError):
+        engine_diagram.payload_json({"bad": float("nan")})  # NaN is not valid JSON for the browser
+
+
+def test_component_page_loads_the_scripts_in_order():
+    page = (engine_diagram.SCRIPT_DIR / "index.html").read_text(encoding="utf-8")
+    sources = re.findall(r'<script src="([\w.]+)"></script>', page)
+    assert sources[: len(engine_diagram.SCRIPT_FILES)] == list(engine_diagram.SCRIPT_FILES)
+    assert sources[-2:] == ["bridge.js", "host.js"]  # the Streamlit link and the mount logic come last
+    for name in sources:
+        assert (engine_diagram.SCRIPT_DIR / name).is_file(), name
 
 
 # --- Contract between the payload and the browser script -------------------------------------------

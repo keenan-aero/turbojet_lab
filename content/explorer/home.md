@@ -12,6 +12,12 @@ Explore the Engine
 ## card.explorer_engine.text
 Start a real jet engine. Move the power lever and watch the air, the fire and the push.
 
+## card.part.title
+Engine Parts
+
+## card.part.text
+Look inside each part of the engine. Try it out, then take a quick quiz.
+
 ## card.glossary.title
 Word Book
 
@@ -19,4 +25,4 @@ Word Book
 New words, told in plain talk.
 
 ## more
-More things to do are on the way: lessons, a quiz, and a trip in a plane.
+More things to do are on the way: missions to play.

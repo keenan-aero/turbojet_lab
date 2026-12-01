@@ -63,10 +63,19 @@ nozzle:
 
 shaft:
   term: shaft
-  aliases: [rod]
+  explorer_name: The Spin Rod
+  aliases: [rod, spin rod]
   explorer: A strong metal rod down the middle of the engine. It joins the Pinwheel to the Squeezer, so they spin together.
   pilot: The spinning shaft that links the turbine to the compressor. The turbine's work travels along it.
   engineer: Mechanical link with efficiency η_m. Turbine power × η_m = compressor power (assumption 9).
+
+fuel_line:
+  term: fuel line
+  explorer_name: The Fuel Pipe
+  aliases: [fuel lines, fuel pipe, fuel system]
+  explorer: A pipe that brings fuel to the Fire Room. A pump pushes the fuel along, and it sprays out as a fine mist.
+  pilot: The pipes, pump and spray nozzles that bring fuel from the tank into the combustor. The fuel flow sets how much heat is added.
+  engineer: Delivers ṁ_f = f·ṁ_a to the combustor, with f from the combustor energy balance at the commanded T4. The model has no fuel-system losses.
 
 spool:
   term: spool

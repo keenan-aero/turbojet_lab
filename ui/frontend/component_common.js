@@ -7,7 +7,9 @@
  * Python computed with run_cycle, convert units with the linear scale and offset
  * Python sent, and pick colors from the same heat scale as the Python charts.
  */
-(function () {
+window.TC_MODULES = window.TC_MODULES || {};
+// Run by ui/frontend/host.js each time a new payload arrives (see host.js).
+window.TC_MODULES.common = function () {
   "use strict";
 
   var DATA = window.ENGINE_PAYLOAD;
@@ -161,4 +163,4 @@
     tickLabel: tickLabel,
     HEAT_STOPS: HEAT_STOPS,
   };
-})();
+};

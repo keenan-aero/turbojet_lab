@@ -268,9 +268,9 @@ def test_save_as_case_stores_the_setup_in_session_state(app):
 
 def test_engine_component_is_drawn_running_or_stopped(app):
     app = free_play(app)
-    assert len(app.get("iframe")) == 1
+    assert len(app.get("component_instance")) == 1  # the two-way engine component (ui/tc_component.py)
     app.button(key="btn_start").click().run()
-    assert len(app.get("iframe")) == 1
+    assert len(app.get("component_instance")) == 1
     assert not app.exception
 
 

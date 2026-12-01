@@ -13,32 +13,31 @@ charts follow the playback without any Streamlit reruns.
 What each level sees (SPEC 14.2) is set here: gauge units through linear
 conversions (ui/units.py), the names of the parts, and which chart panels appear.
 
+The component is two-way (ui/tc_component.py, SPEC 15.2): the parts of the engine
+are interactive (hover readings, click to focus, "Explore" to open the part's page),
+and clicks reach Python without reloading the page. interaction() describes the
+parts for the level; ui/parts.py handles the events.
+
 The payload builders are pure functions; render() is the only Streamlit call.
 """
 
-import json
 import math
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
-import streamlit as st
 
 from thermo import run_cycle
 from thermo.constants import INPUT_RANGES, T4_IDLE
 from thermo.dynamics import commanded_T4, quasi_steady_inputs, simulate_rk45, spool_fraction
 from thermo.engine import COMPONENT_NAMES, IDEAL_POINT_IDS, STATION_IDS
-from ui import content, spool, theme, units
+from ui import content, parts, spool, tc_component, theme, units
 from ui.operating import ambient_state
 from ui.plots import energy_flows
 
-HERE = Path(__file__).resolve().parent
-SCRIPT_FILES = ("component_common.js", "live_charts.js", "engine_diagram.js")  # joined in this order
-SCRIPT = "\n".join((HERE / name).read_text(encoding="utf-8") for name in SCRIPT_FILES)
-COMPONENT_HEIGHT = 580  # px, engine and gauges at full scale, for Streamlit versions without st.iframe
-CHART_ROW_HEIGHT = 292  # px per row of two chart panels (fixed-height fallback only)
-RECORDER_HEIGHT = 352  # px, recorder panel (fixed-height fallback only)
-NUMBERS_HEIGHT = 74  # px, live numbers panel (fixed-height fallback only)
+SCRIPT_DIR = tc_component.FRONTEND  # ui/frontend/, served by the component
+SCRIPT_FILES = ("component_common.js", "live_charts.js", "engine_diagram.js")  # loaded in this order
+SCRIPT = "\n".join((SCRIPT_DIR / name).read_text(encoding="utf-8") for name in SCRIPT_FILES)
+MODES = ("full", "map", "follow")  # full engine view; compact map on the part page; Follow the Air taps
 SIGNIFICANT_DIGITS = 6  # rounding of payload numbers, to keep the page small
 N_PER_KN = 1000.0  # N/kN
 DEGREE = "\u00b0"  # degree sign (escape keeps the source ASCII)
@@ -74,6 +73,7 @@ PANEL_TITLES = {
     "map_thrust": "Specific thrust map: you are here",
     "map_tsfc": "TSFC map: you are here",
     "operating_line": "Operating line: thrust and TSFC against throttle",
+    "part": "Before and after this part",
 }
 LEVEL_PANELS = {
     "engineer": ("numbers", "ts", "pv", "along", "energy", "recorder", "map_thrust", "map_tsfc", "operating_line"),
@@ -81,14 +81,6 @@ LEVEL_PANELS = {
     "explorer": (),
 }
 MAP_PANELS = ("map_thrust", "map_tsfc", "operating_line")
-
-_TEMPLATE = """<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body><div id="root"></div>
-<script>window.ENGINE_PAYLOAD = __PAYLOAD__;</script>
-<script>__SCRIPT__</script>
-</body></html>"""
-
 
 def nice_ceiling(value):
     """Round up to 1, 2 or 5 times a power of ten (a clean gauge end value)."""
@@ -476,8 +468,56 @@ def theme_colors():
     }
 
 
+def explore_name(key, level):
+    """Return how the "Explore ..." button names a part: "the Squeezer", "the compressor"."""
+    name, _ = parts.names(key, level)
+    return content.fill(content.section("part_page", "explore_name", level), {"name": name[:1].lower() + name[1:]})
+
+
+def interaction(level, mode="full", focus=None, done=(), shown=None, values=None):
+    """Describe the interactive parts for the component (SPEC 15.2).
+
+    Inputs:
+        level: "explorer", "pilot" or "engineer" (names, summaries, readings).
+        mode: "full" (hover, click to focus, Explore button), "map" (click opens a
+            part's page) or "follow" (clicks are taps for Follow the Air).
+        focus: the focused (or, on a part page, the current) part, or None.
+        done: parts drawn with a "done" outline (Follow the Air).
+        shown: the parts that react to the pointer (default: all of them).
+        values: numbers the part summaries quote ({r_p}).
+    Output:
+        Dict with mode, focus, done, the parts ({name, real, summary, explore_name,
+        station_in, station_out}), the fuel-flow unit and the words of the panels.
+    """
+    words = content.sections("part_page", level)
+    fuel = {"explorer": "buckets", "pilot": "L_per_h"}.get(level, "none")
+    keys = parts.PART_KEYS if shown is None else tuple(key for key in parts.PART_KEYS if key in shown)
+    described = {}
+    for key in keys:
+        name, real = parts.names(key, level)
+        part = parts.PARTS[key]
+        described[key] = {
+            "name": name,
+            "real": real,
+            "summary": parts.summary(key, level, values),
+            "explore_name": explore_name(key, level),
+            "station_in": part.station_in,
+            "station_out": part.station_out,
+        }
+    return {
+        "mode": mode if mode in MODES else "full",
+        "focus": parts.valid_part(focus),
+        "done": [key for key in done if key in parts.PARTS],
+        "order": list(keys),
+        "parts": described,
+        "fuel": {**units.linear_spec(fuel), "digits": {"buckets": 1, "L_per_h": 0}.get(fuel, 3)},
+        "words": {key[len("engine."):]: value for key, value in words.items() if key.startswith("engine.")},
+    }
+
+
 def build_payload(design, running, samples=None, transient=None, now=0.0, *, level="engineer", panels=None,
-                  cycle=None, maps=None, ranges=None, recorder=None, previous=None, fuel_price=None):
+                  cycle=None, maps=None, ranges=None, recorder=None, previous=None, fuel_price=None,
+                  interactive=None, gauges=True):
     """Assemble everything the component needs.
 
     Inputs:
@@ -495,6 +535,8 @@ def build_payload(design, running, samples=None, transient=None, now=0.0, *, lev
         previous: {"samples", "cycle", "maps", "ranges"} of the state before a
             setting changed; the browser animates from it to the new state.
         fuel_price: US$/US gal for the Pilot cost gauge.
+        interactive: interaction() for the clickable parts (default: full mode).
+        gauges: False leaves out the gauges (the compact map on the part page).
     Output:
         JSON-serializable dict. Every key is always present (None when unused).
     """
@@ -510,7 +552,7 @@ def build_payload(design, running, samples=None, transient=None, now=0.0, *, lev
         "ambient": {"T0": _clean(T0), "P0": _clean(P0)},
         "design": {"r_p": design.r_p, "m_dot_design": design.m_dot_a, "T4_max": design.T4,
                    "T_blade_limit": design.T_blade_limit, "T4_idle": T4_IDLE},
-        "gauges": gauge_specs(design, level, fuel_price),
+        "gauges": gauge_specs(design, level, fuel_price) if gauges else [],
         "heat_scale": [[T, color] for T, color in theme.TEMPERATURE_STOPS],
         "colors": theme_colors(),
         "level": level,
@@ -522,36 +564,22 @@ def build_payload(design, running, samples=None, transient=None, now=0.0, *, lev
         "recorder": recorder if running else None,
         "previous": previous if running else None,
         "tween_seconds": TWEEN_SECONDS,
+        "interactive": interaction(level) if interactive is None else interactive,
     }
 
 
-def page_html(payload):
-    """Return the component page: the payload as a script variable, then the drawing scripts."""
-    data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("</", "<\\/")
-    return _TEMPLATE.replace("__PAYLOAD__", data).replace("__SCRIPT__", SCRIPT)
+def payload_json(payload):
+    """Return the payload as the JSON string the component receives (NaN is refused)."""
+    return tc_component.payload_json(payload)
 
 
-def component_height(panels):
-    """Return a fixed component height [px] for Streamlit versions without st.iframe (two charts per row)."""
-    ids = [panel["id"] for panel in panels]
-    charts = [panel for panel in ids if panel not in ("numbers", "recorder")]
-    height = COMPONENT_HEIGHT + CHART_ROW_HEIGHT * math.ceil(len(charts) / 2)
-    height += RECORDER_HEIGHT if "recorder" in ids else 0
-    height += NUMBERS_HEIGHT if "numbers" in ids else 0
-    return height
-
-
-def render(payload):
+def render(payload, key="engine", on_event=parts.handle_engine_event):
     """Draw the component (the only Streamlit call in this module).
 
-    Newer Streamlit embeds HTML with st.iframe and deprecates components.v1.html;
-    older versions, back to the 1.44 minimum, only have components.v1.html. The page
-    is generated entirely by this module, never from user-supplied HTML.
+    Inputs:
+        payload: build_payload() dict.
+        key: stable widget key, one per page, so the frame survives reruns.
+        on_event: function(event) for clicks on the parts (default: focus a part or
+            open its page, ui/parts.py).
     """
-    html = page_html(payload)
-    if hasattr(st, "iframe"):
-        st.iframe(html, height="content")  # sizes itself to the drawing, which scales with the page width
-    else:
-        import streamlit.components.v1 as components  # Streamlit before st.iframe existed
-
-        components.html(html, height=component_height(payload["panels"]), scrolling=True)
+    tc_component.show("engine", payload, key, on_event)

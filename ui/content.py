@@ -134,6 +134,17 @@ def _tooltip(match, level):
     return f'<span class="tc-gloss" tabindex="0" data-tip="{tip}">{html.escape(shown)}</span>'
 
 
+def plain(text, values=None):
+    """Return a section as plain text: glossary marks become their shown words, and
+    Markdown emphasis, link and heading marks are removed (for the drawing's panels
+    and for reading aloud)."""
+    words = GLOSSARY_MARK.sub(lambda match: (match.group(2) or match.group(1)).strip(), fill(text, values))
+    words = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", words)
+    words = re.sub(r"(\*\*|__|\*|`)", "", words)
+    words = re.sub(r"^#+\s*", "", words, flags=re.MULTILINE)
+    return re.sub(r"[ \t]+", " ", words).strip()
+
+
 def render(text, level, values=None):
     """Return a section as Markdown with glossary tooltips and filled placeholders.
 

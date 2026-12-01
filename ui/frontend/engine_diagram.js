@@ -24,7 +24,9 @@
  * Drawing coordinates are a 1200 x 300 design space scaled to the frame width.
  * Shared helpers (window.TC) come from ui/component_common.js.
  */
-(function () {
+window.TC_MODULES = window.TC_MODULES || {};
+// Run by ui/frontend/host.js each time a new payload arrives (see host.js).
+window.TC_MODULES.engine = function () {
   "use strict";
 
   var DATA = window.ENGINE_PAYLOAD;
@@ -38,6 +40,10 @@
   var heatRgb = TC.heatRgb;
   var format = TC.format;
   var HEAT_STOPS = TC.HEAT_STOPS;
+  var MOUNT = window.TC_MOUNT; // this mount; the animation loop stops when host.js mounts a newer payload
+  var KEEP = window.TC_KEEP || {}; // state that survives a Streamlit rerun (see host.js)
+  var UI = DATA.interactive || { mode: "full", focus: null, done: [], parts: {}, words: {}, order: [] };
+  var HOST = window.TCHost;
 
   // --- Geometry (design space: x to the right, r = distance from the axis) -------------
   var DESIGN_W = 1200;
@@ -61,6 +67,24 @@
   var CAN_X1 = 624;
   var SECTION_LABELS = [["inlet", 95], ["compressor", 300], ["combustor", 560], ["turbine", 700],
     ["nozzle", 822], ["exhaust plume", 990]];
+
+  // --- Interactive parts (SPEC 15.2) -------------------------------------------------------------
+  // Each part is a set of rectangles [x, y, w, h] in the design space: the air-path parts
+  // span their section of the engine; the shaft is the bar along the axis; the fuel line
+  // is the pipe that comes down from the fuel tag to the combustor's injector.
+  var PART_SPANS = { inlet: [10, 160], compressor: [160, 470], combustor: [470, 640], turbine: [640, 760],
+    nozzle: [760, 880] };
+  var SHAFT_X0 = 150;
+  var SHAFT_X1 = 790;
+  var SHAFT_HALF = 6; // px, half the drawn shaft's thickness
+  var FUEL_X = 494; // px, the fuel pipe comes down to the injector (CAN_X0 - 12)
+  var FUEL_TAG = [372, 25, 76, 16]; // x, y, w, h of the "fuel" tag, below the station badges
+  var FUEL_PIPE_HALF = 3; // px
+  var MAX_ZOOM = 1.45; // -, deepest zoom when a part is focused
+  var ZOOM_SECONDS = 0.5; // s, zoom and dim animation
+  var DIM_ALPHA = 0.64; // -, how strongly the other parts are dimmed
+  var NARROW_PANEL = 640; // px, below this frame width the focus panel sits under the drawing
+  var PANEL_REFRESH_MS = 200; // ms, how often the focus panel's readings are rewritten
 
   // --- Animation scales ---------------------------------------------------------------
   var PX_PER_MPS = 0.25; // particle speed per m/s of real gas speed
@@ -222,6 +246,31 @@
     ".legend .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; color: " + COLORS.ink_muted + "; }",
     ".legend .ticks span.first { transform: none; }",
     ".legend .ticks span.last { transform: translateX(-100%); }",
+    "@media (max-width: 520px) { .legend .ticks span:not(.first):not(.last) { display: none; } }",
+    ".engine-wrap canvas.pointing { cursor: pointer; }",
+    ".part-tip { position: absolute; display: none; pointer-events: none; background: " + COLORS.surface_raised + ";",
+    "  border: 1px solid " + COLORS.ink_secondary + "; border-radius: 8px; padding: 7px 10px; font-size: 12px;",
+    "  line-height: 1.5; color: " + COLORS.ink_primary + "; z-index: 6; max-width: 260px;",
+    "  font-variant-numeric: tabular-nums; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }",
+    ".part-tip b { font-size: 13px; }",
+    ".part-tip .note { color: " + COLORS.ink_muted + "; }",
+    ".focus-panel { position: absolute; bottom: 8px; width: 300px; max-width: 46%; display: none; z-index: 7;",
+    "  background: " + COLORS.surface_raised + "; border: 1px solid " + COLORS.ink_secondary + "; border-radius: 10px;",
+    "  padding: 10px 12px; box-sizing: border-box; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);",
+    "  opacity: 0; transform: translateY(6px); transition: opacity 0.3s ease, transform 0.3s ease; }",
+    ".focus-panel.shown { opacity: 1; transform: none; }",
+    ".focus-panel.narrow { position: static; width: auto; max-width: none; margin-top: 6px; }",
+    ".focus-panel .fp-name { font-size: 16px; font-weight: 700; }",
+    ".focus-panel .fp-real { font-size: 12px; color: " + COLORS.ink_muted + "; }",
+    ".focus-panel .fp-summary { font-size: 13px; line-height: 1.45; margin: 6px 0; color: " + COLORS.ink_secondary + "; }",
+    ".focus-panel .fp-readings { font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }",
+    ".focus-panel .fp-actions { display: flex; gap: 8px; margin-top: 8px; }",
+    ".focus-panel button { min-height: 44px; border-radius: 8px; cursor: pointer; font: 600 14px " + COLORS.font + ";",
+    "  border: 1px solid " + COLORS.axis + "; background: " + COLORS.surface + "; color: " + COLORS.ink_primary + "; }",
+    ".focus-panel .fp-explore { flex: 1; padding: 6px 12px; border-color: " + COLORS.ink_secondary + "; }",
+    ".focus-panel .fp-close { min-width: 44px; }",
+    ".focus-panel button:hover, .focus-panel button:focus-visible { background: " + COLORS.ink_primary + "; color: "
+      + COLORS.page + "; outline: none; }",
   ].join("\n");
   document.head.appendChild(style);
 
@@ -229,15 +278,21 @@
   root.innerHTML = [
     '<div class="panel">',
     '  <div class="header"><span id="status" class="pill"></span><span id="readout" class="readout"></span></div>',
-    '  <div id="engineWrap" class="engine-wrap"><canvas id="engine"></canvas><div id="badges"></div>',
-    '    <div id="tooltip" class="tooltip"></div></div>',
-    '  <div class="legend"><span>Temperature</span><div style="flex: 0 1 320px">',
+    '  <div id="engineWrap" class="engine-wrap"><canvas id="engine" role="img"></canvas><div id="badges"></div>',
+    '    <div id="tooltip" class="tooltip"></div><div id="partTip" class="part-tip"></div>',
+    '    <div id="focusPanel" class="focus-panel" aria-live="polite"><div class="fp-name"></div>',
+    '      <div class="fp-real"></div><div class="fp-summary"></div><div class="fp-readings"></div>',
+    '      <div class="fp-actions"><button type="button" class="fp-explore"></button>',
+    '      <button type="button" class="fp-close">\u00d7</button></div></div></div>',
+    '  <div id="legend" class="legend"><span>Temperature</span><div style="flex: 0 1 320px">',
     '    <div id="legendBar" class="bar"></div><div id="legendTicks" class="ticks"></div></div>',
     '    <span id="legendNote"></span></div>',
     '  <canvas id="gauges"></canvas>',
     '  <div id="charts"></div>',
     "</div>",
   ].join("\n");
+  if (UI.mode === "map") document.getElementById("legend").style.display = "none";
+  if (!DATA.gauges.length) document.getElementById("gauges").style.display = "none";
 
   var engineCanvas = document.getElementById("engine");
   var gaugeCanvas = document.getElementById("gauges");
@@ -247,7 +302,11 @@
   var readout = document.getElementById("readout");
   var engineContext = engineCanvas.getContext("2d");
   var gaugeContext = gaugeCanvas.getContext("2d");
+  var partTip = document.getElementById("partTip");
+  var focusPanel = document.getElementById("focusPanel");
   var scale = 1;
+  var pixelRatio = 1;
+  engineCanvas.setAttribute("aria-label", UI.words.canvas_label || "Engine cross-section");
 
   // Temperature legend: the same stops as the heat scale.
   (function buildLegend() {
@@ -302,12 +361,14 @@
     var engineWidth = Math.min(width, DESIGN_W);
     scale = engineWidth / DESIGN_W;
     var ratio = window.devicePixelRatio || 1;
+    pixelRatio = ratio;
     engineWrap.style.width = engineWidth + "px";
     engineCanvas.style.width = engineWidth + "px";
     engineCanvas.style.height = ENGINE_H * scale + "px";
     engineCanvas.width = Math.round(engineWidth * ratio);
     engineCanvas.height = Math.round(ENGINE_H * scale * ratio);
     engineContext.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0);
+    focusPanel.classList.toggle("narrow", engineWidth < NARROW_PANEL);
     gaugeCanvas.style.width = width + "px";
     gaugeCanvas.style.height = GAUGE_H + "px";
     gaugeCanvas.width = Math.round(width * ratio);
@@ -368,7 +429,8 @@
     return isNumber(V6) ? clamp(V6 * PLUME_PX_PER_MPS, 0, PLUME_MAX) : 0;
   }
 
-  var particles = [];
+  // The particles survive a rerun (window.TC_KEEP), so the flow does not restart.
+  var particles = KEEP.particles || (KEEP.particles = []);
   var spawnDebt = 0;
 
   function stepParticles(sample, dt) {
@@ -659,28 +721,226 @@
 
   // Part names follow the level: the original labels (Engineer), the real names
   // (Pilot), or the friendly name above the real one (Explorer).
-  function drawSectionLabels(context) {
+  // Labels are drawn without the zoom, at the zoomed x position of their section, so
+  // they stay readable; while zoomed in, only the focused part's label is shown.
+  function drawSectionLabels(context, view) {
     context.textAlign = "center";
     SECTION_LABELS.forEach(function (label) {
       var words = VOCAB.sections[label[0]] || { name: label[0], real: "" };
+      var x = (label[1] - view.cx) * view.z + DESIGN_W / 2;
+      if (x < 20 || x > DESIGN_W - 20) return;
+      if (view.z > 1.02 && focusPart !== label[0]) return;
       if (words.real) {
         context.fillStyle = COLORS.ink_secondary;
         context.font = "600 13px " + COLORS.font;
-        context.fillText(words.name, label[1], ENGINE_H - 18);
+        context.fillText(words.name, x, ENGINE_H - 18);
         context.fillStyle = COLORS.ink_muted;
         context.font = "11px " + COLORS.font;
-        context.fillText("(" + words.real + ")", label[1], ENGINE_H - 5);
+        context.fillText("(" + words.real + ")", x, ENGINE_H - 5);
       } else {
         context.fillStyle = COLORS.ink_muted;
         context.font = "11px " + COLORS.font;
-        context.fillText(words.name, label[1], ENGINE_H - 6);
+        context.fillText(words.name, x, ENGINE_H - 6);
       }
     });
   }
 
+  // The shaft: a bar along the axis joining the turbine to the compressor. Its stripes
+  // move with the blade rotation, so it visibly turns with both.
+  function drawShaft(context, rotation) {
+    var gradient = context.createLinearGradient(0, AXIS - SHAFT_HALF, 0, AXIS + SHAFT_HALF);
+    gradient.addColorStop(0, "#8d8b84");
+    gradient.addColorStop(0.5, "#d8d6cd");
+    gradient.addColorStop(1, "#77756f");
+    context.fillStyle = gradient;
+    context.fillRect(SHAFT_X0, AXIS - SHAFT_HALF, SHAFT_X1 - SHAFT_X0, 2 * SHAFT_HALF);
+    context.strokeStyle = COLORS.ink_secondary;
+    context.lineWidth = 0.8;
+    context.strokeRect(SHAFT_X0, AXIS - SHAFT_HALF, SHAFT_X1 - SHAFT_X0, 2 * SHAFT_HALF);
+    context.strokeStyle = "rgba(40, 40, 38, 0.55)";
+    context.lineWidth = 1.4;
+    var pitch = 18;
+    var shift = (rotation % 1) * pitch;
+    for (var x = SHAFT_X0 + shift; x < SHAFT_X1; x += pitch) {
+      context.beginPath();
+      context.moveTo(x, AXIS - SHAFT_HALF + 1);
+      context.lineTo(x + 6, AXIS + SHAFT_HALF - 1);
+      context.stroke();
+    }
+  }
+
+  function fuelInjectorY() {
+    var xm = (CAN_X0 + CAN_X1) / 2;
+    return AXIS - (hubRadius(xm) + 6 + casingRadius(xm) - 6) / 2;
+  }
+
+  // The fuel line: a tag at the top, a pipe down through the casing to the injector,
+  // with dashes that move along it while fuel flows (speed follows the fuel flow).
+  function drawFuelLine(context, sample, time) {
+    var bottom = fuelInjectorY();
+    var tagY = FUEL_TAG[1] + FUEL_TAG[3] / 2;
+    context.strokeStyle = COLORS.ink_secondary;
+    context.lineWidth = 2 * FUEL_PIPE_HALF + 2;
+    context.lineJoin = "round";
+    context.beginPath();
+    context.moveTo(FUEL_TAG[0] + FUEL_TAG[2], tagY);
+    context.lineTo(FUEL_X, tagY);
+    context.lineTo(FUEL_X, bottom);
+    context.stroke();
+    context.strokeStyle = "#3b3a37";
+    context.lineWidth = 2 * FUEL_PIPE_HALF;
+    context.stroke();
+    var flowing = DATA.running && isNumber(sample.m_dot_f) && sample.m_dot_f > 0;
+    if (flowing) {
+      var level = clamp(isNumber(sample.glow) ? sample.glow : 0.3, 0.15, 1);
+      context.strokeStyle = rgba(heatRgb(1500), 0.9);
+      context.lineWidth = 2;
+      context.setLineDash([5, 7]);
+      context.lineDashOffset = -time * (25 + 60 * level);
+      context.stroke();
+      context.setLineDash([]);
+      context.lineDashOffset = 0;
+    }
+    context.fillStyle = COLORS.surface_raised;
+    context.strokeStyle = COLORS.ink_secondary;
+    context.lineWidth = 1;
+    context.beginPath();
+    context.rect(FUEL_TAG[0], FUEL_TAG[1], FUEL_TAG[2], FUEL_TAG[3]);
+    context.fill();
+    context.stroke();
+    context.fillStyle = COLORS.ink_primary;
+    context.font = "600 11px " + COLORS.font;
+    context.textAlign = "center";
+    context.fillText(UI.words.fuel_tag || "fuel", FUEL_TAG[0] + FUEL_TAG[2] / 2, FUEL_TAG[1] + 12);
+  }
+
+  // --- Part regions, zoom and dimming --------------------------------------------------------------
+  function partRects(part) {
+    if (PART_SPANS[part]) {
+      var span = PART_SPANS[part];
+      return [[span[0], AXIS - 140, span[1] - span[0], 280]];
+    }
+    if (part === "shaft") return [[SHAFT_X0 - 4, AXIS - SHAFT_HALF - 5, SHAFT_X1 - SHAFT_X0 + 8, 2 * SHAFT_HALF + 10]];
+    if (part === "fuel_line") {
+      var bottom = fuelInjectorY();
+      var right = FUEL_TAG[0] + FUEL_TAG[2];
+      return [[FUEL_TAG[0] - 3, FUEL_TAG[1] - 3, FUEL_TAG[2] + 3, FUEL_TAG[3] + 6],
+        [right, FUEL_TAG[1] - 3, FUEL_X - 7 - right, FUEL_TAG[3] + 6],
+        [FUEL_X - 7, FUEL_TAG[1] - 3, 14, bottom - FUEL_TAG[1] + 9]];
+    }
+    return [];
+  }
+
+  // The part under a point of the design space, or null. Thin parts first: the fuel
+  // line, then the shaft, then the section of the engine.
+  function partAt(x, y) {
+    var known = UI.parts || {};
+    var bottom = fuelInjectorY();
+    if (known.fuel_line && ((x >= FUEL_TAG[0] - 3 && x <= FUEL_X && Math.abs(y - (FUEL_TAG[1] + FUEL_TAG[3] / 2)) <= 11)
+      || (Math.abs(x - FUEL_X) <= 7 && y >= FUEL_TAG[1] - 3 && y <= bottom + 6))) return "fuel_line";
+    if (known.shaft && x >= SHAFT_X0 - 4 && x <= SHAFT_X1 + 4 && Math.abs(y - AXIS) <= SHAFT_HALF + 5) return "shaft";
+    var names = Object.keys(PART_SPANS);
+    for (var k = 0; k < names.length; k++) {
+      var span = PART_SPANS[names[k]];
+      if (!known[names[k]] || x < span[0] || x >= span[1]) continue;
+      if (Math.abs(y - AXIS) <= casingRadius(clamp(x, 22, 880)) + CASING_THICKNESS + 8) return names[k];
+    }
+    return null;
+  }
+
+  // View: design point (cx, cy) at the middle of the frame, magnified z times.
+  var HOME_VIEW = { z: 1, cx: DESIGN_W / 2, cy: ENGINE_H / 2 };
+
+  function targetView(part) {
+    if (!part || UI.mode !== "full" || part === "shaft") return HOME_VIEW;
+    var rects = partRects(part);
+    var x0 = Math.min.apply(null, rects.map(function (r) { return r[0]; }));
+    var x1 = Math.max.apply(null, rects.map(function (r) { return r[0] + r[2]; }));
+    var z = clamp(0.5 * DESIGN_W / Math.max(x1 - x0, 1), 1, MAX_ZOOM);
+    var halfW = DESIGN_W / 2 / z;
+    var halfH = ENGINE_H / 2 / z;
+    var cy = part === "fuel_line" ? halfH : ENGINE_H / 2;
+    return { z: z, cx: clamp((x0 + x1) / 2, halfW, DESIGN_W - halfW), cy: clamp(cy, halfH, ENGINE_H - halfH) };
+  }
+
+  function sameView(a, b) {
+    return Math.abs(a.z - b.z) < 1e-3 && Math.abs(a.cx - b.cx) < 0.5 && Math.abs(a.cy - b.cy) < 0.5;
+  }
+
+  // Focus: from Python (UI.focus) on each mount; a click changes it at once in the browser.
+  var focusPart = UI.focus || null;
+  var hoverPart = null;
+  var doneParts = UI.done || [];
+  var viewAnimation = { from: KEEP.view || HOME_VIEW, to: targetView(focusPart), start: performance.now() };
+  if (KEEP.focus !== focusPart) KEEP.focusSince = performance.now();
+  KEEP.focus = focusPart;
+
+  function setFocus(part) {
+    if (part === focusPart) return;
+    viewAnimation = { from: currentView(), to: targetView(part), start: performance.now() };
+    focusPart = part;
+    KEEP.focus = part;
+    KEEP.focusSince = performance.now();
+    panelStamp = 0;
+  }
+
+  function currentView() {
+    var w = TC.ease(clamp((performance.now() - viewAnimation.start) / 1000 / ZOOM_SECONDS, 0, 1));
+    var a = viewAnimation.from;
+    var b = viewAnimation.to;
+    return { z: a.z + w * (b.z - a.z), cx: a.cx + w * (b.cx - a.cx), cy: a.cy + w * (b.cy - a.cy) };
+  }
+
+  function focusStrength() {
+    if (!focusPart) return 0;
+    return TC.ease(clamp((performance.now() - (KEEP.focusSince || 0)) / 1000 / ZOOM_SECONDS, 0, 1));
+  }
+
+  function outlineRects(context, rects, color, width, view) {
+    context.strokeStyle = color;
+    context.lineWidth = width / view.z;
+    rects.forEach(function (r) {
+      context.beginPath();
+      context.rect(r[0], r[1], r[2], r[3]);
+      context.stroke();
+    });
+  }
+
+  function drawPartHighlights(context, view) {
+    var ink = hexToRgb(COLORS.ink_primary);
+    var good = hexToRgb(COLORS.good);
+    doneParts.forEach(function (part) {
+      outlineRects(context, partRects(part), rgba(good, 0.9), 2.5, view);
+    });
+    var strength = focusStrength();
+    if (focusPart && strength > 0) {
+      context.save();
+      context.beginPath();
+      context.rect(-DESIGN_W, -ENGINE_H, 3 * DESIGN_W, 3 * ENGINE_H);
+      partRects(focusPart).forEach(function (r) { context.rect(r[0], r[1], r[2], r[3]); });
+      context.fillStyle = rgba(hexToRgb(COLORS.page), DIM_ALPHA * strength);
+      context.fill("evenodd");
+      context.restore();
+      outlineRects(context, partRects(focusPart), rgba(ink, 0.95 * strength), 2, view);
+    }
+    if (hoverPart && hoverPart !== focusPart) {
+      context.fillStyle = rgba(ink, 0.07);
+      partRects(hoverPart).forEach(function (r) { context.fillRect(r[0], r[1], r[2], r[3]); });
+      context.setLineDash([6, 4]);
+      outlineRects(context, partRects(hoverPart), rgba(ink, 0.85), 1.5, view);
+      context.setLineDash([]);
+    }
+  }
+
   function drawEngine(sample, time, rotation) {
     var context = engineContext;
+    var base = pixelRatio * scale;
+    var view = currentView();
+    KEEP.view = view;
+    context.setTransform(base, 0, 0, base, 0, 0);
     context.clearRect(0, 0, DESIGN_W, ENGINE_H);
+    context.setTransform(base * view.z, 0, 0, base * view.z, base * (DESIGN_W / 2 - view.cx * view.z),
+      base * (ENGINE_H / 2 - view.cy * view.z));
     if (DATA.running) drawPlume(context, sample, time);
     drawGas(context, sample, DATA.running);
     if (DATA.running) drawGlow(context, sample, time);
@@ -696,8 +956,12 @@
     });
     drawCombustorCans(context);
     drawHub(context);
+    drawShaft(context, rotation);
     drawCasing(context);
-    drawSectionLabels(context);
+    drawFuelLine(context, sample, time);
+    drawPartHighlights(context, view);
+    context.setTransform(base, 0, 0, base, 0, 0);
+    drawSectionLabels(context, view);
   }
 
   // --- Gauges -------------------------------------------------------------------------------------
@@ -888,8 +1152,170 @@
     return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
+  // --- Part readings, tooltip and focus panel (SPEC 15.2) -------------------------------------------
+  function fill(template, values) {
+    return String(template || "").replace(/\{(\w+)\}/g, function (match, key) {
+      return values[key] === undefined ? match : values[key];
+    });
+  }
+
+  // Live readings for a part at the level's depth (all from the playback sample).
+  function partReadings(part, sample) {
+    var spec = UI.parts[part];
+    var words = UI.words;
+    if (!spec) return [];
+    if (!DATA.running) return [words.stopped];
+    if (part === "shaft") {
+      return [fill(words.shaft, {
+        turbine: TC.formatGrouped(sample.energy_turbine_work, 0),
+        compressor: TC.formatGrouped(sample.energy_compressor_work, 0),
+        loss: TC.formatGrouped(sample.energy_shaft_loss, 0),
+      })];
+    }
+    if (part === "fuel_line") {
+      var fuel = TC.convert(UI.fuel, sample.m_dot_f);
+      return [fill(words.fuel, { value: isNumber(fuel) ? fuel.toFixed(UI.fuel.digits) : "n/a" })];
+    }
+    var a = sample.stations[spec.station_in];
+    var b = sample.stations[spec.station_out];
+    var ids = { sa: spec.station_in, sb: spec.station_out };
+    var lines = [fill(words.temperature, Object.assign({ a: temperatureText(a.T, 1), b: temperatureText(b.T, 1) }, ids))];
+    if (words.pressure) lines.push(fill(words.pressure, Object.assign({ a: format(a.P, 1), b: format(b.P, 1) }, ids)));
+    if (words.speed && (spec.station_in === "0" || spec.station_out === "6")) {
+      lines.push(fill(words.speed, Object.assign({ a: format(a.V, 0), b: format(b.V, 0) }, ids)));
+    }
+    return lines;
+  }
+
+  var tipPoint = null;
+
+  function updatePartTip(sample) {
+    if (!hoverPart || (hoverPart === focusPart && UI.mode === "full")) {
+      partTip.style.display = "none";
+      return;
+    }
+    var spec = UI.parts[hoverPart];
+    var lines = ["<b>" + escapeHtml(spec.name) + "</b>" + (spec.real ? " <span class=\"note\">(" + escapeHtml(spec.real)
+      + ")</span>" : "")];
+    partReadings(hoverPart, sample).forEach(function (line) { lines.push(escapeHtml(line)); });
+    var hint = UI.mode === "map" ? UI.words.hint_map : UI.mode === "follow" ? "" : UI.words.hint;
+    if (hint) lines.push("<span class=\"note\">" + escapeHtml(hint) + "</span>");
+    partTip.innerHTML = lines.join("<br>");
+    partTip.style.display = "block";
+    var width = engineWrap.clientWidth;
+    var left = clamp(tipPoint.sx + 14, 0, Math.max(width - partTip.offsetWidth, 0));
+    var top = tipPoint.sy + 16;
+    if (top + partTip.offsetHeight > engineCanvas.clientHeight) top = Math.max(tipPoint.sy - partTip.offsetHeight - 10, 0);
+    partTip.style.left = left + "px";
+    partTip.style.top = top + "px";
+  }
+
+  var panelStamp = 0;
+  var panelPart = null;
+
+  function updateFocusPanel(sample) {
+    var show = UI.mode === "full" && focusPart && UI.parts[focusPart];
+    if (!show) {
+      if (panelPart !== null) {
+        focusPanel.classList.remove("shown");
+        focusPanel.style.display = "none";
+        panelPart = null;
+      }
+      return;
+    }
+    var now = performance.now();
+    if (panelPart === focusPart && now - panelStamp < PANEL_REFRESH_MS) return;
+    var spec = UI.parts[focusPart];
+    if (panelPart !== focusPart) {
+      focusPanel.querySelector(".fp-name").textContent = spec.name;
+      focusPanel.querySelector(".fp-real").textContent = spec.real || "";
+      focusPanel.querySelector(".fp-summary").textContent = spec.summary;
+      var explore = focusPanel.querySelector(".fp-explore");
+      explore.textContent = fill(UI.words.explore, { name: spec.explore_name });
+      focusPanel.querySelector(".fp-close").setAttribute("aria-label", UI.words.close);
+      focusPanel.style.display = "block";
+      var center = targetView(focusPart).cx;
+      var onRight = center < DESIGN_W / 2;
+      focusPanel.style.left = onRight ? "auto" : "8px";
+      focusPanel.style.right = onRight ? "8px" : "auto";
+      window.requestAnimationFrame(function () { focusPanel.classList.add("shown"); });
+      panelPart = focusPart;
+    }
+    focusPanel.querySelector(".fp-readings").innerHTML = partReadings(focusPart, sample).map(escapeHtml).join("<br>");
+    panelStamp = now;
+  }
+
+  function send(event) {
+    if (HOST) HOST.send(event);
+  }
+
+  function designPoint(event) {
+    var box = engineCanvas.getBoundingClientRect();
+    var view = currentView();
+    var sx = event.clientX - box.left;
+    var sy = event.clientY - box.top;
+    return {
+      x: (sx / scale - DESIGN_W / 2) / view.z + view.cx,
+      y: (sy / scale - ENGINE_H / 2) / view.z + view.cy,
+      sx: sx,
+      sy: sy,
+    };
+  }
+
+  engineCanvas.addEventListener("mousemove", function (event) {
+    tipPoint = designPoint(event);
+    hoverPart = partAt(tipPoint.x, tipPoint.y);
+    engineCanvas.classList.toggle("pointing", !!hoverPart);
+  });
+  engineCanvas.addEventListener("mouseleave", function () {
+    hoverPart = null;
+    engineCanvas.classList.remove("pointing");
+  });
+  engineCanvas.addEventListener("click", function (event) {
+    var point = designPoint(event);
+    var part = partAt(point.x, point.y);
+    if (UI.mode === "map") {
+      if (part) send({ event: "open", part: part });
+      return;
+    }
+    if (UI.mode === "follow") {
+      if (part) send({ event: "tap", part: part });
+      return;
+    }
+    if (part === focusPart) return;
+    setFocus(part);
+    send({ event: "focus", part: part });
+  });
+  focusPanel.querySelector(".fp-explore").addEventListener("click", function () {
+    if (focusPart) send({ event: "open", part: focusPart });
+  });
+  focusPanel.querySelector(".fp-close").addEventListener("click", function () {
+    setFocus(null);
+    send({ event: "focus", part: null });
+  });
+  window.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && focusPart && UI.mode === "full") {
+      setFocus(null);
+      send({ event: "focus", part: null });
+    }
+  });
+
+  // Station badges follow the zoom; those outside the view are hidden.
+  var badgeView = null;
+
+  function positionBadges(view) {
+    if (badgeView && sameView(badgeView, view)) return;
+    badgeView = view;
+    STATION_IDS.forEach(function (id) {
+      var x = ((STATION_X[id] - view.cx) * view.z + DESIGN_W / 2) * scale;
+      badges[id].style.left = x + "px";
+      badges[id].style.visibility = x < 8 || x > DESIGN_W * scale - 8 ? "hidden" : "visible";
+    });
+  }
+  window.addEventListener("resize", function () { badgeView = null; });
+
   // --- Main loop ----------------------------------------------------------------------------------------
-  var rotation = 0;
+  var rotation = KEEP.rotation || 0;
   var lastFrame = performance.now();
   var frames = 0;
   var fpsFrames = 0;
@@ -904,9 +1330,10 @@
     return PREVIOUS && w < 1 ? TC.blend(PREVIOUS, current, TC.ease(w)) : current;
   }
 
-  // Pre-fill the flow so the engine does not start empty.
+  // Pre-fill the flow so the engine does not start empty (not after a rerun: the
+  // particles are kept).
   (function warmUp() {
-    if (!DATA.running) return;
+    if (!DATA.running || particles.length) return;
     var sample = sampleAt(SAMPLES, DATA.cycle, playbackTime());
     for (var step = 0; step < WARM_UP_SECONDS / WARM_UP_STEP; step++) stepParticles(sample, WARM_UP_STEP);
   })();
@@ -914,6 +1341,7 @@
   if (window.LiveCharts) window.LiveCharts.init(document.getElementById("charts"));
 
   function frame(now) {
+    if (MOUNT !== window.TC_MOUNT) return; // a newer payload has been mounted
     var dt = Math.min((now - lastFrame) / 1000, 0.05);
     lastFrame = now;
     var t = playbackTime();
@@ -921,11 +1349,15 @@
     if (DATA.running) {
       stepParticles(sample, dt);
       rotation = (rotation + BLADE_TURNS_PER_SECOND * clamp(sample.spool || 0, 0, 1.5) * dt) % 1;
+      KEEP.rotation = rotation;
     }
     drawEngine(sample, now / 1000, rotation);
-    drawGauges(sample);
+    positionBadges(currentView());
+    if (DATA.gauges.length) drawGauges(sample);
     updateHeader(sample, t);
     updateTooltip(sample);
+    updatePartTip(sample);
+    updateFocusPanel(sample);
     if (window.LiveCharts) {
       window.LiveCharts.frame({
         sample: DATA.running ? sample : null,
@@ -955,8 +1387,14 @@
       status: statusPill.textContent,
       readout: readout.textContent,
       level: DATA.level,
+      mode: UI.mode,
+      mount: MOUNT,
+      hover: hoverPart,
+      focus: focusPart,
+      zoom: currentView().z,
+      panel: panelPart,
     };
     window.requestAnimationFrame(frame);
   }
   window.requestAnimationFrame(frame);
-})();
+};

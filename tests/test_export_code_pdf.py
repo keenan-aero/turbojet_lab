@@ -25,7 +25,8 @@ def test_collects_every_python_file_requirements_and_readme():
         if not {".venv", "__pycache__", ".git"} & set(path.parts)
     }
     assert expected_python <= set(collected)
-    for name in ("README.md", "requirements.txt", "requirements-dev.txt", "app.py", "ui/engine_diagram.js"):
+    for name in ("README.md", "requirements.txt", "requirements-dev.txt", "app.py", "ui/frontend/engine_diagram.js",
+                 "ui/frontend/index.html"):
         assert name in collected
     assert len(collected) == len(set(collected))
 

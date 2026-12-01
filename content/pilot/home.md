@@ -12,6 +12,12 @@ Fly the Engine
 ## card.pilot_engine.text
 Start the engine, change the flight conditions and watch the temperature, pressure and energy change live, from the [[intake]] to the [[nozzle]].
 
+## card.part.title
+Engine Parts
+
+## card.part.text
+One page per part: what it does, live temperature and pressure before and after it, what it is made of, what can go wrong, and why it works the way it does.
+
 ## card.glossary.title
 Glossary
 
@@ -19,4 +25,4 @@ Glossary
 Every term in plain language, with the engineer's version one click away.
 
 ## more
-Coming next at this level: guided missions with hints, "Why?" explanations for every result, and an introduction to the [[Brayton cycle]].
+Coming next at this level: guided missions with hints, and an introduction to the [[Brayton cycle]].

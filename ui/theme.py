@@ -130,6 +130,27 @@ def _fill_width(element):
     return {"use_container_width": True}
 
 
+def stretch_button():
+    """Return the st.button arguments that make a button fill its column on this Streamlit version.
+
+    Newer Streamlit sizes buttons with width="stretch" and deprecates
+    use_container_width; the 1.44 minimum only has use_container_width.
+    """
+    return {"width": "stretch"} if "width" in inspect.signature(st.button).parameters else {"use_container_width": True}
+
+
+def button_row(key):
+    """Return a container that lays its buttons out in a wrapping row (SPEC 15.6 tap targets).
+
+    Newer Streamlit has horizontal containers; on the 1.44 minimum the CSS in
+    apply_css() turns a container whose key starts with "tcrow_" into a wrapping row.
+    """
+    key = f"tcrow_{key}"
+    if "horizontal" in inspect.signature(st.container).parameters:
+        return st.container(key=key, horizontal=True, gap="small")
+    return st.container(key=key)
+
+
 def button_icon(icon):
     """Return the icon argument for st.button if this Streamlit version supports it.
 
@@ -182,6 +203,10 @@ def apply_css():
             padding: 0.45rem 0.6rem; font-size: 0.85rem; line-height: 1.35; font-weight: 400;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }}
         .tc-gloss:focus {{ color: {INK_PRIMARY}; }}
+        div[class*="st-key-tcrow_"] {{ flex-direction: row !important; flex-wrap: wrap !important; gap: 0.5rem !important; }}
+        div[class*="st-key-tcrow_"] > div {{ width: auto !important; flex: 0 0 auto !important; }}
+        div[class*="st-key-tcrow_"] button {{ min-height: 44px; }}
+        [data-testid="stMainBlockContainer"] button:focus-visible {{ outline: 2px solid {INK_PRIMARY}; outline-offset: 2px; }}
         </style>
         """,
         unsafe_allow_html=True,

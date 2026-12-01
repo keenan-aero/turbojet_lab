@@ -38,6 +38,10 @@ COMPONENT_EFFICIENCY_SYMBOL = {
 
 DIAGRAM_HEIGHT = 430  # px
 PATH_MARKER_SIZE = 5  # px
+HIGHLIGHT_LINE_WIDTH = 4.0  # px, the emphasized process on a part page (SPEC 15.3)
+HIGHLIGHT_MARKER_SCALE = 1.6  # -, its markers are this much larger
+FADED_OPACITY = 0.25  # -, opacity of the other processes
+WHAT_IF_HEIGHT = 340  # px
 STATION_MARKER_SIZE = 14  # px
 LOG_TICKS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000)  # 1-2-5 ticks
 
@@ -64,12 +68,13 @@ def _station_hover(station_id, station):
     )
 
 
-def _path_traces(result, x_name, y_name):
+def _path_traces(result, x_name, y_name, highlight=None):
     """Return the process-path traces: a thin neutral line plus heat-colored points.
 
     Inputs:
         result: CycleResult.
         x_name, y_name: ProcessPath attributes for the axes ("s", "T", "v" or "P").
+        highlight: a component name to emphasize (the others fade), or None.
     Output:
         List of Plotly traces.
     """
@@ -83,9 +88,14 @@ def _path_traces(result, x_name, y_name):
             f"<b>{component}</b><br>T = {T:.1f} K<br>P = {P:.2f} kPa<br>s - s0 = {s:.4f} kJ/(kg K)<br>v = {v:.4f} m^3/kg"
             for T, P, s, v in zip(path.T, path.P, path.s, path.v)
         ]
+        emphasized = highlight == component
+        faded = highlight is not None and not emphasized
         traces.append(
             go.Scatter(
-                x=x, y=y, mode="lines", line={"color": theme.INK_MUTED, "width": 1.5}, hoverinfo="skip", showlegend=False
+                x=x, y=y, mode="lines", hoverinfo="skip", showlegend=False,
+                line={"color": theme.INK_PRIMARY if emphasized else theme.INK_MUTED,
+                      "width": HIGHLIGHT_LINE_WIDTH if emphasized else 1.5},
+                opacity=FADED_OPACITY if faded else 1.0,
             )
         )
         traces.append(
@@ -94,8 +104,9 @@ def _path_traces(result, x_name, y_name):
                 y=y,
                 mode="markers",
                 name=component,
+                opacity=FADED_OPACITY if faded else 1.0,
                 marker={
-                    "size": PATH_MARKER_SIZE,
+                    "size": PATH_MARKER_SIZE * (HIGHLIGHT_MARKER_SCALE if emphasized else 1),
                     "color": path.T,
                     "colorscale": theme.temperature_colorscale(),
                     "cmin": theme.TEMPERATURE_MIN,
@@ -179,15 +190,17 @@ def _isentrope_guides(result):
     return traces
 
 
-def ts_diagram(result):
+def ts_diagram(result, highlight=None):
     """Return the T-s diagram with process paths, station labels and ideal points (SPEC 4.7).
 
-    Input:
+    Inputs:
         result: CycleResult.
+        highlight: component name whose process is emphasized (SPEC 15.3), or None.
     Output:
         go.Figure.
     """
-    figure = go.Figure(_isentrope_guides(result) + _path_traces(result, "s", "T") + _station_traces(result, "s", "T"))
+    figure = go.Figure(_isentrope_guides(result) + _path_traces(result, "s", "T", highlight)
+                       + _station_traces(result, "s", "T"))
     figure.update_layout(
         theme.plotly_layout(
             height=DIAGRAM_HEIGHT,
@@ -613,4 +626,37 @@ def time_history_figure(history, schedule):
     figure.update_yaxes(**axis_style)
     figure.update_xaxes(title_text="Time [s]", row=2)
     figure.update_annotations(font={"color": theme.INK_PRIMARY, "size": 13})
+    return figure
+
+
+def what_if_figure(curve, field, current, chosen):
+    """Return thrust and TSFC against one input across its range (the Engineer part pages, SPEC 15.3).
+
+    Inputs:
+        curve: ui.part_demos.what_if_curve() lists {"value", "thrust", "tsfc"}.
+        field: the input's name (axis title).
+        current: the engine's value (dotted line); chosen: the slider's value (solid line).
+    Output:
+        go.Figure with thrust on the left axis and TSFC on the right.
+    """
+    tsfc = [value if value is not None else float("nan") for value in curve["tsfc"]]
+    figure = go.Figure([
+        go.Scatter(x=curve["value"], y=curve["thrust"], name="Thrust [kN]", mode="lines+markers",
+                   line={"color": theme.SERIES[0], "width": 2}, marker={"size": 5}),
+        go.Scatter(x=curve["value"], y=tsfc, name="TSFC [g/(kN s)]", mode="lines+markers", yaxis="y2",
+                   line={"color": theme.SERIES[1], "width": 2}, marker={"size": 5}),
+    ])
+    figure.add_vline(x=current, line={"color": theme.INK_MUTED, "dash": "dot", "width": 1.5})
+    figure.add_vline(x=chosen, line={"color": theme.INK_PRIMARY, "width": 1.5})
+    figure.update_layout(
+        theme.plotly_layout(
+            height=WHAT_IF_HEIGHT,
+            legend={"orientation": "h", "y": -0.25, "font": {"color": theme.INK_SECONDARY}},
+            yaxis2={"overlaying": "y", "side": "right", "title": {"text": "TSFC [g/(kN s)]"},
+                    "gridcolor": theme.GRID, "color": theme.INK_SECONDARY},
+            hovermode="x unified",
+        )
+    )
+    figure.update_xaxes(title_text=f"{field} (dotted: this engine, solid: what-if)")
+    figure.update_yaxes(title_text="Thrust [kN]", selector={"overlaying": None})
     return figure

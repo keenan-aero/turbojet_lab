@@ -213,30 +213,29 @@ def test_every_field_the_scripts_read_is_in_the_payload(spool_up):
 
 def test_scripts_are_joined_ascii_and_define_one_station_list():
     for name in engine_diagram.SCRIPT_FILES:
-        text = (engine_diagram.HERE / name).read_text(encoding="utf-8")
+        text = (engine_diagram.SCRIPT_DIR / name).read_text(encoding="utf-8")
         assert text.isascii(), name
     assert SCRIPT.index("window.TC = ") < SCRIPT.index("window.LiveCharts = ") < SCRIPT.index("var CASING = ")
     assert SCRIPT.count("var STATION_IDS = ") == 1
 
 
-def test_scripted_run_page_stays_small():
+def test_scripted_run_payload_stays_small():
     design = EngineInputs()
     transient = spool.new_transient(SCRIPTED_THROTTLE_SCHEDULE, spool.idle_T4(design.T4), design.T4, 2.0, NOW)
-    page = engine_diagram.page_html(full_payload(design, transient))
-    assert len(page.encode("utf-8")) < MAX_SCRIPTED_PAGE_BYTES
+    payload = engine_diagram.payload_json(full_payload(design, transient))  # what each rerun sends
+    assert len(payload.encode("utf-8")) < MAX_SCRIPTED_PAGE_BYTES
 
 
 def test_panels_follow_the_level():
     def ids(level, **options):
         return [panel["id"] for panel in engine_diagram.panel_list(level, **options)]
 
-    assert ids("engineer") == list(engine_diagram.PANEL_TITLES)
+    assert ids("engineer") == [panel for panel in engine_diagram.PANEL_TITLES if panel != "part"]
     assert ids("pilot") == ["along", "energy", "recorder"]
     assert ids("pilot", show=("ts",)) == ["ts", "along", "energy", "recorder"]
     assert ids("explorer") == []
     assert "energy" not in ids("engineer", hide=("energy",))
-    assert engine_diagram.component_height(engine_diagram.panel_list("engineer")) > engine_diagram.COMPONENT_HEIGHT
-    assert engine_diagram.component_height([]) == engine_diagram.COMPONENT_HEIGHT
+    assert ids("pilot", show=("part",)) == ["along", "energy", "recorder", "part"]  # the part pages' panel
 
 
 def test_pilot_recorder_and_charts_use_celsius():

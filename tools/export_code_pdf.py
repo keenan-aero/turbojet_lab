@@ -10,7 +10,7 @@ heading with its repo-relative path, and every line is numbered. A line too long
 for the page continues on the next row, marked "+" in the number column instead of
 a number, so the line numbers always match the file.
 
-Files included: every .py and .js file (the engine animation is JavaScript),
+Files included: every .py, .js and .html file (the engine component is JavaScript and HTML),
 requirements.txt, requirements-dev.txt and README.md. They are listed with `git ls-files` (tracked files plus untracked files
 that .gitignore does not exclude), so the PDF matches what is pushed to GitHub. If
 git is unavailable, the tool walks the folder tree instead.
@@ -41,7 +41,7 @@ DOCUMENT_SUBTITLE = "AME 310 Engineering Thermodynamics, USC, Fall 2026"
 
 # Which files count as source, and the order they appear in the PDF.
 NAMED_SOURCE_FILES = ("README.md", "requirements.txt", "requirements-dev.txt")
-SOURCE_SUFFIXES = (".py", ".js")
+SOURCE_SUFFIXES = (".py", ".js", ".html")  # .html: the browser component's page
 TOP_LEVEL_ORDER = ("README.md", "requirements.txt", "requirements-dev.txt", "app.py")
 DIRECTORY_ORDER = ("thermo", "ui", "game", "analysis", "realworld", "tools", "tests")
 EXCLUDED_DIRECTORIES = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "results", "submission"}

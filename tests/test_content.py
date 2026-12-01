@@ -12,7 +12,7 @@ from ui import content, levels
 EXPLORER_GRADE_LIMIT = 5.0  # SPEC 14.3: grade 4-5 reading level, checked as "grade 5 or below"
 CONTENT_DIR = content.CONTENT_DIR
 MARKDOWN_FILES = sorted(CONTENT_DIR.rglob("*.md"))
-EXPLORER_FILES = sorted((CONTENT_DIR / "explorer").glob("*.md"))
+EXPLORER_FILES = sorted((CONTENT_DIR / "explorer").rglob("*.md"))  # includes parts/
 
 
 # --- The reading-level formula ----------------------------------------------------------------

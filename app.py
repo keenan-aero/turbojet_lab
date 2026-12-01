@@ -15,11 +15,16 @@ Every page is registered on every run, so any link opens; the sidebar menu lists
 only the current level's pages. Switching levels in the sidebar moves to the
 matching page of the new level (for example Free Play -> Fly the Engine), and the
 engine keeps running.
+
+Parts (SPEC 15.2 and 15.3): an "Explore" click on the engine (in the drawing or
+beside it) asks for the part page, which opens on the next run; the part is kept in
+session state and in the URL (?part=...), so a part page's link can be shared. A
+link to the home page with ?part= opens that part's page.
 """
 
 import streamlit as st
 
-from ui import content, home, levels, state, theme
+from ui import content, home, levels, parts, state, theme
 
 st.set_page_config(page_title="Jet Engine Test Cell", page_icon=":material/flight_takeoff:", layout="wide")
 theme.apply_css()
@@ -48,6 +53,14 @@ if st.session_state.pop(levels.SWITCHED_KEY, False) and level is not None:
     target = levels.counterpart(page_key, level)
     if target != page_key:
         st.switch_page(PAGES[target])  # the matching page of the new level
+requested = parts.take_page_request()
+if requested is None and page_key == "home" and level is not None:
+    requested = parts.valid_part(st.query_params.get(parts.QUERY_KEY))  # a shared ?part= link
+if requested is not None and page_key != "part":
+    parts.show(requested)
+    st.switch_page(PAGES["part"])
+if page_key != "part":
+    parts.write_query(None)
 levels.write_query(level)
 
 with st.sidebar:

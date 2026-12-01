@@ -66,6 +66,7 @@ PAGES = {
                  "engine"),
         PageSpec("pilot_engine", "ui/pages/pilot_engine.py", "Fly the Engine", ":material/flight:", "engine"),
         PageSpec("free_play", "ui/pages/free_play.py", "Free Play", ":material/tune:", "engine"),
+        PageSpec("part", "ui/pages/part.py", "Engine Parts", ":material/category:", "part"),
         PageSpec("missions", "ui/pages/missions.py", "Missions", ":material/flag:", "missions"),
         PageSpec("comparison", "ui/pages/comparison.py", "Comparison Lab", ":material/compare_arrows:", "comparison"),
         PageSpec("theory", "ui/pages/theory.py", "Theory & Assumptions", ":material/menu_book:", "theory"),
@@ -74,9 +75,9 @@ PAGES = {
     )
 }
 LEVEL_PAGES = {
-    EXPLORER: ("home", "explorer_engine", "glossary"),
-    PILOT: ("home", "pilot_engine", "glossary"),
-    ENGINEER: ("home", "free_play", "missions", "comparison", "theory", "validation", "glossary"),
+    EXPLORER: ("home", "explorer_engine", "part", "glossary"),
+    PILOT: ("home", "pilot_engine", "part", "glossary"),
+    ENGINEER: ("home", "free_play", "part", "missions", "comparison", "theory", "validation", "glossary"),
 }
 ENGINEER_MENU_CARDS = ("free_play", "missions", "comparison", "theory", "validation")  # SPEC 8.1
 
