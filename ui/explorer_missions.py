@@ -1,0 +1,364 @@
+"""The Explorer missions (SPEC 15.4 and 15.5): Build the Engine, Follow the Air, First Flight.
+
+Stars, never a harsh failure: every mistake gets a short, kid-friendly explanation,
+a hint appears after two wrong tries, and every success earns at least one star.
+The engine model is used wherever it can compute the case: a correct engine shows
+its real push and fire heat, and a missing compressor is run at r_p = 1, which the
+model shows gives no push on the ground. The words are in content/explorer/missions.md.
+"""
+
+import random
+from dataclasses import replace
+
+import streamlit as st
+
+from game import build_engine, explorer_missions
+from game.missions import steady_point
+from realworld import data, models
+from ui import (content, controls, engine_diagram, engine_view, guide, level_missions, levels, mission_state, pictures,
+                tc_component, theme, units)
+from ui.state import MISSION
+
+LEVEL = levels.EXPLORER
+MISSIONS = ("build_engine", "follow_air", "first_flight")
+PERCENT = 100.0
+N_PER_KN = 1000.0
+
+BUILD = "tc_build"  # {"level", "round", "tray", "tries", "verdict", "seq", "stars", "seconds", "celebrate"}
+FOLLOW = "tc_follow"  # {"done", "wrong", "message", "good"}
+FLIGHT = "tc_flight"  # {"result"}
+
+
+def words():
+    return content.sections("missions", LEVEL)
+
+
+def _design():
+    """Return the engine the Explorer level runs on the mission bench (every hidden input at its default)."""
+    return levels.level_design(MISSION.design_inputs(), LEVEL)
+
+
+def _speak(text, key):
+    page = content.sections("part_page", LEVEL)
+    tc_component.speak_button(content.plain(text), key, engine_diagram.theme_colors(),
+                              {"label": page["read_label"], "stop": page["read_stop"],
+                               "unavailable": page["read_unavailable"]})
+
+
+# --- Build the Engine ---------------------------------------------------------------------------------------
+
+
+def _new_round(level):
+    old = st.session_state.get(BUILD, {})
+    st.session_state[BUILD] = {
+        "level": level, "round": old.get("round", 0) + 1, "tray": build_engine.tray(level, random.Random()),
+        "tries": 0, "verdict": None, "seq": 0, "stars": None, "seconds": None, "celebrate": False,
+    }
+
+
+def set_up_build():
+    _new_round(1)
+
+
+def _piece_name(key):
+    return words()[f"piece.{key}"]
+
+
+def build_payload(state):
+    """Return the drag-and-drop board for the current Build the Engine round."""
+    spec = build_engine.LEVELS[state["level"]]
+    w = words()
+    slots = [{"id": f"row{index}", "group": "row", "label": f"{index + 1}", "hint": f"{index + 1}"}
+             for index in range(len(build_engine.MAIN_PARTS))]
+    if spec.connectors:
+        slots += [{"id": f"port{index}", "group": "ports", "label": f"{w['build_engine.port']} {index + 1}",
+                   "hint": "\u25cb"} for index in range(len(build_engine.MAIN_PARTS))]
+        slots.append({"id": "axis", "group": "axis", "label": w["build_engine.axis"], "hint": w["build_engine.axis"]})
+    pieces = [{"id": key, "kind": "part", "name": _piece_name(key), "label": _piece_name(key),
+               "icon": "" if spec.labels else pictures.PICTURES[key], "show_label": spec.labels}
+              for key in state["tray"]]
+    verdict = state["verdict"]
+    result = None
+    if verdict is not None:
+        marks = {}
+        for mistake in verdict.mistakes:
+            if mistake.spot is not None and mistake.code in ("silly", "order", "wrong_spot"):
+                marks[f"row{mistake.spot}"] = False
+            if mistake.code in ("fuel_wrong", "not_fuel") and mistake.spot is not None:
+                marks[f"port{mistake.spot}"] = False
+            if mistake.code in ("not_shaft",):
+                marks["axis"] = False
+        if verdict.correct:
+            marks = {slot["id"]: True for slot in slots if slot["group"] == "row"}
+            if spec.connectors:
+                marks.update({"axis": True, f"port{build_engine.FUEL_SPOT}": True})
+        result = {"state": "correct" if verdict.correct else "wrong", "marks": marks, "seq": state["seq"]}
+    return {
+        "board": "build", "round": state["round"], "layout": "engine", "colors": engine_diagram.theme_colors(),
+        "caption": w["build_engine.row"], "slots": slots, "pieces": pieces, "action": "test_run", "result": result,
+        "words": {"tray": w["build_engine.tray"], "action": w["build_engine.test_run"], "reset": w["build_engine.reset"],
+                  "empty": "empty", "picked": "{piece}: now pick a spot.", "placed": "{piece} is in {spot}.",
+                  "not_here": "That does not fit there."},
+    }
+
+
+def _arrangement(placed):
+    """Turn the board's {spot: piece} into (slots, axis, ports) for game.build_engine.check."""
+    count = len(build_engine.MAIN_PARTS)
+    slots = [placed.get(f"row{index}") for index in range(count)]
+    ports = [placed.get(f"port{index}") for index in range(count)]
+    return slots, placed.get("axis"), ports
+
+
+def on_build_event(event):
+    """A Test Run from the board: judge the engine and keep the result (runs before the page draws)."""
+    state = st.session_state.get(BUILD)
+    if not state or event.get("event") != "test_run" or event.get("round") != state["round"]:
+        return
+    slots, axis, ports = _arrangement(event.get("placed") or {})
+    verdict = build_engine.check(state["level"], slots, axis, ports)
+    state["tries"] += 1
+    state["seq"] += 1
+    state["verdict"] = verdict
+    if verdict.correct:
+        state["seconds"] = float(event.get("elapsed") or 0.0)
+        state["stars"] = build_engine.stars(state["level"], state["tries"], state["seconds"])
+        state["celebrate"] = True
+        level_missions.record(LEVEL, "build_engine", True, state["stars"], sublevel=state["level"])
+    st.session_state[BUILD] = state
+
+
+def mistake_text(mistake, design):
+    """Return the kid-friendly explanation of one mistake (with the model's number where it has one)."""
+    w = words()
+    if mistake.code == "silly":
+        return content.fill(w["build.silly"], {"thing": _piece_name(mistake.piece)})
+    if mistake.code == "missing":
+        text = w[f"build.missing.{mistake.piece}"]
+        if mistake.piece == "compressor":
+            thrust = steady_point(replace(design, r_p=1.0), PERCENT).performance.thrust / N_PER_KN
+            push = "zero" if thrust < 1e-3 else f"{thrust:.1f} kN"
+            text += " " + content.fill(w["build.model_no_squeeze"], {"push": push})
+        return text
+    if mistake.code == "order":
+        return content.fill(w["build.order"], {"part": _piece_name(mistake.piece), "why": w[f"order.why.{mistake.piece}"]})
+    if mistake.code == "wrong_spot":
+        return content.fill(w["build.wrong_spot"], {"part": _piece_name(mistake.piece)})
+    return w[f"build.{mistake.code}"]
+
+
+def hint_text(mistake):
+    """Return the hint for the first mistake."""
+    w = words()
+    values = {"part": _piece_name(mistake.piece) if mistake.piece else "",
+              "thing": _piece_name(mistake.piece) if mistake.piece else "",
+              "spot": (build_engine.MAIN_PARTS.index(mistake.piece) + 1) if mistake.piece in build_engine.MAIN_PARTS
+              else ""}
+    return content.fill(w[f"hint.{mistake.code}"], values)
+
+
+def _pick_level(level):
+    _new_round(level)
+
+
+def render_build():
+    w = words()
+    state = st.session_state.get(BUILD) or {}
+    if not state:
+        set_up_build()
+        state = st.session_state[BUILD]
+    guide.say(content.render(w["build_engine.guide"], LEVEL))
+    _speak(w["build_engine.guide"], "speak_build")
+    entry = level_missions.progress(LEVEL, "build_engine")
+    st.caption(w["build_engine.level_label"])
+    with theme.button_row("build_levels"):
+        for level in build_engine.LEVELS:
+            earned = entry["levels"].get(level, 0)
+            label = f"{level}  {level_missions.stars_text(earned)}" if earned else str(level)
+            st.button(label, key=f"build_level_{level}", on_click=_pick_level, args=(level,),
+                      type="primary" if level == state["level"] else "secondary")
+    level_name = w["build_engine.level." + str(state["level"])]
+    st.markdown(f"**{level_name}**")
+    tc_component.show("slots", build_payload(state), "board_build", on_build_event)
+    verdict = state["verdict"]
+    design = _design()
+    if verdict is None:
+        return
+    if verdict.correct:
+        if state.pop("celebrate", False):
+            st.balloons()
+        result = steady_point(design, PERCENT)
+        T4 = result.stations["4"].T
+        st.success(w["build_engine.correct"], icon=":material/celebration:")
+        key, count = units.thrust_comparison(result.performance.thrust)
+        thing = content.section("comparisons", f"plural.{key}", LEVEL)
+        st.markdown(content.fill(w["build_engine.numbers"], {
+            "push": f"{count:.1f} {thing} weigh",
+            "heat": units.temperature_phrase(T4) or units.format_temperature(T4, LEVEL),
+        }))
+        text = content.fill(w["build_engine.stars"], {"stars": level_missions.stars_text(state["stars"]),
+                                                      "level": state["level"]})
+        if state["level"] == 3:
+            text += " " + content.fill(w["build_engine.fast"], {"seconds": f"{state['seconds']:.0f}"})
+        st.markdown(f"### {text}")
+        return
+    st.info(w["build_engine.try_again"], icon=":material/build:")
+    shown = []
+    for mistake in verdict.mistakes:
+        text = mistake_text(mistake, design)
+        if text not in shown:
+            shown.append(text)
+    for text in shown[:4]:
+        st.markdown(f"- {text}")
+    if state["tries"] >= build_engine.HINT_AFTER_TRIES:
+        st.warning(f"**{w['hint.title']}:** {hint_text(build_engine.hint(verdict))}", icon=":material/lightbulb:")
+
+
+# --- Follow the Air -----------------------------------------------------------------------------------------
+
+
+def set_up_follow():
+    st.session_state[FOLLOW] = {"done": (), "wrong": 0, "message": None, "good": None}
+
+
+def _follow_tap(part):
+    """A tap on a part (drawing or button): check it against the air's path."""
+    state = st.session_state.get(FOLLOW) or {"done": (), "wrong": 0, "message": None, "good": None}
+    w = words()
+    if explorer_missions.follow_finished(state["done"]):
+        return
+    if part in explorer_missions.NOT_ON_THE_AIR_PATH:
+        name = _piece_name(part)
+        state.update(message=content.fill(w["follow_air.side"], {"part": name[:1].lower() + name[1:]}), good=False)
+        state["wrong"] += 1
+    else:
+        right, done = explorer_missions.follow_tap(state["done"], part)
+        if right:
+            step = explorer_missions.air_step(steady_point(_design(), MISSION.throttle_percent()), part)
+            values = {"T_in": units.format_temperature(step["T_in"], LEVEL),
+                      "T_out": units.format_temperature(step["T_out"], LEVEL),
+                      "ratio": f"{step['P_out'] / step['P_in']:.0f}", "speed": f"{step['V_out']:,.0f}"}
+            state.update(done=done, message=content.fill(w[f"follow_air.right.{part}"], values), good=True)
+            if explorer_missions.follow_finished(done):
+                level_missions.record(LEVEL, "follow_air", True, explorer_missions.follow_stars(state["wrong"]))
+        else:
+            state.update(message=w["follow_air.wrong"], good=False)
+            state["wrong"] += 1
+    st.session_state[FOLLOW] = state
+
+
+def on_follow_event(event):
+    if event.get("event") == "tap":
+        _follow_tap(event.get("part"))
+
+
+def render_follow():
+    w = words()
+    state = st.session_state.get(FOLLOW)
+    if state is None:
+        set_up_follow()
+        state = st.session_state[FOLLOW]
+    guide.say(content.render(w["follow_air.guide"], LEVEL))
+    _speak(w["follow_air.guide"], "speak_follow")
+    design = _design()
+    tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
+    throttle = controls.render_explorer_console(MISSION, design, tau)
+    interactive = engine_diagram.interaction(LEVEL, mode="follow", done=state["done"],
+                                             values=engine_view.part_values(design))
+    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
+                                        key="engine_follow", interactive=interactive, on_event=on_follow_event)
+    engine_view.render_part_buttons(LEVEL, "follow", None, _follow_tap, w["follow_air.buttons"])
+    if not MISSION.is_running():
+        st.info(w["follow_air.start"], icon=":material/power_settings_new:")
+    if state["message"]:
+        (st.success if state["good"] else st.info)(state["message"])
+    if explorer_missions.follow_finished(state["done"]):
+        stars = explorer_missions.follow_stars(state["wrong"])
+        st.markdown(f"### {w['follow_air.done']} {level_missions.stars_text(stars)}")
+        st.button(w["follow_air.again"], key="follow_again", on_click=set_up_follow)
+
+
+# --- First Flight ---------------------------------------------------------------------------------------------
+
+
+def set_up_flight():
+    MISSION.reset({"throttle": explorer_missions.FLIGHT_START_THROTTLE})
+    st.session_state[FLIGHT] = {"result": None, "notice": None}
+
+
+def _take_off():
+    """Take off! button: score the settled engine against the take-off line."""
+    state = st.session_state.setdefault(FLIGHT, {"result": None, "notice": None})
+    ok, _ = mission_state.ready_to_score()  # the settle check is shared with the Engineer missions
+    w = words()
+    if not ok:
+        state["notice"] = w["first_flight.start"] if not MISSION.is_running() else w["first_flight.wait"]
+        return
+    result = explorer_missions.flight_check(_design(), MISSION.throttle_percent())
+    state.update(result=result, notice=None)
+    level_missions.record(LEVEL, "first_flight", result.took_off, result.stars)
+
+
+def _thrust_bar(thrust, required, full):
+    """Return an HTML bar of the engine's push with the take-off line."""
+    fraction = min(thrust / full, 1.0) * PERCENT
+    line = min(required / full, 1.0) * PERCENT
+    color = "#0ca30c" if thrust >= required else "#3987e5"
+    return (f'<div style="position:relative;height:34px;border-radius:10px;background:#2c2c2a;margin:6px 0 4px;">'
+            f'<div style="position:absolute;left:0;top:0;bottom:0;width:{fraction:.1f}%;background:{color};'
+            f'border-radius:10px;transition:width .4s;"></div>'
+            f'<div style="position:absolute;left:{line:.1f}%;top:-6px;bottom:-6px;width:4px;background:#fab219;"></div>'
+            f'</div>')
+
+
+def render_flight():
+    w = words()
+    state = st.session_state.setdefault(FLIGHT, {"result": None, "notice": None})
+    guide.say(content.render(w["first_flight.guide"], LEVEL))
+    _speak(w["first_flight.guide"] + " " + w["first_flight.wings"], "speak_flight")
+    design = _design()
+    tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
+    throttle = controls.render_explorer_console(MISSION, design, tau)
+    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
+                                        key="engine_flight")
+    required = models.takeoff_thrust_required() / N_PER_KN
+    thrust = steady_point(design, throttle).performance.thrust / N_PER_KN
+    full = steady_point(design, PERCENT).performance.thrust / N_PER_KN
+    with st.container(border=True):
+        st.markdown(f"**{w['first_flight.bar']}**: {thrust:.1f} kN &nbsp;&nbsp; | &nbsp;&nbsp; "
+                    f"**{w['first_flight.line']}**: {required:.1f} kN")
+        st.markdown(_thrust_bar(thrust, required, full), unsafe_allow_html=True)
+        st.caption(content.fill(w["first_flight.model"],
+                                {"ratio": f"{data.value('airliner_thrust_to_weight'):.2f}"})
+                   + f" ({models.RULE_OF_THUMB_LABEL}; {data.citation('airliner_thrust_to_weight')})")
+    st.button(w["first_flight.take_off"], key="flight_take_off", type="primary", on_click=_take_off,
+              **theme.button_icon(":material/flight_takeoff:"))
+    if state.get("notice"):
+        st.info(state["notice"], icon=":material/hourglass_top:")
+    result = state.get("result")
+    if result is not None:
+        values = {"thrust": f"{result.thrust:.1f}", "required": f"{result.required:.1f}"}
+        if result.took_off:
+            st.success(content.fill(w["first_flight.flying"], values), icon=":material/flight_takeoff:")
+            st.markdown(f"### {level_missions.stars_text(result.stars)}")
+            st.markdown(w["first_flight.three"] if result.stars == 3 else w["first_flight.fewer"])
+        else:
+            st.info(content.fill(w["first_flight.not_yet"], values), icon=":material/trending_up:")
+    st.caption(w["first_flight.wings"])
+
+
+# --- The page ----------------------------------------------------------------------------------------------------
+
+SET_UPS = {"build_engine": set_up_build, "follow_air": set_up_follow, "first_flight": set_up_flight}
+RENDER = {"build_engine": render_build, "follow_air": render_follow, "first_flight": render_flight}
+
+
+def render():
+    """Draw the Explorer Missions page: the select screen, or the mission being played."""
+    key = level_missions.active(LEVEL)
+    if key not in RENDER:
+        level_missions.render_select(LEVEL, MISSIONS, SET_UPS)
+        return
+    level_missions.back_button(LEVEL, MISSION.shut_down_engine)
+    st.title(words()[f"{key}.title"])
+    RENDER[key]()

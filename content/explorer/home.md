@@ -18,6 +18,12 @@ Engine Parts
 ## card.part.text
 Look inside each part of the engine. Try it out, then take a quick quiz.
 
+## card.explorer_missions.title
+Missions
+
+## card.explorer_missions.text
+Build an engine, follow the air, and fly a plane. Earn stars!
+
 ## card.glossary.title
 Word Book
 
@@ -25,4 +31,4 @@ Word Book
 New words, told in plain talk.
 
 ## more
-More things to do are on the way: missions to play.
+Tip: press Read to me to hear a page read out loud.

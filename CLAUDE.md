@@ -193,3 +193,20 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **AppTest notes:** custom components appear as `component_instance`. AppTest 1.44 breaks on single-select `st.pills` (it iterates a string), so part buttons are `st.button`s. AppTest 1.44 does not stay on a page reached by `st.switch_page`, so interaction tests open the part page directly.
 - **Browser (headless Edge, 1.67 and 1.44):** hover, canvas click to focus (session kept, URL unchanged), part button to focus, Explore to the part page, map click to another part, a keyboard-only run of a part page (Next, part buttons, quiz), and a 390 px check with no horizontal scroll. Zero exceptions and zero JS errors. Screenshots are in `screenshots/phase8/`.
 - **Tooling:** never use `sed -i` with multi-argument scripts (one emptied `ui/plots.py`; it was restored from git). Use Python edit scripts. Static frontend files need no server restart after edits.
+
+### Phase 8, Step 8B: missions by level (2026-11-30; must tier complete, SPEC Rev 8 records the specifics)
+- **Built:**
+  - `ui/frontend/slots.js` (the `slots` kind): drag and drop with Pointer Events (mouse and touch), tap a piece then a spot, and a keyboard flow. Picking a piece moves focus to the first open spot that takes it; placing it moves focus to the next piece, or to the action button. Spots are `div role=button`, because buttons must not be nested. The arrangement lives in `window.TC_KEEP`, and a new `round` from Python resets it.
+  - Explorer (`ui/explorer_missions.py`, `game/build_engine.py`, `game/explorer_missions.py`):
+    - Build the Engine has 3 levels (labels; pictures with shaft and fuel spots; silly pieces and stars for speed). The checker returns each mistake with a kid-friendly explanation; no compressor shows the model's zero push. A hint appears after two wrong tries, and success brings `st.balloons` and a board glow.
+    - Follow the Air uses the engine's `follow` mode plus part buttons.
+    - First Flight uses `realworld/models.py`: the sourced airliner T/W minimum of 0.2229 and an illustrative 14,000 kg jet need 75 % throttle.
+  - Pilot (`ui/pilot_missions.py`, `game/station_detective.py`): Takeoff, Hot Day and Cruise reuse the Engineer evaluators, with plain briefings, two hints and plain debriefs (the Engineer tables sit in an expander). Station Detective checks readings by value, so equal readings are interchangeable.
+  - Engineer: Predict Then Verify (`game/predict.py`, `ui/predict_view.py`) is card 7 on the Missions page.
+  - `ui/level_missions.py` keeps per-level progress and the select screens. New pages are `explorer_missions` and `pilot_missions`.
+- **Tests:** 900 pass and 1 is skipped, on both the current and the minimum versions.
+  - New files: `test_build_engine.py` (every mistake type and its explanation and hint), `test_predict.py` (answers equal `thermo.components` at the displayed inputs; exact and +/-0.9 % pass, +/-1.1 % fails) and `test_level_missions.py` (AppTest play-throughs; board events fed to the same handlers).
+  - `test_missions.py` gained the achievability and not-passed-by-default proofs for every new mission. Its select-screen test now expects card 7.
+- **Browser (1.67 and 1.44):** mouse, touch and tap placement; Test Run wrong, then right; Level 2 connectors; Follow the Air by canvas taps; First Flight; Station Detective; Predict; a keyboard-only Build the Engine (Tab and Enter, 3 stars); Level 3 at 390 px with no horizontal scroll. Zero exceptions and zero JS errors.
+- **Not done (should and could tiers):** Don't Melt It, exploded view, the "follow the air" parcel, cutaway toggle, Fix the Engine, Predict and Test, What Went Wrong?, Design Review, Timed Failure Diagnosis, Light It Up, engine sound, Fuel for the Trip. Recommended next: Phase 10 must items, then the overlapping should items.
+- **Driver notes:** canvas taps near the axis (y = 139-161 design px) hit the shaft. Streamlit button text includes the icon name ("flag  Play").

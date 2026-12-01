@@ -15,6 +15,7 @@
 | 5 | 2026-11-29 | Added the instructor's progress-review requests as Section 14 (merged from SPEC_ADDENDUM_LEVELS.md, which is deleted): three experience levels (Explorer, Pilot, Engineer) with their own navigation, content files, glossary and units; graphs that update live in the HTML/JS component; real-world engineering content (operating cost and CO₂, what it takes to build an engine, failure modes) in a sourced `realworld/` package; missions by level; and the matching tests. Phase 6 (documentation) was never run and moves to the end as Phase 11; Phases 7–11 are listed in 14.10. Sections 3, 8.1 and 10 now match. |
 | 6 | 2026-11-29 | Phase 7 specifics from the user. (a) The first screen is the level picker. A direct link to a page without `?level=` opens it at the level that owns it (Engineer for the original pages), so old links keep working. The original main-menu test now picks Engineer first and makes the same checks. (b) Every page is registered on every run, and the sidebar menu lists only the current level's pages. Switching levels moves to the matching page (Free Play, Fly the Engine, Explore the Engine), or to the home page. (c) The levels share the Free Play bench. Explorer and Pilot show only their controls; the inputs they hide (and τ) run at the Section 4.2 defaults there, and the Engineer's own values are kept. (d) The live charts are drawn with Canvas in the engine component, because Plotly.js would add 4.8 MB to every rerun. Python sends the exact `run_cycle` state at every playback sample and the process paths at up to 60 keyframes; the browser only interpolates for display. The zoomable Plotly T-s and P-v diagrams stay below the component, in an expander. (e) The data recorder keeps a segment log per bench, so its 30 s history continues across throttle and setting changes. (f) Teaching text lives in `content/` (Markdown sections and `glossary.yaml`, read with PyYAML). Mission briefings and debriefs, built from computed numbers, stay in `game/`. (g) `realworld/data.py` starts in Phase 7 with the values the comparisons need. (h) The Pilot fuel price is adjustable, with a sourced default. (i) Explorer text is checked at Flesch–Kincaid grade 5.0 or below, per file and per glossary definition. Sections 2, 3, 14.2 and 14.6 now match. |
 | 7 | 2026-11-30 | Added the user's design extension as Section 15, "Interactive engine, part pages and missions by level": every part of the engine view (inlet, compressor, combustor, turbine, nozzle, shaft, fuel line) is interactive, with hover readings, click-to-focus and keyboard-reachable part buttons, and clicks reach Python through a bidirectional component without a page reload; one part page per part and level, addressed by `?part=`; the Build the Engine mission in three levels; a mission-select screen and new missions for each level; look-and-feel and accessibility requirements; and the matching tests. Section 15 mainly extends Phase 8 (Explorer) and also touches Pilot and Engineer. Its must items come first. Section 14.10 now matches. |
+| 8 | 2026-11-30 | Phase 8 specifics, must tier (Section 15 built into Phase 8, as planned with the user). (a) The engine view is a two-way custom component: `streamlit.components.v1.declare_component` with a hand-written static frontend in `ui/frontend/` (no npm, no build). It works on Streamlit 1.44 and later and on Community Cloud; components v2 does not exist on 1.44. Clicks reach Python through the widget's `on_change` with a once-only event number, and the frame stays alive across reruns. (b) Seven interactive parts, including a shaft bar and a fuel line drawn new. Hover shows live readings at the level's depth. A click zooms, dims the other parts and opens a summary with "Explore ... ->". Real Streamlit buttons for every part sit beside the drawing for the keyboard and screen readers. (c) One shared part page addressed by `?part=`. Previous/Next follow inlet -> compressor -> combustor -> turbine -> nozzle; the shaft and fuel line pages link back to the turbine and the combustor. (d) Section 14.3 is merged: Engine Tour becomes the interactive engine plus the Explorer part pages; the nine big ideas are taught on the part pages and in the missions (lesson 1: First Flight; 2: nozzle; 3: Follow the Air; 4, 5 and 9: fuel line; 6: turbine and shaft; 7: turbine; 8: inlet); Fuel Lab becomes the combustor demo and the fuel line page; there is one quiz question per part page, an Engine Expert badge for all seven, Read to me on Explorer part pages and missions, and the original guide character Breezy, a puff of air. (e) Demos never claim what the model does not show. The nozzle demo covers only the narrowing part, because the default nozzle pressure ratio of 3.8 is supersonic and the passage widens past the throat. The turbine's faster spin is the spool level of the operating schedule. The no-compressor push is `run_cycle(r_p = 1)` on the ground (zero). (f) Simple take-off model (14.1 rule 4) in `realworld/models.py`: F >= (T/W)min*m*g, with (T/W)min = 0.2229 (the lowest jet airliner at maximum take-off weight in the cited table) and an illustrative 14,000 kg jet. (g) Missions by level, each with its own select screen and progress in session state. Explorer: Build the Engine (three levels; drag with mouse or touch, tap-to-place, keyboard), Follow the Air, First Flight; stars only. Pilot: Takeoff, Hot Day and Cruise with the Engineer missions' scoring, plain briefings, hints and plain debriefs; Station Detective (readings checked by value against the live model). Engineer: Predict Then Verify, with T3, w_c, T5 or V6 from `thermo.components` at the displayed inputs, a 1 % tolerance, and three right answers to complete. (h) The should and could tiers are deferred. The recommended order is Phase 10's must items next. Sections 3, 14.3 and 14.8 now match. |
 
 ---
 
@@ -80,15 +81,24 @@ turbojet_lab/
 ├── game/
 │   ├── missions.py          # mission definitions, success criteria, scoring, SciPy optimum solvers
 │   ├── diagnosis.py         # Engine Diagnosis: random faults, worked station values, hints
-│   └── scoring.py           # engineering-based performance feedback
+│   ├── scoring.py           # engineering-based performance feedback
+│   ├── build_engine.py      # Build the Engine arrangement checker (Section 15.4, Rev 8)
+│   ├── explorer_missions.py # Follow the Air, First Flight
+│   ├── station_detective.py # Pilot Station Detective
+│   └── predict.py           # Engineer Predict Then Verify
 ├── ui/                      # all UI code except the entry point
 │   ├── pages/               # Free Play, Missions, Comparison, Theory & Assumptions, Validation, plus the
 │   │                        #   Explorer and Pilot pages and the shared Glossary (Section 14)
 │   │                        #   (registered from app.py with st.navigation / st.Page)
 │   ├── engine_diagram.py    # animated engine cross-section: payload builder for the HTML/JS component
-│   ├── engine_diagram.js    # the component's client-side drawing, animation, gauges and playback
-│   ├── live_charts.js       # the component's live charts (Section 14.6, Rev 6)
-│   ├── component_common.js  # helpers shared by the component's scripts
+│   ├── tc_component.py      # the two-way component (declare_component; Section 15.2, Rev 8)
+│   ├── frontend/            # its static page: index.html, bridge.js, host.js, engine_diagram.js (drawing,
+│   │                        #   animation, gauges, clickable parts), live_charts.js, slots.js (drag and
+│   │                        #   drop), component_common.js
+│   ├── parts.py, part_view.py, part_demos.py   # the seven parts, the part pages and their demos
+│   ├── level_missions.py, explorer_missions.py, pilot_missions.py, predict_view.py   # missions by level
+│   ├── equations.py         # every governing equation (Theory page and Engineer part pages)
+│   ├── guide.py, pictures.py   # the Explorer guide Breezy and the piece pictures (inline SVG)
 │   ├── levels.py            # the three levels: pages, controls, level_design() (Section 14.2)
 │   ├── content.py           # reads content/ and renders glossary tooltips
 │   ├── units.py             # units, vocabulary and everyday comparisons per level
@@ -97,7 +107,8 @@ turbojet_lab/
 │   └── plots.py             # T-s, P-v, gauges, Sankey, station table
 ├── content/                 # teaching text by level (Section 14.2): explorer/, pilot/, engineer/*.md, glossary.yaml
 ├── realworld/               # real-world data with sources (data.py) and labeled empirical models (Section 14.7)
-│   └── data.py              # every real-world value with units, source, year and an approximate flag
+│   ├── data.py              # every real-world value with units, source, year and an approximate flag
+│   └── models.py            # labeled rules of thumb (the simple take-off model, Rev 8)
 ├── analysis/
 │   ├── validation.py        # runs all validation checks; offline run writes results/validation_report.md
 │   └── investigations.py    # parameter sweeps; offline run writes PNG + CSV to results/
@@ -474,6 +485,7 @@ After reviewing the working app, the instructor asked for:
 9. **Burning fuel costs money and makes CO₂.** A simple "fuel used = money spent and CO₂ made" counter, computed from the model's fuel flow and the sourced CO₂ factor (about 3.16 kg CO₂ per kg of jet fuel; cite it).
 
 #### Explorer activities
+*(Rev 8: Section 15 restructures these. Engine Tour is the interactive engine plus the part pages, the big ideas are taught on the part pages and in the missions, and Fuel Lab is the combustor demo and the fuel line page; see the Rev 8 row.)*
 - **Build the Engine** (the main way to learn how the parts come together): an empty engine outline; the child adds parts in order (intake → squeezer → fire room → pinwheel → nozzle). Each part placed shows a one-sentence explanation and animates. If they try to start the engine with a part missing or out of order, it explains in kid language what goes wrong (e.g., "No squeezer? The air isn't squeezed, so the fire can't push hard enough"). Only a complete engine runs, using the real model.
 - **Engine Tour:** click any part of the animated engine to "zoom in" on it with a short explanation, an analogy (bike pump, campfire, pinwheel, garden-hose nozzle), and what that part does to the air's temperature and pressure (shown with simple up/down arrows and a thermometer).
 - **Flight Adventure:** a short trip with take off, climb, cruise and land. One big throttle lever and a fuel tank gauge that drains at the model's real fuel flow rate. The goals are to take off, avoid overheating, and arrive without running out of fuel. Uses a **simple aircraft model** (14.1 rule 4) in its own module, e.g. takeoff requires thrust above a stated fraction of the plane's weight.
@@ -553,7 +565,7 @@ A **Failure Simulator** (Pilot and Engineer) lets the user inject a failure duri
 
 ### 14.8 Missions by level
 
-- **Explorer:** Build the Engine, First Flight (take off), Don't Melt It (stay below the blade limit), Fuel for the Trip (arrive with fuel left), Pick Your Parts (simple budget choice).
+- **Explorer:** Build the Engine, First Flight (take off), Don't Melt It (stay below the blade limit), Fuel for the Trip (arrive with fuel left), Pick Your Parts (simple budget choice). *(Rev 8: Section 15.5 adds Follow the Air; Don't Melt It and Fuel for the Trip are Section 15's should and could tiers.)*
 - **Pilot:** the existing missions with guided briefings and hints, plus a simplified Budget Engine and a Failure Simulator challenge ("diagnose what went wrong" with multiple-choice answers).
 - **Engineer:** all existing missions unchanged, plus the full Budget Engine and a timed Failure Diagnosis.
 Every mission must be proven achievable (and not trivially passed by defaults) in `tests/test_missions.py`, as before.

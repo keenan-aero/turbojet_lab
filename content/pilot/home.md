@@ -18,6 +18,12 @@ Engine Parts
 ## card.part.text
 One page per part: what it does, live temperature and pressure before and after it, what it is made of, what can go wrong, and why it works the way it does.
 
+## card.pilot_missions.title
+Missions
+
+## card.pilot_missions.text
+Guided takeoff, hot-day and cruise missions with hints and plain debriefs, and Station Detective: put the engine's readings back where they belong.
+
 ## card.glossary.title
 Glossary
 
@@ -25,4 +31,4 @@ Glossary
 Every term in plain language, with the engineer's version one click away.
 
 ## more
-Coming next at this level: guided missions with hints, and an introduction to the [[Brayton cycle]].
+Coming next at this level: "Why?" explanations for every result and an introduction to the [[Brayton cycle]].

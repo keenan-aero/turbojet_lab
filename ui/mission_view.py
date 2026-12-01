@@ -11,7 +11,7 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import controls, engine_diagram, engine_view, mission_state, theme
+from ui import controls, engine_diagram, engine_view, mission_state, predict_view, theme
 from ui.state import CONTROL_DEFAULTS, MISSION
 
 CARDS_PER_ROW = 3
@@ -28,8 +28,8 @@ def render_select():
     st.title("Missions")
     st.caption(
         "Six test-cell missions, scored only on engineering criteria against the best the engine can do (found with "
-        "SciPy). Each mission scores the steady operating point after the spool-up has settled. Best scores are "
-        "kept for this browser session."
+        "SciPy), plus Predict Then Verify, a hand-calculation check. Each operating mission scores the steady "
+        "operating point after the spool-up has settled. Best scores are kept for this browser session."
     )
     done = mission_state.completed_count()
     st.progress(done / len(MISSIONS), text=f"{done} of {len(MISSIONS)} missions completed")
@@ -53,6 +53,9 @@ def render_select():
                     args=(mission.id,),
                     **theme.button_icon(":material/flag:"),
                 )
+    column = st.columns(CARDS_PER_ROW)[0]
+    with column:
+        predict_view.render_card()
 
 
 def _render_briefing(mission):
@@ -171,6 +174,9 @@ def render_mission(mission):
 def render():
     """Draw the Missions page: the select screen, or the mission being played."""
     mission_state.initialize()
+    if st.session_state[mission_state.ACTIVE_KEY] == predict_view.MISSION_ID:
+        predict_view.render()
+        return
     mission = mission_state.active()
     if mission is None:
         render_select()

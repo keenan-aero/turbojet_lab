@@ -184,6 +184,15 @@ DATA = {
              "Prices change every week, and airlines pay more once taxes and delivery are added, so the app "
              "lets you change it.",
     ),
+    "airliner_thrust_to_weight": SourcedValue(
+        label="thrust-to-weight ratio of jet airliners at take-off", value=0.2229, low=0.2229, high=0.360, units="-",
+        source="Wikipedia, Thrust-to-weight ratio, Examples: Aircraft table (Airbus A340-300 Enhanced 0.2229 to "
+               "Tupolev 154B 0.360, each at maximum take-off weight and full power)",
+        url="https://en.wikipedia.org/wiki/Thrust-to-weight_ratio", year=2026, approximate=True,
+        note="Read on 2026-11-30 (page edited 2026-09-28). Maximum static sea-level thrust divided by maximum "
+             "take-off weight. The lowest airliner value is used as the least thrust-to-weight that still takes "
+             "off; a real take-off also depends on the wing, the runway and the air.",
+    ),
 }
 
 

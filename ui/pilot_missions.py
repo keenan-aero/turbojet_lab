@@ -1,0 +1,238 @@
+"""The Pilot missions (SPEC 14.4 and 15.5): guided Takeoff, Hot Day and Cruise, and Station Detective.
+
+Takeoff, Hot Day and Cruise are the Engineer missions with the same scoring
+(game/missions.py: the same evaluators and SciPy optima). Only the words change: a
+plain briefing, hints on request, the controls the mission allows with plain labels,
+and a debrief that says in plain language what was met and why, with the engineer's
+tables one click away. Station Detective asks the player to put scrambled
+temperature and pressure readings back on the parts of the engine, checked against
+the live model at the Fly the Engine settings.
+"""
+
+import random
+from dataclasses import asdict
+
+import streamlit as st
+
+from game import station_detective
+from game.missions import (
+    CRUISE_ALTITUDE,
+    CRUISE_MIN_THRUST,
+    CRUISE_SPEED,
+    HOT_DAY_OFFSET,
+    MISSIONS_BY_ID,
+    TAKEOFF_THRUST,
+    steady_point,
+)
+from thermo import EngineInputs
+from thermo.constants import INPUT_RANGES
+from ui import content, controls, engine_diagram, engine_view, level_missions, levels, mission_state, mission_view
+from ui import parts, tc_component, theme
+from ui.state import CONTROL_DEFAULTS, FREE_PLAY, MISSION
+
+LEVEL = levels.PILOT
+GUIDED = ("takeoff", "hot_day", "cruise")
+MISSIONS = GUIDED + ("station_detective",)
+HINTS = 2  # hints per mission
+GUIDED_STATE = "tc_pilot_guided"  # {"hints", "debrief", "notice"}
+DETECTIVE = "tc_detective"  # {"round", "design", "throttle", "deck", "marks", "seq", "hints"}
+SLIDER_STEPS = {"r_p": (0.5, "%.1f"), "T4": (10.0, "%.0f")}
+
+
+def words():
+    return content.sections("missions", LEVEL)
+
+
+# --- Guided missions (Takeoff, Hot Day, Cruise) -----------------------------------------------------------
+
+
+def _set_up_guided(key):
+    MISSION.reset(MISSIONS_BY_ID[key].start_controls())
+    st.session_state[GUIDED_STATE] = {"hints": 0, "debrief": None, "notice": None}
+
+
+def _more_hint():
+    state = st.session_state.setdefault(GUIDED_STATE, {"hints": 0, "debrief": None, "notice": None})
+    state["hints"] = min(state["hints"] + 1, HINTS)
+
+
+def _submit(key):
+    """Score my engine: the same steady-point scoring as the Engineer mission."""
+    state = st.session_state.setdefault(GUIDED_STATE, {"hints": 0, "debrief": None, "notice": None})
+    ok, reason = mission_state.ready_to_score()
+    if not ok:
+        state["notice"] = reason
+        return
+    mission = MISSIONS_BY_ID[key]
+    debrief = mission.evaluate(MISSION.design_inputs(), MISSION.throttle_percent())
+    state.update(debrief=debrief, notice=None)
+    level_missions.record(LEVEL, key, debrief.passed, score=debrief.score)
+
+
+def briefing_values():
+    """Return the numbers the Pilot briefings quote (the Engineer missions' targets)."""
+    return {"target": f"{TAKEOFF_THRUST:g}", "offset": f"{HOT_DAY_OFFSET:g}", "altitude": f"{CRUISE_ALTITUDE:,.0f}",
+            "speed": f"{CRUISE_SPEED:g}", "minimum": f"{CRUISE_MIN_THRUST:g}"}
+
+
+def render_plain_debrief(key, debrief):
+    """Draw a debrief for a non-engineer: the outcome, each requirement in words, why, and the details."""
+    w = words()
+    with st.container(border=True):
+        st.subheader(w["debrief.title"])
+        if debrief.passed:
+            st.success(content.fill(w["debrief.passed"], {"score": f"{debrief.score:.0f}"}), icon=":material/task_alt:")
+        else:
+            st.warning(content.fill(w["debrief.failed"], {"score": f"{debrief.score:.0f}"}), icon=":material/replay:")
+        for criterion in debrief.criteria:
+            mark = w["debrief.met"] if criterion.met else w["debrief.missed"]
+            st.markdown(f"- **{criterion.name}**: you got {criterion.achieved}; the requirement is "
+                        f"{criterion.required}. **{mark}.**")
+        st.markdown(content.render(w[f"{key}.why"], LEVEL), unsafe_allow_html=True)
+        with st.expander(w["debrief.details"]):
+            mission_view.render_debrief(debrief)
+
+
+def render_guided(key):
+    w = words()
+    mission = MISSIONS_BY_ID[key]
+    state = st.session_state.setdefault(GUIDED_STATE, {"hints": 0, "debrief": None, "notice": None})
+    with st.container(border=True):
+        st.markdown(content.render(w[f"{key}.briefing"], LEVEL, briefing_values()), unsafe_allow_html=True)
+        for number in range(1, state["hints"] + 1):
+            st.info(content.render(w[f"{key}.hint.{number}"], LEVEL), icon=":material/lightbulb:")
+        if state["hints"] < HINTS:
+            st.button(w["hint.button"] if state["hints"] == 0 else w["hint.more"], key="pilot_hint",
+                      on_click=_more_hint, **theme.button_icon(":material/lightbulb:"))
+    locked = frozenset(CONTROL_DEFAULTS) - mission.allowed
+    st.markdown(f"**{w['controls.title']}**")
+    for name in ("r_p", "T4"):
+        if name in mission.unlocked:
+            step, number_format = SLIDER_STEPS[name]
+            low, high = INPUT_RANGES[name]
+            st.slider(w[f"controls.{name}"], float(low), float(high), step=step, format=number_format,
+                      key=MISSION.control_key(name))
+    design, _ = mission.enforce(MISSION.design_inputs(), MISSION.throttle_percent())
+    throttle = controls.render_console(MISSION, design, locked, on_reset=lambda: _set_up_guided(key),
+                                       allow_time_history=False, level=LEVEL)
+    design, throttle = mission.enforce(MISSION.design_inputs(), throttle)
+    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL,
+                                        key="engine_pilot_mission")
+    st.button(w["submit"], key="pilot_submit", type="primary", on_click=_submit, args=(key,),
+              **theme.button_icon(":material/fact_check:"))
+    if state["notice"]:
+        st.info(state["notice"], icon=":material/hourglass_top:")
+    if state["debrief"] is not None and state["debrief"].mission_id == key:
+        render_plain_debrief(key, state["debrief"])
+
+
+# --- Station Detective --------------------------------------------------------------------------------------
+
+
+def _live_point():
+    """Return (design, throttle) of the Fly the Engine bench at the Pilot level."""
+    return levels.level_design(FREE_PLAY.design_inputs(), LEVEL), FREE_PLAY.throttle_percent()
+
+
+def set_up_detective(round_number=None):
+    old = st.session_state.get(DETECTIVE, {})
+    design, throttle = _live_point()
+    number = old.get("round", 0) + 1 if round_number is None else round_number
+    result = steady_point(design, throttle)
+    st.session_state[DETECTIVE] = {
+        "round": number, "design": asdict(design), "throttle": throttle,
+        "deck": station_detective.cards(result, random.Random()), "marks": None, "seq": 0, "hints": 0,
+    }
+
+
+def _detective_result(state):
+    return steady_point(EngineInputs(**state["design"]), state["throttle"])
+
+
+def on_detective_event(event):
+    """Check from the board: compare every reading with the model."""
+    state = st.session_state.get(DETECTIVE)
+    if not state or event.get("event") != "check" or event.get("round") != state["round"]:
+        return
+    marks = station_detective.check(event.get("placed") or {}, state["deck"], _detective_result(state))
+    state["marks"] = marks
+    state["seq"] += 1
+    level_missions.record(LEVEL, "station_detective", station_detective.solved(marks),
+                          score=100.0 * sum(marks.values()) / len(marks))
+    st.session_state[DETECTIVE] = state
+
+
+def detective_payload(state):
+    w = words()
+    columns = [{"id": part, "label": parts.names(part, LEVEL)[0]} for part in station_detective.PARTS]
+    rows = [{"id": kind, "label": w[f"station_detective.row.{kind}"]} for kind in station_detective.KINDS]
+    slots = [{"id": f"{kind}:{part}", "group": kind, "accepts": [kind],
+              "label": f"{w['station_detective.row.' + kind]} {parts.names(part, LEVEL)[0]}", "hint": "?"}
+             for kind in station_detective.KINDS for part in station_detective.PARTS]
+    pieces = [{"id": card["id"], "kind": card["kind"], "name": card["label"], "label": card["label"], "icon": "",
+               "show_label": True} for card in state["deck"]]
+    marks = state["marks"]
+    result = None
+    if marks is not None:
+        result = {"state": "correct" if station_detective.solved(marks) else "wrong", "marks": marks,
+                  "seq": state["seq"]}
+    return {
+        "board": "detective", "round": state["round"], "layout": "grid", "colors": engine_diagram.theme_colors(),
+        "caption": "", "columns": columns, "rows": rows, "slots": slots, "pieces": pieces, "action": "check",
+        "result": result,
+        "words": {"tray": w["station_detective.tray"], "action": w["station_detective.check"],
+                  "reset": w["station_detective.reset"], "empty": "empty", "picked": "{piece}: now pick a spot.",
+                  "placed": "{piece} is in {spot}.", "not_here": "That reading does not go there."},
+    }
+
+
+def _detective_hint():
+    state = st.session_state.get(DETECTIVE)
+    if state:
+        state["hints"] = min(state["hints"] + 1, HINTS)
+
+
+def render_detective():
+    w = words()
+    state = st.session_state.get(DETECTIVE)
+    if state is None:
+        set_up_detective()
+        state = st.session_state[DETECTIVE]
+    with st.container(border=True):
+        st.markdown(content.render(w["station_detective.briefing"], LEVEL), unsafe_allow_html=True)
+        for number in range(1, state["hints"] + 1):
+            st.info(content.render(w[f"station_detective.hint.{number}"], LEVEL), icon=":material/lightbulb:")
+        if state["hints"] < HINTS:
+            st.button(w["hint.button"] if state["hints"] == 0 else w["hint.more"], key="detective_hint",
+                      on_click=_detective_hint, **theme.button_icon(":material/lightbulb:"))
+    tc_component.show("slots", detective_payload(state), "board_detective", on_detective_event)
+    marks = state["marks"]
+    if marks is not None:
+        if station_detective.solved(marks):
+            st.success(w["station_detective.solved"], icon=":material/task_alt:")
+        else:
+            st.info(content.fill(w["station_detective.partly"], {"right": sum(marks.values()), "total": len(marks)}),
+                    icon=":material/search:")
+    st.button(w["station_detective.new"], key="detective_new", on_click=set_up_detective,
+              **theme.button_icon(":material/autorenew:"))
+    st.caption(w["station_detective.note"])
+
+
+# --- The page ---------------------------------------------------------------------------------------------------
+
+SET_UPS = {key: (lambda key=key: _set_up_guided(key)) for key in GUIDED}
+SET_UPS["station_detective"] = set_up_detective
+
+
+def render():
+    """Draw the Pilot Missions page: the select screen, or the mission being played."""
+    key = level_missions.active(LEVEL)
+    if key not in MISSIONS:
+        level_missions.render_select(LEVEL, MISSIONS, SET_UPS)
+        return
+    level_missions.back_button(LEVEL, MISSION.shut_down_engine)
+    st.title(words()[f"{key}.title"])
+    if key == "station_detective":
+        render_detective()
+    else:
+        render_guided(key)

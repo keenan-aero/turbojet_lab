@@ -63,15 +63,29 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   and controls that a level hides run at their standard values there. The level is
   also in the URL (`?level=explorer`, `pilot` or `engineer`), so a link opens the
   right level.
+- **The clickable engine (every level):** hover a part of the cutaway (intake,
+  compressor, combustor, turbine, nozzle, shaft or fuel line) for its live readings;
+  click it to zoom in, dim the rest and open a summary with an *Explore* button. The
+  same parts are buttons beside the drawing, for the keyboard and screen readers.
+- **Engine Parts:** one page per part (`?part=compressor` links straight to it), with
+  a live map of the engine (click another part to jump) and Previous/Next along the
+  air's path. Explorer gets the guide Breezy, *Read to me*, an analogy, a hands-on
+  demo computed with the model, "What if it were missing?" and a quiz question. Pilot
+  gets a live before/after chart, materials, what can go wrong and a "Why?". Engineer
+  gets the governing equations, an efficiency what-if, entropy generation, the
+  highlighted T-s process and the operating limits.
 - **Explorer:** *Explore the Engine* has big START and STOP buttons and a power
   lever. The parts have friendly names ("The Squeezer (compressor)"), and the push,
   heat and fuel are shown as everyday comparisons (cars, glowing rock, buckets),
-  computed from the model and sourced reference values. The *Word Book* explains
-  every term.
+  computed from the model and sourced reference values. *Missions*: Build the Engine
+  (drag the parts into place, or tap a part and then a spot; three levels), Follow the
+  Air and First Flight, all scored in stars. The *Word Book* explains every term.
 - **Pilot:** *Fly the Engine* has the throttle, altitude, flight speed, hot or cold
   day, and pressure ratio. It shows live charts of temperature and pressure through
   the engine, the energy split and the data recorder, plus fuel cost and CO2 per hour
   at an adjustable fuel price. The engineer's T-s diagram is one toggle away.
+  *Missions*: Takeoff, Hot Day and Cruise with plain briefings, hints and debriefs,
+  and Station Detective (put the scrambled readings back on the right parts).
 - **Engineer main menu:** a card for each Engineer page. The sidebar lists every page
   of the current level.
 - **Free Play:** press START ENGINE and the engine spools up from idle.
@@ -99,7 +113,8 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   - SHUTDOWN stops the engine. RESET turns it off and restores every control to its
     default. *Save as case* stores the setup for the Comparison Lab.
 - **Missions:** six missions on the mission-select screen, which shows your best
-  score and completion status for each.
+  score and completion status for each, plus *Predict Then Verify* (hand-calculate
+  T3, w_c, T5 or V6; the model checks you within 1 % and shows the worked solution).
   - Each mission locks the controls it does not allow.
   - Start the engine, let it settle, and press SUBMIT FOR SCORING. Only the steady
     operating point is scored, against the best the engine can do (found with SciPy).

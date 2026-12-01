@@ -314,8 +314,9 @@ def settle(app):
 
 def test_mission_select_lists_every_mission_with_its_status(app):
     assert not app.exception
-    assert [header.value for header in app.subheader] == [f"{x.number}. {x.title}" for x in m.MISSIONS]
-    assert sum("NOT ATTEMPTED" in item.value for item in app.info) == len(m.MISSIONS)
+    expected = [f"{x.number}. {x.title}" for x in m.MISSIONS] + ["7. Predict Then Verify"]  # SPEC 15.5
+    assert [header.value for header in app.subheader] == expected
+    assert sum("NOT ATTEMPTED" in item.value for item in app.info) == len(expected)
 
 
 def test_each_mission_locks_the_controls_it_does_not_allow(app):
@@ -376,3 +377,68 @@ def test_play_engine_diagnosis_with_a_wrong_guess_first(app):
     assert not [tab for tab in app.tabs if tab.label == "Component performance"]  # no giveaway table
     app.button(key="btn_new_engine").click().run()
     assert app.session_state[mission_state.DEBRIEF_KEY] is None
+
+
+# --- SPEC 15.5: the missions of each level are achievable and not passed by their defaults ------------------
+
+
+def test_build_the_engine_is_achievable_and_starts_unbuilt():
+    from game import build_engine
+
+    for level in build_engine.LEVELS:
+        assert build_engine.check(level, *build_engine.correct_arrangement(level)).correct
+        assert not build_engine.check(level, [None] * 5, None, [None] * 5).correct  # the starting board is empty
+
+
+def test_follow_the_air_is_achievable_and_starts_untapped():
+    from game import explorer_missions as e
+
+    done = ()
+    for part in e.AIR_ORDER:
+        right, done = e.follow_tap(done, part)
+        assert right
+    assert e.follow_finished(done) and not e.follow_finished(())
+    assert e.follow_tap((), "compressor") == (False, ())  # the inlet comes first
+
+
+def test_first_flight_is_achievable_but_not_at_its_starting_idle():
+    from game import explorer_missions as e
+    from ui import levels
+
+    design = levels.level_design(EngineInputs(), "explorer")
+    least = e.least_takeoff_throttle(design)
+    assert least is not None and 50 < least < 100  # most, but not all, of the throttle
+    assert not e.flight_check(design, e.FLIGHT_START_THROTTLE).took_off
+    assert e.flight_check(design, least).took_off and not e.flight_check(design, least - 1).took_off
+    assert e.flight_check(design, least).stars == 3  # just enough push earns three stars
+    assert e.flight_check(design, 100).stars < 3
+
+
+def test_station_detective_is_achievable_and_starts_empty():
+    from game import station_detective as sd
+
+    result = m.steady_point(EngineInputs(), 100)
+    deck = sd.cards(result, random.Random(4))
+    key = sd.answer_key(result)
+    solution = {}
+    for slot, text in key.items():
+        solution[slot] = next(card["id"] for card in deck if card["label"] == text and card["id"] not in solution.values())
+    assert sd.solved(sd.check(solution, deck, result))
+    assert not sd.solved(sd.check({}, deck, result))
+
+
+def test_predict_then_verify_is_achievable_and_not_passed_without_answers():
+    from game import predict
+
+    question = predict.new_question("V6", random.Random(5))
+    assert predict.check(question, question.answer) and not predict.check(question, None)
+    assert predict.PASS_COUNT >= 1
+
+
+@pytest.mark.parametrize("mission_id", ["takeoff", "hot_day", "cruise"])
+def test_pilot_guided_missions_reuse_the_proven_engineer_scoring(mission_id):
+    from ui import pilot_missions
+
+    assert mission_id in pilot_missions.GUIDED
+    mission = m.MISSIONS_BY_ID[mission_id]
+    assert not mission.evaluate(*mission.start_point()).passed  # same proof as the Engineer mission

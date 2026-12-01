@@ -52,3 +52,15 @@ def test_values_match_what_their_sources_state():
 def test_citation_names_the_source_and_year():
     line = data.citation("jet_fuel_price")
     assert "IATA" in line and "2026" in line and "approximate" in line
+
+
+def test_airliner_thrust_to_weight_and_the_takeoff_rule():
+    from realworld import models
+
+    entry = data.DATA["airliner_thrust_to_weight"]
+    assert (entry.value, entry.low, entry.high) == (0.2229, 0.2229, 0.360)  # A340-300E to Tu-154B (Wikipedia table)
+    assert entry.approximate and "wikipedia.org" in entry.url
+    required = models.takeoff_thrust_required()
+    assert required == pytest.approx(0.2229 * models.ILLUSTRATIVE_JET_MASS * 9.80665)
+    assert models.can_take_off(required) and not models.can_take_off(required * 0.99)
+    assert "illustrative" in models.ILLUSTRATIVE_JET_LABEL and "rule of thumb" in models.RULE_OF_THUMB_LABEL
