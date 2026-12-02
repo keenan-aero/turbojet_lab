@@ -98,3 +98,42 @@ def least_takeoff_throttle(design, mass=models.ILLUSTRATIVE_JET_MASS):
         if flight_check(design, throttle, mass).took_off:
             return throttle
     return None
+
+
+# --- Don't Melt It (SPEC 14.8) ---------------------------------------------------------------------------
+MELT_GOAL = 45.0  # kN, needs a turbine inlet temperature of about 1535 K at full throttle (default engine)
+MELT_START = {"throttle": 0, "T4": 1400.0}  # idle and the default fire size: not passed at the start
+MELT_FIRE_RANGE = (1200.0, 1800.0)  # K, the "fire size" lever sets the maximum T4
+MELT_COOL_MARGIN = 50.0  # K, three stars only outside the caution band below the blade limit (SPEC 7)
+
+
+@dataclass(frozen=True)
+class MeltResult:
+    """Outcome of a Don't Melt It attempt (thrust in kN, temperatures in K)."""
+
+    thrust: float
+    T4: float
+    limit: float
+    goal: float
+    melted: bool
+    reached: bool
+    stars: int
+
+
+def melt_check(design, throttle, goal=MELT_GOAL):
+    """Score a Don't Melt It attempt: reach the push goal with the blades below their limit.
+
+    Three stars: goal reached with T4 at least 50 K below the blade limit (out of the
+    caution band); two stars: goal reached at or below the limit; none: the goal is not
+    reached, or T4 is above the limit (the blades would overheat).
+    """
+    result = steady_point(design, throttle)
+    thrust = result.performance.thrust / N_PER_KN
+    T4 = result.stations["4"].T
+    limit = design.T_blade_limit
+    melted = T4 > limit
+    reached = thrust >= goal
+    stars = 0
+    if reached and not melted:
+        stars = 3 if T4 <= limit - MELT_COOL_MARGIN else 2
+    return MeltResult(thrust=thrust, T4=T4, limit=limit, goal=goal, melted=melted, reached=reached, stars=stars)

@@ -15,18 +15,21 @@ import streamlit as st
 from game import build_engine, explorer_missions
 from game.missions import steady_point
 from realworld import data, models
-from ui import (content, controls, engine_diagram, engine_view, guide, level_missions, levels, mission_state, pictures,
-                tc_component, theme, units)
+from ui import (badges, content, controls, engine_diagram, engine_view, failure_view, guide, level_missions, levels,
+                mission_state, pictures, tc_component, theme, units)
 from ui.state import MISSION
 
 LEVEL = levels.EXPLORER
-MISSIONS = ("build_engine", "follow_air", "first_flight")
+MISSIONS = ("build_engine", "follow_air", "first_flight", "dont_melt")
 PERCENT = 100.0
 N_PER_KN = 1000.0
 
 BUILD = "tc_build"  # {"level", "round", "tray", "tries", "verdict", "seq", "stars", "seconds", "celebrate"}
 FOLLOW = "tc_follow"  # {"done", "wrong", "message", "good"}
 FLIGHT = "tc_flight"  # {"result"}
+MELT = "tc_melt"  # {"result", "notice"}
+MELT_FIRE_KEY = "melt_fire_c"  # the fire-size lever, in deg C
+KELVIN = 273.15  # K at 0 deg C
 
 
 def words():
@@ -347,10 +350,86 @@ def render_flight():
     st.caption(w["first_flight.wings"])
 
 
+# --- Don't Melt It (SPEC 14.8) ------------------------------------------------------------------------------------
+
+
+def set_up_melt():
+    MISSION.reset(dict(explorer_missions.MELT_START))
+    st.session_state[MELT_FIRE_KEY] = round(explorer_missions.MELT_START["T4"] - KELVIN)
+    st.session_state[MELT] = {"result": None, "notice": None}
+
+
+def _fire_changed():
+    """The fire-size lever sets the engine's maximum turbine inlet temperature (deg C on the lever)."""
+    MISSION.set_controls({"T4": float(st.session_state[MELT_FIRE_KEY]) + KELVIN})
+
+
+def _melt_design():
+    """The Explorer engine with the fire size (maximum T4) from the lever."""
+    return replace(_design(), T4=float(st.session_state[MISSION.control_key("T4")]))
+
+
+def _melt_check():
+    state = st.session_state.setdefault(MELT, {"result": None, "notice": None})
+    ok, _ = mission_state.ready_to_score()
+    w = words()
+    if not ok:
+        state["notice"] = w["dont_melt.start"] if not MISSION.is_running() else w["dont_melt.wait"]
+        return
+    result = explorer_missions.melt_check(_melt_design(), MISSION.throttle_percent())
+    state.update(result=result, notice=None)
+    level_missions.record(LEVEL, "dont_melt", result.stars > 0, result.stars)
+    if result.stars:
+        badges.award("cool_headed")
+
+
+def render_melt():
+    w = words()
+    state = st.session_state.setdefault(MELT, {"result": None, "notice": None})
+    if MELT_FIRE_KEY not in st.session_state:
+        st.session_state[MELT_FIRE_KEY] = round(float(st.session_state[MISSION.control_key("T4")]) - KELVIN)
+    guide.say(content.render(w["dont_melt.guide"], LEVEL))
+    _speak(w["dont_melt.guide"] + " " + w["dont_melt.why"], "speak_melt")
+    low, high = (round(value - KELVIN) for value in explorer_missions.MELT_FIRE_RANGE)
+    st.slider(w["dont_melt.fire"], low, high, step=10, key=MELT_FIRE_KEY, on_change=_fire_changed,
+              format="%d \u00b0C", help=w["dont_melt.fire_help"])
+    design = _melt_design()
+    tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
+    throttle = controls.render_explorer_console(MISSION, design, tau)
+    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
+                                        key="engine_melt")
+    point = steady_point(design, throttle)
+    thrust = point.performance.thrust / N_PER_KN
+    full = max(steady_point(design, PERCENT).performance.thrust / N_PER_KN, explorer_missions.MELT_GOAL * 1.2)
+    with st.container(border=True):
+        st.markdown(f"**{w['dont_melt.bar']}**: {thrust:.1f} kN &nbsp;&nbsp; | &nbsp;&nbsp; "
+                    f"**{w['dont_melt.goal']}**: {explorer_missions.MELT_GOAL:.0f} kN")
+        st.markdown(_thrust_bar(thrust, explorer_missions.MELT_GOAL, full), unsafe_allow_html=True)
+        failure_view.render_blade_meter(point, LEVEL)
+    st.button(w["dont_melt.check"], key="melt_check", type="primary", on_click=_melt_check,
+              **theme.button_icon(":material/thermostat:"))
+    if state.get("notice"):
+        st.info(state["notice"], icon=":material/hourglass_top:")
+    result = state.get("result")
+    if result is not None:
+        values = {"thrust": f"{result.thrust:.1f}", "goal": f"{result.goal:.0f}"}
+        if result.melted:
+            st.warning(content.fill(w["dont_melt.too_hot"], values), icon=":material/local_fire_department:")
+        elif not result.reached:
+            st.info(content.fill(w["dont_melt.more"], values), icon=":material/trending_up:")
+        else:
+            st.success(content.fill(w["dont_melt.done"], values), icon=":material/ac_unit:")
+            st.markdown(f"### {level_missions.stars_text(result.stars)}")
+            st.markdown(w["dont_melt.three"] if result.stars == 3 else w["dont_melt.fewer"])
+    st.caption(w["dont_melt.why"])
+
+
 # --- The page ----------------------------------------------------------------------------------------------------
 
-SET_UPS = {"build_engine": set_up_build, "follow_air": set_up_follow, "first_flight": set_up_flight}
-RENDER = {"build_engine": render_build, "follow_air": render_follow, "first_flight": render_flight}
+SET_UPS = {"build_engine": set_up_build, "follow_air": set_up_follow, "first_flight": set_up_flight,
+           "dont_melt": set_up_melt}
+RENDER = {"build_engine": render_build, "follow_air": render_follow, "first_flight": render_flight,
+          "dont_melt": render_melt}
 
 
 def render():

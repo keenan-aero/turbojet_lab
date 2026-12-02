@@ -10,7 +10,7 @@ from content/explorer/.
 import streamlit as st
 
 from thermo import run_cycle
-from ui import content, controls, engine_view, levels, plots, state, units
+from ui import content, controls, engine_view, failure_view, levels, plots, state, units
 from ui.operating import operating_inputs
 
 LEVEL = levels.EXPLORER
@@ -61,6 +61,7 @@ else:
                         unsafe_allow_html=True)
             st.caption(f"{result.m_dot_f:.3f} kg/s")
         st.caption(words["numbers"])
+        failure_view.render_blade_meter(result, LEVEL)
 
 st.subheader(words["what_happens.title"])
 st.markdown(content.render(words["what_happens"], LEVEL), unsafe_allow_html=True)

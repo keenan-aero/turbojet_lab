@@ -26,3 +26,9 @@ Live mass, energy and second-law checks against analytical results.
 
 ## footer
 The sidebar also lists every page, and the Glossary defines every term.
+
+## card.failures
+Seven failure modes at full depth: causes, signatures in the data, prevention, and the blade creep-life rule.
+
+## card.failure_simulator
+Inject a bird strike, a fuel-control fault, a flameout or fuel starvation into a running engine and read the consequences.

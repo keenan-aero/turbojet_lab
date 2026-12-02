@@ -287,3 +287,51 @@ Remember: the engine pushes the plane forward, and the wings lift it up.
 
 ## first_flight.model
 This plane is made up for the game. The take-off line is a rule of thumb: real jet planes take off with at least about {ratio} of their weight in push.
+
+## dont_melt.title
+Don't Melt It
+
+## dont_melt.tagline
+Get a big push, but keep the blades cool enough.
+
+## dont_melt.guide
+A bigger fire gives more push. But the Pinwheel's blades can only take so much heat. Can you reach the push goal and keep the meter out of the red?
+
+## dont_melt.fire
+Fire size: hottest gas at the Pinwheel
+
+## dont_melt.fire_help
+A bigger fire makes the gas hotter. That gives more push, and it heats the blades more.
+
+## dont_melt.bar
+Push
+
+## dont_melt.goal
+Goal
+
+## dont_melt.check
+Check my engine
+
+## dont_melt.start
+Start the engine first.
+
+## dont_melt.wait
+Wait for the engine to reach its new speed.
+
+## dont_melt.too_hot
+Too hot! The push is {thrust} kN, but the blades are past their limit. They would get soft and wear out fast. Make the fire a little smaller.
+
+## dont_melt.more
+The push is {thrust} kN. The goal is {goal} kN. Try a bigger fire or more power, and watch the meter.
+
+## dont_melt.done
+You did it! The push is {thrust} kN and the blades are safe.
+
+## dont_melt.three
+Three stars: you kept the blades well away from the red.
+
+## dont_melt.fewer
+Two stars: safe, but close to the limit. Can you find a cooler way?
+
+## dont_melt.why
+Real engines use special metal, a heat shield coating and cool air inside the blades. A computer also keeps the fire from getting too big.

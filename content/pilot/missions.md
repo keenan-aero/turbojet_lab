@@ -165,3 +165,66 @@ New readings
 
 ## station_detective.note
 The readings come from the engine model at the Fly the Engine settings: change the flight conditions there and press New readings for a new case.
+
+## what_went_wrong.title
+What Went Wrong?
+
+## what_went_wrong.tagline
+Something broke inside a test engine. Read the gauges before and after, and work out what happened.
+
+## what_went_wrong.briefing
+This engine ran at full throttle, then something went wrong. The table shows the temperature and pressure at each station before and after. Which part changed first? That tells you what failed.
+
+## what_went_wrong.thrust
+Thrust before: {before} kN. Thrust after: {after} kN.
+
+## what_went_wrong.question
+What went wrong?
+
+## what_went_wrong.check
+Check my answer
+
+## what_went_wrong.choice.bird_strike
+A bird damaged the compressor
+
+## what_went_wrong.choice.overtemperature
+The fuel control sent too much fuel
+
+## what_went_wrong.choice.turbine_damage
+The turbine blades are damaged
+
+## what_went_wrong.choice.nozzle_damage
+The nozzle is damaged
+
+## what_went_wrong.not_it
+Not "{name}".
+
+## what_went_wrong.hint.bird_strike
+Hint: look at the air leaving the compressor (station 3). Is it hotter than before, for the same pressure?
+
+## what_went_wrong.hint.overtemperature
+Hint: look at the gas going into the turbine (station 4). Did it get hotter?
+
+## what_went_wrong.hint.turbine_damage
+Hint: look at the turbine's exit pressure (station 5). The temperature there did not change, but did the pressure?
+
+## what_went_wrong.hint.nozzle_damage
+Hint: everything up to the turbine exit is the same. What changed only at the very end (station 6)?
+
+## what_went_wrong.right
+Right: {name}. Score {score} / 100.
+
+## what_went_wrong.debrief.bird_strike
+A damaged compressor heats the air more for the same squeeze, so station 3 got hotter while its pressure stayed the same. It needs more power from the turbine, which leaves less for the jet, so thrust fell.
+
+## what_went_wrong.debrief.overtemperature
+Too much fuel made the gas entering the turbine (station 4) much hotter, above the blades' limit. Thrust went up, but the blades now wear out very fast; a real engine's computer prevents this.
+
+## what_went_wrong.debrief.turbine_damage
+The turbine still had to take the same power from the gas, so the temperature leaving it stayed the same, but a damaged turbine wastes more of the pressure doing it. Station 5 lost pressure, the nozzle had less to work with, and thrust fell.
+
+## what_went_wrong.debrief.nozzle_damage
+Everything up to the turbine exit was unchanged. A damaged nozzle turns less of the hot gas's energy into jet speed, so the gas left it hotter (station 6) and thrust fell.
+
+## what_went_wrong.new
+New engine

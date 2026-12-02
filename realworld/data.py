@@ -247,6 +247,19 @@ DATA = {
         note="Read on 2026-12-01 as F/A divided by the equivalence ratio in the listings (0.05800/0.85, "
              "0.08189/1.2). The cycle's F_STOICHIOMETRIC = 0.068 agrees to 0.4 %.",
     ),
+    # --- Failure modes (SPEC 14.7.4; read 2026-12-01) --------------------------------------------------
+    "blade_life_halving": SourcedValue(
+        label="hot-part temperature rise that halves creep life",
+        value=15.0, low=10.0, high=25.0, units="K",
+        source="TU Graz ITTM and A. Rossmann, Aeroengine Safety, 12.5.1 Fundamentals of Creep Behavior",
+        url="https://aeroenginesafety.tugraz.at/doku.php?id=12%3A125%3A1251%3A1251", year=2020, approximate=True,
+        note="Read on 2026-12-01 (page last modified 2020-08-18): \"a temperature increase of about 15 \u00b0C "
+             "reduces the creep life of a part by half\", and every further 15 \u00b0C halves it again (a 45 "
+             "\u00b0C rise is about a factor of 10), for hot-part materials used near their limits; creep life "
+             "scatters by about 50 %. Other sources give 10-15 \u00b0C or 20-25 \u00b0C. The lab applies it to the "
+             "turbine inlet temperature, assuming the blade cooling is unchanged, so metal and gas temperatures "
+             "rise together.",
+    ),
 }
 
 

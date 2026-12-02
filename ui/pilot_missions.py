@@ -14,7 +14,7 @@ from dataclasses import asdict
 
 import streamlit as st
 
-from game import station_detective
+from game import failures, station_detective
 from game.missions import (
     CRUISE_ALTITUDE,
     CRUISE_MIN_THRUST,
@@ -28,14 +28,19 @@ from thermo import EngineInputs
 from thermo.constants import INPUT_RANGES
 from ui import content, controls, engine_diagram, engine_view, level_missions, levels, mission_state, mission_view
 from ui import parts, tc_component, theme
-from ui.state import CONTROL_DEFAULTS, FREE_PLAY, MISSION
+from ui.state import CONTROL_DEFAULTS, FREE_PLAY, INPUT_DEFAULTS, MISSION
 
 LEVEL = levels.PILOT
 GUIDED = ("takeoff", "hot_day", "cruise")
-MISSIONS = GUIDED + ("station_detective",)
+MISSIONS = GUIDED + ("station_detective", "what_went_wrong")
 HINTS = 2  # hints per mission
 GUIDED_STATE = "tc_pilot_guided"  # {"hints", "debrief", "notice"}
 DETECTIVE = "tc_detective"  # {"round", "design", "throttle", "deck", "marks", "seq", "hints"}
+WRONG = "tc_wrong"  # {"case", "answers", "done"}: What Went Wrong? (SPEC 14.8)
+WRONG_PICK = "wrong_pick"
+WRONG_POINTS = (100.0, 60.0, 30.0, 10.0)  # score for the right answer on the first, second, third, fourth try
+STATION_ROWS = (("2", "into the compressor"), ("3", "out of the compressor"), ("4", "into the turbine"),
+                ("5", "out of the turbine"), ("6", "leaving the nozzle"))
 SLIDER_STEPS = {"r_p": (0.5, "%.1f"), "T4": (10.0, "%.0f")}
 
 
@@ -218,10 +223,73 @@ def render_detective():
     st.caption(w["station_detective.note"])
 
 
+# --- What Went Wrong? (SPEC 14.8) -----------------------------------------------------------------------------------
+
+
+def set_up_wrong():
+    """Hide a new failure in the Pilot's standard engine."""
+    design = levels.level_design(EngineInputs(**INPUT_DEFAULTS), LEVEL)
+    st.session_state[WRONG] = {"case": failures.new_case(design, random.Random()), "answers": [], "done": False}
+
+
+def _check_wrong():
+    state = st.session_state[WRONG]
+    answer = st.session_state.get(WRONG_PICK)
+    if answer is None or state["done"]:
+        return
+    state["answers"] = state["answers"] + [answer]
+    if failures.check(state["case"], answer):
+        state["done"] = True
+        tries = len(state["answers"])
+        score = WRONG_POINTS[min(tries, len(WRONG_POINTS)) - 1]
+        level_missions.record(LEVEL, "what_went_wrong", True, score=score)
+
+
+def readings_table(case):
+    """The station readings before and after the failure, with plain names."""
+    rows = []
+    for station, name in STATION_ROWS:
+        before, after = case.healthy.stations[station], case.faulty.stations[station]
+        rows.append({"Station": f"{station}: {name}", "T before [K]": round(before.T), "T after [K]": round(after.T),
+                     "P before [kPa]": round(before.P), "P after [kPa]": round(after.P)})
+    thrust = (case.healthy.performance.thrust / 1000.0, case.faulty.performance.thrust / 1000.0)
+    return rows, thrust
+
+
+def render_wrong():
+    w = words()
+    state = st.session_state.get(WRONG)
+    if state is None:
+        set_up_wrong()
+        state = st.session_state[WRONG]
+    case = state["case"]
+    st.markdown(content.render(w["what_went_wrong.briefing"], LEVEL), unsafe_allow_html=True)
+    rows, thrust = readings_table(case)
+    st.dataframe(rows, hide_index=True)
+    st.caption(content.fill(w["what_went_wrong.thrust"], {"before": f"{thrust[0]:.1f}", "after": f"{thrust[1]:.1f}"}))
+    labels = {key: w[f"what_went_wrong.choice.{key}"] for key in failures.WHAT_WENT_WRONG}
+    st.radio(w["what_went_wrong.question"], case.choices, format_func=labels.get, key=WRONG_PICK, index=None,
+             disabled=state["done"])
+    st.button(w["what_went_wrong.check"], key="wrong_check", type="primary", on_click=_check_wrong,
+              disabled=state["done"], **theme.button_icon(":material/search:"))
+    wrong = [answer for answer in state["answers"] if answer != case.failure]
+    for answer in wrong:
+        st.warning(content.fill(w["what_went_wrong.not_it"], {"name": labels[answer]}) + " "
+                   + w[f"what_went_wrong.hint.{case.failure}"], icon=":material/lightbulb:")
+    if state["done"]:
+        tries = len(state["answers"])
+        score = WRONG_POINTS[min(tries, len(WRONG_POINTS)) - 1]
+        st.success(content.fill(w["what_went_wrong.right"], {"name": labels[case.failure], "score": f"{score:.0f}"}),
+                   icon=":material/task_alt:")
+        st.markdown(content.render(w[f"what_went_wrong.debrief.{case.failure}"], LEVEL), unsafe_allow_html=True)
+    st.button(w["what_went_wrong.new"], key="wrong_new", on_click=set_up_wrong, **theme.button_icon(":material/autorenew:"))
+
+
 # --- The page ---------------------------------------------------------------------------------------------------
 
 SET_UPS = {key: (lambda key=key: _set_up_guided(key)) for key in GUIDED}
 SET_UPS["station_detective"] = set_up_detective
+SET_UPS["what_went_wrong"] = set_up_wrong
 
 
 def render():
@@ -234,5 +302,7 @@ def render():
     st.title(words()[f"{key}.title"])
     if key == "station_detective":
         render_detective()
+    elif key == "what_went_wrong":
+        render_wrong()
     else:
         render_guided(key)

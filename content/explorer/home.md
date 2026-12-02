@@ -32,3 +32,9 @@ New words, told in plain talk.
 
 ## more
 Tip: press Read to me to hear a page read out loud.
+
+## card.failures.title
+When Engines Have Problems
+
+## card.failures.text
+What happens if an engine gets too hot, runs out of fuel or meets a bird, and how engineers keep it safe.
