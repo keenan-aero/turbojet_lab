@@ -89,3 +89,45 @@ Fuel cost for the trip
 
 ## trip.co2
 CO2 for the trip
+
+## why.thrust.title
+Why? Thrust and the throttle
+
+## why.thrust
+Opening the throttle sends more fuel to the combustor, so the gas entering the turbine gets hotter (now {T4} K) and the engine spins up and swallows more air (now {air} kg/s). Hotter gas leaves the nozzle faster (now {V6} m/s). Thrust is the air flow times the speed the engine adds to it, so both effects raise the thrust.
+
+## why.altitude.title
+Why? Thin air up high
+
+## why.altitude
+At {altitude} m the air is {density} times as dense as at sea level. A real engine swallows roughly the same volume of air each second, so in thin air it takes in less mass and makes less thrust. This page's engine is fed the same {air_design} kg of air every second at any height, so here thrust does not fall with altitude: the colder air up high is even a little easier to squeeze, which gives slightly more thrust. (Engineer Free Play can make the air flow follow the air's density.)
+
+## why.efficiency.title
+Why? What efficiency means
+
+## why.efficiency
+The engine's thermal efficiency is {eta_th}: that share of the fuel's energy becomes extra kinetic energy of the jet. The rest leaves as hot exhaust (see the energy chart). In a test cell the engine is not moving, so none of that jet energy pushes an airplane along yet; in flight, the propulsive efficiency says how much of it does.
+
+## why.cost.title
+Why? Fuel cost
+
+## why.cost
+The engine burns {fuel} kg of fuel each second. Over an hour that is {liters} litres, and at {price} US$ per gallon it costs about US$ {cost}. Burning each kilogram of fuel also makes about 3.16 kg of CO2, because the carbon in the fuel joins with oxygen from the air.
+
+## brayton.title
+The recipe every jet engine follows (the Brayton cycle)
+
+## brayton.intro
+Every jet engine repeats the same four steps on the air that flows through it. Here they are with this engine's numbers:
+
+## brayton.squeeze
+**1. Squeeze.** The compressor raises the pressure {r_p} times, from {P2} to {P3} kPa; squeezing heats the air from {T2} to {T3} K.
+
+## brayton.heat
+**2. Heat.** Burning fuel heats the squeezed air from {T3} to {T4} K at almost constant pressure.
+
+## brayton.expand
+**3. Expand.** The hot gas expands through the turbine (which takes just enough power to drive the compressor) and then the nozzle, speeding up to {V6} m/s as its pressure falls back to the outside {P0} kPa.
+
+## brayton.release
+**4. Release.** The hot jet leaves at {T6} K and mixes with the outside air, which completes the cycle. The bigger the squeeze and the hotter the heating, the more of the fuel's energy ends up as jet speed.

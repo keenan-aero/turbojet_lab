@@ -309,3 +309,9 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Tests:** 1108 passed, 1 skipped on both versions. New: `tests/test_cost_and_trip.py`. The Explorer select test lists Fuel for the Trip.
 - **Browser (1.67 and 1.44):** the trip lands (13 % left at 80/75/0), the Explorer counter, Pilot trip numbers and the Engineer cost section all render; zero exceptions. Screenshots: `screenshots/phase10/r01-r02`.
 - **Note:** the price input stores cents, so cost tests use the rounded price.
+
+### Phase 9 completion: Pilot learn panels (2026-12-02, branch `pilot-learn`)
+- **Built:** `ui/learn.py` (`render_why`: four expanders; `render_brayton`: four step cards; `density_ratio` from the ISA). Words are in `content/pilot/engine.md` (`why.*`, `brayton.*`).
+- **Truthfulness:** Pilot runs a fixed air mass flow (`scale_mass_flow_with_density` False), so thrust rises with altitude here (40.8 -> 46.4 kN at 11 km). The text says so and explains the real-engine trend; `tests/test_learn.py` guards it.
+- **Tests:** 1112 passed, 1 skipped on both versions. AppTest 1.44 reports an expander with an icon as a status element, so the test reads both. Browser check on 1.67 and 1.44 with zero exceptions.
+- **Workflow lesson (R1):** piping pytest into tail hides its exit code. R1 was merged with test_submission failing (README "CO2" with a subscript character) and was fixed in `fix-readme-ascii`. Always capture pytest's exit status before merging.

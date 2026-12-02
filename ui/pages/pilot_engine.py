@@ -12,7 +12,7 @@ sourced values (realworld/data.py), with an adjustable fuel price.
 import streamlit as st
 
 from thermo import run_cycle
-from ui import content, controls, engine_diagram, engine_view, failure_view, levels, plots, state, units
+from ui import content, controls, engine_diagram, engine_view, failure_view, learn, levels, plots, state, units
 from ui.operating import operating_inputs
 
 LEVEL = levels.PILOT
@@ -57,6 +57,7 @@ else:
         columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, price):,.0f}/h",
                           help=words["metrics.cost"])
         columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h", help=words["metrics.co2"])
+        learn.render_why(result, design, price, words)
         failure_view.render_blade_meter(result, LEVEL)
         hours = st.slider(words["trip.label"], 0.5, 12.0, 2.0, step=0.5, key="pilot_trip_hours", help=words["trip.help"])
         trip = st.columns(3)
@@ -64,6 +65,8 @@ else:
         trip[1].metric(words["trip.cost"], f"US$ {units.fuel_cost_per_hour(result.m_dot_f, price) * hours:,.0f}")
         trip[2].metric(words["trip.co2"], f"{units.co2_kg_per_hour(result.m_dot_f) * hours:,.0f} kg")
 
+if running:
+    learn.render_brayton(design, throttle, words)
 with st.expander(words["quality.title"]):
     st.markdown(content.fill(words["quality"], {
         "eta_c": f"{PERCENT * design.eta_c:.0f}",
