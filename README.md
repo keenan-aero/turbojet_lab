@@ -72,8 +72,10 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   air's path. Explorer gets the guide Breezy, *Read to me*, an analogy, a hands-on
   demo computed with the model, "What if it were missing?" and a quiz question. Pilot
   gets a live before/after chart, materials, what can go wrong and a "Why?". Engineer
-  gets the governing equations, an efficiency what-if, entropy generation, the
-  highlighted T-s process and the operating limits.
+  gets the governing equations, each with a table of its variables (meaning, units, live
+  value, input or result) and a plain "what this means for the engine", an efficiency
+  what-if, entropy generation, the highlighted T-s process and the operating limits.
+  Every level shows a "Key idea" and the same section order.
 - **Combustor Lab** (Engineer combustor page, `?level=engineer&part=combustor`): set the
   fuel flow, air flow, altitude, air split between the zones and pressure loss, and see
   each zone's equivalence ratio and temperature (chemical-equilibrium flame temperatures

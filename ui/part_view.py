@@ -27,7 +27,7 @@ from thermo import EngineInputs
 from thermo.constants import F_STOICHIOMETRIC, T3_LIMIT, T_BLADE_CAUTION_MARGIN
 from realworld import data as realworld
 from ui import (combustor_lab, content, engine_diagram, engine_view, equations, guide, part_demos, parts, plots,
-                tc_component, theme, units)
+                tc_component, theme, units, variables)
 
 PERCENT = 100.0
 N_PER_KN = 1000.0
@@ -120,6 +120,8 @@ def page_values(part_key, design, throttle, level):
         cruise = part_demos.engine_at(EngineInputs(**{**asdict(design), **RAM_EXAMPLE}), PERCENT)
         values.update({"speed": f"{RAM_EXAMPLE['V0']:.0f}", "altitude": f"{RAM_EXAMPLE['altitude']:,.0f}",
                        "ram": f"{cruise.stations['2'].P / cruise.stations['0'].P:.2f}"})
+    if level == "engineer" and plots.finite_result(result):  # every equation variable, for "What this means"
+        values = {**variables.placeholders(variables.context(result)), **values}
     return values
 
 
@@ -319,6 +321,22 @@ def _render_quiz(part_key, text, words):
         st.success(words["quiz_badge"], icon=":material/military_tech:")
 
 
+READ_CSS = """<style>
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {
+  font-size: 1.06rem; line-height: 1.65; max-width: 72ch; }
+.tc-key { border-left: 4px solid %(accent)s; background: %(surface)s; padding: 10px 14px; border-radius: 6px;
+  margin: 4px 0 16px; font-size: 1.06rem; line-height: 1.6; max-width: 72ch; }
+.tc-key b { display: block; font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; color: %(muted)s;
+  margin-bottom: 2px; }
+</style>"""  # SPEC 16.4: slightly larger text, comfortable line spacing, a readable line length
+
+
+def _key_idea(text, words, level, values):
+    """Draw the part's "Key idea" callout (SPEC 16.4)."""
+    st.markdown(f'<div class="tc-key"><b>{html.escape(words["key_idea_title"])}</b>'
+                f'{content.render(text["key_idea"], level, values)}</div>', unsafe_allow_html=True)
+
+
 def render_explorer(part_key, design, throttle):
     """The Explorer part page body (SPEC 15.3)."""
     level = "explorer"
@@ -329,6 +347,7 @@ def render_explorer(part_key, design, throttle):
     st.markdown(content.render(text["what"], level, values), unsafe_allow_html=True)
     for key in EXTRA_SECTIONS.get(part_key, ()):
         st.markdown(content.render(text[key], level, values), unsafe_allow_html=True)
+    _key_idea(text, words, level, values)
     st.subheader(words["analogy_title"])
     st.markdown(content.render(text["analogy"], level, values), unsafe_allow_html=True)
     with st.container(border=True):
@@ -362,6 +381,7 @@ def render_pilot(part_key, design, throttle, fuel_price):
     part = parts.PARTS[part_key]
     st.subheader(words["what_title"])
     st.markdown(content.render(text["what"], level, values), unsafe_allow_html=True)
+    _key_idea(text, words, level, values)
     result = part_demos.engine_at(design, throttle)
     if plots.finite_result(result):
         title = words["numbers_title"] if part.station_in else words["numbers_side"]
@@ -471,21 +491,30 @@ def render_engineer(part_key, design, throttle):
     words = content.sections("part_page", level)
     values = page_values(part_key, design, throttle, level)
     part = parts.PARTS[part_key]
+    result = part_demos.engine_at(design, throttle)
+    finite = plots.finite_result(result)
+    ctx = variables.context(result) if finite else None
+    st.subheader(words["what_does_title"])
     st.markdown(content.render(text["summary"], level, values), unsafe_allow_html=True)
+    _key_idea(text, words, level, values)
     if part_key == "combustor":
         combustor_lab.render(design, throttle, design.dp_b_frac)
         st.divider()
     heading, location, group = equations.part_section(part_key, part.component)
     st.subheader(words["equations_title"])
-    st.caption(f"{heading}: {location}")
+    st.caption(f"{heading}: {location}. {words['variables_title']}: live values at the current operating point "
+               f"({throttle:.0f} % throttle).")
     for latex, meaning in group:
         st.latex(latex)
         st.caption(meaning)
+        if ctx is not None:
+            st.markdown(variables.markdown_table(latex, ctx))
     st.markdown(content.render(text["notes"], level, values), unsafe_allow_html=True)
-    result = part_demos.engine_at(design, throttle)
-    if not plots.finite_result(result):
+    if not finite:
         engine_view.render_warnings(result)
         return
+    st.subheader(words["meaning_title"])
+    st.markdown(content.render(text["meaning"], level, values), unsafe_allow_html=True)
     _render_steady_numbers(part, result, words)
     _render_what_if(part, design, throttle, words)
     st.subheader(words["ts_title"])
@@ -511,6 +540,8 @@ def render(part_key, level, bench, design, throttle, running, tau, fuel_price=No
         fuel_price: US$/US gal (Pilot).
     """
     words = content.sections("part_page", level)
+    st.markdown(READ_CSS % {"accent": theme.SERIES[1], "surface": theme.SURFACE, "muted": theme.INK_SECONDARY},
+                unsafe_allow_html=True)
     name, real = parts.names(part_key, level)
     if level == "explorer":
         st.markdown(EXPLORER_CSS % {"bar": BAR_HEIGHT, "grid": theme.GRID}, unsafe_allow_html=True)

@@ -17,3 +17,6 @@ Why does the gas speed up?
 
 ## why
 The gas enters the nozzle with high pressure and temperature. As it expands, that energy turns into speed, the way a can of compressed air blasts out when opened. Where the passage narrows, the gas speeds up; once it passes the speed of sound, a widening passage speeds it up further.
+
+## key_idea
+Thrust comes from speeding the air up: the faster the jet, the bigger the push.

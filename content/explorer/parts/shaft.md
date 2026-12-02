@@ -53,3 +53,6 @@ Yes! The rod carries the spin from the Pinwheel to the Squeezer.
 
 ## quiz.wrong
 Not quite. The rod joins the Pinwheel to the Squeezer.
+
+## key_idea
+One rod, two jobs. The Pinwheel spins it, and it spins the Squeezer.

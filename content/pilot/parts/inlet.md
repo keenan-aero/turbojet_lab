@@ -17,3 +17,6 @@ Why does slowing the air raise its pressure?
 
 ## why
 Energy is conserved. Fast-moving air carries kinetic energy. When the inlet slows it down, that energy does not vanish: it shows up as higher temperature and pressure. In this lab, flying at {speed} m/s at {altitude} m, the inlet raises the pressure {ram} times before the compressor even starts.
+
+## key_idea
+In flight, slowing the incoming air raises its pressure before the compressor even starts.

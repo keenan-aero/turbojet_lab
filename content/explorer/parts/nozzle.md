@@ -56,3 +56,6 @@ Yes! Push gas back, go forward, just like a balloon.
 
 ## quiz.wrong
 Not quite. Think of a balloon. Air goes out the back, so it zooms forward.
+
+## key_idea
+Push the gas back, and the engine moves forward.

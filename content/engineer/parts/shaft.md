@@ -8,3 +8,9 @@ With eta_m = 1 (the default) every kilowatt of turbine power reaches the compres
 
 ## limits
 The model sets no limit on the shaft. Rotor speed, bearings and lubrication are not modeled.
+
+## key_idea
+The shaft balance w_t eta_m = w_c ties the turbine to the compressor.
+
+## meaning
+The shaft only carries power: W_t = {W_t} kW from the turbine to the compressor, which uses W_c = {W_c} kW. Its mechanical efficiency eta_m = {eta_m} is the share that arrives; the rest, {W_loss} kW, is lost in the bearings. A lossier shaft makes the turbine take more energy from the gas, which lowers T5 and the thrust.

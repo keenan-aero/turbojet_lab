@@ -56,3 +56,6 @@ Yes! Up high the air is thin. The engine gets less air, so it pushes less.
 
 ## quiz.wrong
 Not quite. Up high the air is thin, so each gulp holds less air.
+
+## key_idea
+An engine needs lots of air. The Air Scoop guides it in smoothly.

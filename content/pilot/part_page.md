@@ -105,3 +105,6 @@ Fuel energy
 
 ## engine.jet_label
 Jet kinetic energy
+
+## key_idea_title
+Key idea

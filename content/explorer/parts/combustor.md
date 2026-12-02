@@ -50,3 +50,6 @@ Yes! Fire needs oxygen, and the air brings it.
 
 ## quiz.wrong
 Not quite. A fire needs oxygen, and the air brings it.
+
+## key_idea
+Fire turns the fuel's stored energy into heat. Hotter gas gives more push.

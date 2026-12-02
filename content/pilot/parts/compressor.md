@@ -17,3 +17,6 @@ Why does compressing air make it hot?
 
 ## why
 The blades do work on the air. That work goes into the air's energy, so its temperature rises. A bike pump gets warm for the same reason. An ideal compressor would need less work, so a real one (efficiency below 100 %) heats the air even more than the ideal one.
+
+## key_idea
+Squeezing air takes power and heats it; the turbine has to pay that power back.

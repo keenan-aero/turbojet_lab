@@ -259,3 +259,15 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - Updated: the two select-screen tests now include the new cards.
 - **Browser (1.67 and 1.44):** Failure Modes at three levels, simulator bird strike, overtemperature and flameout, the Free Play blade meter, Don't Melt It, What Went Wrong? and Timed Diagnosis all ran with zero exceptions; no horizontal scroll at 390 px. Screenshots are in `screenshots/phase10/` f01-f07.
 - **Note:** the creep rule extrapolated to +150 K gives about 1000x; the docs say "enormously faster", not a precise number.
+
+### Section 16, step C3: readable part pages and equation tables (2026-12-01, branch `part-pages`)
+- **Built:**
+  - `ui/variables.py`: about 40 variables; `EQUATION_SYMBOLS` keyed by each part-page equation's LaTeX (20 equations); `markdown_table()` renders with KaTeX symbols; `placeholders()` feeds the explanations.
+  - `part_view.page_values()` adds every variable's live value at Engineer level, so `{T3}` and the like work in the content. Existing keys win: T4 and limit stay formatted with units.
+  - Engineer part pages: what it does, key idea, (Combustor Lab), equations each with its table, notes, what this means for the engine, numbers, what-if, T-s, limits.
+  - Pilot and Explorer pages get the Key idea callout after "what it does".
+  - `READ_CSS` in part_view: 1.06 rem, 1.65 line height, 72ch.
+- **Content:** `key_idea` in all 21 part files; `meaning` in the 7 Engineer part files (only live values, no new numbers); part_page.md titles.
+- **Tests:** 1066 passed, 1 skipped on current and minimum versions. New: `tests/test_equation_tables.py` (plug-in checks at 4 operating points, live values equal the model, every equation has a table, meanings fully filled).
+- **Browser (1.67 and 1.44):** tables, KaTeX and the callout render; zero exceptions; 390 px no horizontal scroll. Screenshot: `screenshots/phase-combustor/08_equation_table.png`.
+- **Note:** innerText returns "KEY IDEA" (CSS uppercase), so headless greps should look for the `.tc-key` element.
