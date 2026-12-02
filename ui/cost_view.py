@@ -41,8 +41,9 @@ def render_engineer_costs(result):
     tsfc = result.performance.tsfc_kg_per_N_h
     columns = st.columns(4)
     columns[0].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(m_dot_f, price):,.0f}/h")
-    columns[1].metric("Cost per kN of thrust", f"US$ {cost_per_kN_hour(tsfc, price):,.2f}/(kN h)",
-                      help="TSFC [kg/(N h)] x 1000 N/kN x fuel price per kg")
+    columns[1].metric("Cost per kN of thrust", f"US$ {cost_per_kN_hour(tsfc, price):,.2f}",
+                      help="Fuel cost per kN of thrust per hour [US$/(kN h)] = TSFC [kg/(N h)] x 1000 N/kN x fuel "
+                           "price per kg")
     columns[2].metric("CO\u2082", f"{units.co2_kg_per_hour(m_dot_f):,.0f} kg/h", help=data.citation("co2_per_kg_fuel"))
     columns[3].metric(f"Trip ({hours:g} h)", f"US$ {units.fuel_cost_per_hour(m_dot_f, price) * hours:,.0f}",
                       f"{m_dot_f * SECONDS_PER_HOUR * hours:,.0f} kg fuel, "
