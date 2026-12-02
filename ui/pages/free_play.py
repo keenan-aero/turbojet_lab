@@ -8,7 +8,7 @@ Comparison Lab.
 
 import streamlit as st
 
-from ui import content, controls, engine_view, state
+from ui import content, controls, cost_view, engine_view, state
 
 words = content.sections("free_play", "engineer")
 st.title(words["title"])
@@ -25,4 +25,5 @@ engine_view.render_subsystems("engineer")
 if bench.show_time_history():
     engine_view.render_time_history(bench, design)
 result = engine_view.render_operating_point(design, throttle, running)
+cost_view.render_engineer_costs(result)
 controls.render_save_case(design, throttle, result)

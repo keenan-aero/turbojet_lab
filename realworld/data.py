@@ -299,6 +299,14 @@ DATA = {
              "gas turbine (an estimate). Aero-engine part costs are not public; the app quotes this as the closest "
              "sourced figure, for an industrial machine, not a jet engine.",
     ),
+    "airliner_lift_to_drag": SourcedValue(
+        label="lift-to-drag ratio of a jet airliner in cruise", value=17.7, low=15.3, high=20.0, units="-",
+        source="Wikipedia, Lift-to-drag ratio (Boeing 747 in cruise, 17.7; jetliner table 15.3-15.5 for 747 "
+               "variants; about 20 for the newest airliners)",
+        url="https://en.wikipedia.org/wiki/Lift-to-drag_ratio", year=2026, approximate=True,
+        note="Read on 2026-12-01. In steady level cruise thrust equals drag, so the thrust needed is the weight "
+             "divided by L/D. Used for Fuel for the Trip with the illustrative small jet.",
+    ),
 }
 
 

@@ -35,3 +35,6 @@ Real numbers from the real model
 
 ## numbers
 Every number here comes from the same engine model the engineers use.
+
+## fuel_counter
+In one hour at this power, the engine burns about {buckets} buckets of fuel. That fuel costs about {dollars} dollars, and burning it makes about {co2} kg of CO2. That much CO2 weighs as much as {cars} cars!

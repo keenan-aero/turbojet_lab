@@ -58,6 +58,11 @@ else:
                           help=words["metrics.cost"])
         columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h", help=words["metrics.co2"])
         failure_view.render_blade_meter(result, LEVEL)
+        hours = st.slider(words["trip.label"], 0.5, 12.0, 2.0, step=0.5, key="pilot_trip_hours", help=words["trip.help"])
+        trip = st.columns(3)
+        trip[0].metric(words["trip.fuel"], f"{result.m_dot_f * 3600.0 * hours:,.0f} kg")
+        trip[1].metric(words["trip.cost"], f"US$ {units.fuel_cost_per_hour(result.m_dot_f, price) * hours:,.0f}")
+        trip[2].metric(words["trip.co2"], f"{units.co2_kg_per_hour(result.m_dot_f) * hours:,.0f} kg")
 
 with st.expander(words["quality.title"]):
     st.markdown(content.fill(words["quality"], {

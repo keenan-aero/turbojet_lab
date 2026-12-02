@@ -196,3 +196,18 @@ The cheapest engines therefore burn the most fuel per hour for the least thrust,
 
 The systems the cycle model leaves out are bearings and lubrication, fuel pumps and nozzles, ignition, the starter, sensors and the FADEC.
 
+---
+
+## Operating cost and CO2 (SPEC 14.7.1)
+
+- **Fuel cost per hour:** $\dot m_f$ × 3600 s/h ÷ ρ_JetA × price, using the sourced jet fuel price (adjustable) and the Jet A density.
+- **CO2 per hour:** $\dot m_f$ × 3600 × 3.16 kg CO2 per kg of fuel (ICAO).
+- **Cost per unit thrust:** TSFC × price per kilogram. For the same thrust, every percent of TSFC saved is a percent of fuel cost saved, which is why airlines pay for engines with lower TSFC.
+
+**Fuel for the Trip** is a simple trip model:
+- take-off needs thrust ≥ 0.2229 × weight (the Rev 8 rule);
+- level cruise needs thrust = drag = weight / (L/D), with L/D = 17.7, a Boeing 747 in cruise (Wikipedia);
+- each phase burns the model's fuel flow for an illustrative time.
+
+The plane, the tank and the phase times are made up and labeled as such; the thrust and fuel flow are the cycle's.
+

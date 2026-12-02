@@ -7,6 +7,7 @@ the missions (Engine Builder, Fuel Expert, Cool-Headed Pilot).
 import streamlit as st
 
 BADGES_KEY = "tc_badges"  # session state: set of earned badge keys (also used by ui/part_view.py)
+ORDER = ("engine_builder", "fuel_expert", "cool_headed", "engine_expert")  # display order (SPEC 14.3)
 
 
 def award(key):

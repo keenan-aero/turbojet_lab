@@ -74,3 +74,18 @@ Carbon dioxide made each hour, about 3.16 kg for every kg of fuel.
 
 ## stopped
 The engine is stopped. Set the flight conditions in the sidebar, then press START ENGINE.
+
+## trip.label
+Trip length at this setting [hours]
+
+## trip.help
+The fuel, cost and CO2 for a trip of this length at the current power (steady, no climb or descent).
+
+## trip.fuel
+Fuel for the trip
+
+## trip.cost
+Fuel cost for the trip
+
+## trip.co2
+CO2 for the trip

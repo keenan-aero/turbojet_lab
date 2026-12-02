@@ -39,3 +39,21 @@ def takeoff_thrust_required(mass=ILLUSTRATIVE_JET_MASS, thrust_to_weight=None):
 def can_take_off(thrust, mass=ILLUSTRATIVE_JET_MASS):
     """Return True when a thrust [N] is enough to take off in the simple model."""
     return thrust >= takeoff_thrust_required(mass)
+
+
+# --- Fuel for the Trip (SPEC 14.3 Flight Adventure, 14.8) -------------------------------------------
+# Simple trip model, labeled approximate: take off needs the take-off rule above; level cruise needs
+# thrust = drag = weight/(L/D) with a sourced airliner L/D; the trip's phase times and the tank are
+# ILLUSTRATIVE (a short flight of the illustrative small jet), chosen so that sensible power settings
+# arrive with fuel to spare and full power all the way does not.
+TRIP_PHASES = ("takeoff", "cruise", "landing")
+TRIP_SECONDS = {"takeoff": 300.0, "cruise": 3600.0, "landing": 600.0}  # s, illustrative
+TRIP_TANK = 1250.0  # kg of fuel, illustrative
+CRUISE_ALTITUDE = 11000.0  # m
+CRUISE_SPEED = 250.0  # m/s
+
+
+def cruise_thrust_required(mass=ILLUSTRATIVE_JET_MASS, lift_to_drag=None):
+    """Return the thrust a plane needs in steady level cruise [N]: F = W/(L/D)."""
+    ratio = data.value("airliner_lift_to_drag") if lift_to_drag is None else lift_to_drag
+    return mass * data.value("standard_gravity") / ratio
