@@ -335,3 +335,60 @@ Two stars: safe, but close to the limit. Can you find a cooler way?
 
 ## dont_melt.why
 Real engines use special metal, a heat shield coating and cool air inside the blades. A computer also keeps the fire from getting too big.
+
+## pick_parts.title
+Pick Your Parts
+
+## pick_parts.tagline
+Choose the blades for your engine. Strong enough, but not too costly!
+
+## pick_parts.guide
+You have 9 coins to build an engine. It must push at least 40 kN. The Pinwheel's blades decide how hot the fire can be. Which blades will you pick?
+
+## pick_parts.option.cast_uncooled
+Simple metal blades
+
+## pick_parts.option.single_crystal
+Super blades with cool air inside
+
+## pick_parts.option.single_crystal_tbc
+Super blades with a heat shield
+
+## pick_parts.blurb.cast_uncooled
+Cheap, but they can only take a small fire.
+
+## pick_parts.blurb.single_crystal
+They cost more, and they can take a big fire.
+
+## pick_parts.blurb.single_crystal_tbc
+They cost the most, and they can take the biggest fire.
+
+## pick_parts.coins
+{coins} coins for the whole engine
+
+## pick_parts.pick
+Pick these
+
+## pick_parts.picked
+Picked
+
+## pick_parts.test
+Test my engine
+
+## pick_parts.choose_first
+Pick some blades first.
+
+## pick_parts.done
+Great choice! Your engine pushes {push} kN and costs {coins} coins.
+
+## pick_parts.weak
+Your engine pushes {push} kN. It needs 40 kN. Try blades that can take a bigger fire.
+
+## pick_parts.costly
+That engine pushes {push} kN, but it costs {coins} coins. You only have 9. Try something a bit cheaper.
+
+## pick_parts.why
+Real engineers make choices like this all the time. The best parts are not always the best choice.
+
+## pick_parts.illustration
+The coins are pretend money. Real engine prices are a secret. The push comes from the engine model.

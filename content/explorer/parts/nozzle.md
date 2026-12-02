@@ -59,3 +59,6 @@ Not quite. Think of a balloon. Air goes out the back, so it zooms forward.
 
 ## key_idea
 Push the gas back, and the engine moves forward.
+
+## build
+The Jet Nozzle is made of metal that stays strong when it is very hot.

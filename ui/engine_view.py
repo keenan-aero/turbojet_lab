@@ -89,7 +89,8 @@ def _render_engine_component(bench, design, throttle, running, now, level="engin
     """Draw the animated engine, gauges and live charts, starting a new spool-up if the command changed."""
     tau = bench.spool_tau() if tau is None else tau
     if interactive is None:
-        interactive = engine_diagram.interaction(level, focus=parts.focused(), values=part_values(design))
+        interactive = engine_diagram.interaction(level, focus=parts.focused(), values=part_values(design),
+                                                 exploded=st.session_state.get(EXPLODED_KEY, False))
     options = {"interactive": interactive, "gauges": gauges}
     transient = bench.current_transient(design, throttle, tau, now)
     design_values = _design_values(design)
@@ -251,6 +252,28 @@ def render_engine_component(bench, design, throttle, running, level="engineer", 
     """
     _render_engine_component(bench, design, throttle, running, time.time(), level, panels, tau, fuel_price, key,
                              interactive, gauges, on_event)
+
+
+EXPLODED_KEY = "tc_exploded"  # the exploded-view toggle, shared by the three engine pages
+SUBSYSTEMS = ("bearings", "fuel", "ignition", "starter", "sensors", "fadec")
+
+
+def render_exploded_toggle(level):
+    """Draw the exploded-view toggle (call it before the engine so the drawing follows it)."""
+    words = content.sections("part_page", level)
+    st.toggle(words["exploded.label"], key=EXPLODED_KEY, help=words["exploded.help"])
+
+
+def render_subsystems(level):
+    """When the engine is exploded: the systems a real engine needs beyond the gas path (SPEC 14.7.2)."""
+    if not st.session_state.get(EXPLODED_KEY, False):
+        return
+    words = content.sections("part_page", level)
+    with st.container(border=True):
+        st.markdown(f"**{words['subsystems.title']}**")
+        st.markdown(words["subsystems.intro"])
+        for name in SUBSYSTEMS:
+            st.markdown("- " + content.render(words[f"subsystems.{name}"], level), unsafe_allow_html=True)
 
 
 def render_part_buttons(level, key, selected, on_pick, label):

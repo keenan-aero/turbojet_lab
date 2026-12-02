@@ -11,7 +11,7 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import controls, engine_diagram, engine_view, mission_state, predict_view, theme, timed_diagnosis
+from ui import budget_view, controls, engine_diagram, engine_view, mission_state, predict_view, theme, timed_diagnosis
 from ui.state import CONTROL_DEFAULTS, MISSION
 
 CARDS_PER_ROW = 3
@@ -59,6 +59,8 @@ def render_select():
         predict_view.render_card()
     with columns[1]:
         timed_diagnosis.render_card()
+    with columns[2]:
+        budget_view.render_card()
 
 
 def _render_briefing(mission):
@@ -182,6 +184,9 @@ def render():
         return
     if st.session_state[mission_state.ACTIVE_KEY] == timed_diagnosis.MISSION_ID:
         timed_diagnosis.render()
+        return
+    if st.session_state[mission_state.ACTIVE_KEY] == budget_view.MISSION_ID:
+        budget_view.render_engineer_mission()
         return
     mission = mission_state.active()
     if mission is None:

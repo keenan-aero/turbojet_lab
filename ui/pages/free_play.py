@@ -18,8 +18,10 @@ bench = state.FREE_PLAY
 design = controls.render_sidebar_controls(bench)
 throttle = controls.render_console(bench, design)
 running = bench.is_running()
+engine_view.render_exploded_toggle("engineer")
 engine_view.render_engine_component(bench, design, throttle, running, key="engine_free_play")
 engine_view.render_part_picker("engineer", "free_play", design)
+engine_view.render_subsystems("engineer")
 if bench.show_time_history():
     engine_view.render_time_history(bench, design)
 result = engine_view.render_operating_point(design, throttle, running)

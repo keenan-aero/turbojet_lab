@@ -104,3 +104,36 @@ A jet engine, cut open so you can see inside. Tap a part to look closer.
 
 ## key_idea_title
 Key idea
+
+## build_title
+How it's made
+
+## exploded.label
+Pull the engine apart
+
+## exploded.help
+The parts slide apart. You can still tap each one.
+
+## subsystems.title
+Other parts a real engine needs
+
+## subsystems.intro
+A real engine has some helpers too:
+
+## subsystems.bearings
+**Bearings:** oiled wheels that let the Spin Rod turn smoothly.
+
+## subsystems.fuel
+**Fuel pumps:** they push the fuel to the Fire Room.
+
+## subsystems.ignition
+**Spark plugs:** they light the fire when the engine starts.
+
+## subsystems.starter
+**Starter:** it spins the engine until it can run by itself.
+
+## subsystems.sensors
+**Sensors:** they check how hot and how fast things are.
+
+## subsystems.fadec
+**Engine computer:** it sends just the right amount of fuel.

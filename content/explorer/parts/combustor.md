@@ -53,3 +53,6 @@ Not quite. A fire needs oxygen, and the air brings it.
 
 ## key_idea
 Fire turns the fuel's stored energy into heat. Hotter gas gives more push.
+
+## build
+The Fire Room has special metal walls with a heat shield. Some of its parts are made by 3D printers!

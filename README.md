@@ -84,6 +84,11 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   with a temperature and pressure chart. *Go lean until blowout* and *Go rich* animate
   the failure states. The exit is always the cycle's T4; THEORY.md explains the model and
   its sources. In Engineer Free Play, click the combustor and *Open the Combustor Lab*.
+- **Exploded view and Budget Engine:** the engine pages have an *Exploded view* toggle
+  (the parts slide apart and stay clickable, with the systems a real engine also needs);
+  every part page says how the part is built; the *Budget Engine* page (Pilot, Engineer)
+  trades technology against an illustrative build cost and the model's fuel cost, with
+  missions at every level (Explorer *Pick Your Parts*).
 - **Failure Modes** (every level) and the **Failure Simulator** (Pilot, Engineer): what
   can go wrong and how engines prevent it; inject a bird strike, a fuel-control fault,
   a flameout or fuel starvation into a running engine and read what happened. The

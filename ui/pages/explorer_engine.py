@@ -33,8 +33,10 @@ design = levels.level_design(bench.design_inputs(), LEVEL)
 tau = levels.level_tau(bench.spool_tau(), LEVEL)
 throttle = controls.render_explorer_console(bench, design, tau)
 running = bench.is_running()
+engine_view.render_exploded_toggle(LEVEL)
 engine_view.render_engine_component(bench, design, throttle, running, level=LEVEL, tau=tau, key="engine_explorer")
 engine_view.render_part_picker(LEVEL, "explorer", design)
+engine_view.render_subsystems(LEVEL)
 
 if not running:
     st.info(words["stopped"], icon=":material/power_settings_new:")

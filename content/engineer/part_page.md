@@ -127,3 +127,36 @@ Variables
 
 ## meaning_title
 What this means for the engine
+
+## build_title
+How it's built
+
+## exploded.label
+Exploded view
+
+## exploded.help
+The parts slide apart along the axis, like a workshop drawing; each stays clickable.
+
+## subsystems.title
+What else a real engine needs
+
+## subsystems.intro
+The cycle model covers the gas path. A real engine also needs these systems, which the model does not include:
+
+## subsystems.bearings
+**Bearings and lubrication:** ball and roller bearings carry the shafts; a pumped oil system cools and lubricates them and is watched for pressure, temperature and metal particles.
+
+## subsystems.fuel
+**Fuel pumps and nozzles:** pumps raise the fuel to injection pressure, a metering unit sets the flow, and the nozzles atomize it.
+
+## subsystems.ignition
+**Ignition:** igniter plugs in the combustor, fed by an exciter, light the engine at start and can stay on in heavy rain or icing.
+
+## subsystems.starter
+**Starter:** an air-turbine or electric starter spins the compressor until the engine can run on its own.
+
+## subsystems.sensors
+**Sensors:** temperatures, pressures, shaft speeds and vibration are measured continuously.
+
+## subsystems.fadec
+**Engine control (FADEC):** a full-authority digital engine control computer turns the pilot's throttle into a fuel flow while keeping every limit (such as T4) respected.

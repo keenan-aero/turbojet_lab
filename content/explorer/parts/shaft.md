@@ -56,3 +56,6 @@ Not quite. The rod joins the Pinwheel to the Squeezer.
 
 ## key_idea
 One rod, two jobs. The Pinwheel spins it, and it spins the Squeezer.
+
+## build
+The Spin Rod is a strong metal tube. It spins on oiled wheels called bearings.

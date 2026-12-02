@@ -170,3 +170,29 @@ When a setting changes, the old cycle stays as a faint ghost and the new steady 
 
 While the engine spools up, hollow dots show where each station actually is at that moment. They move toward the drawn cycle and land on it when the engine settles. Use "Replay drawing" to watch it again; 0.5× is good for a lecture-style walk-through.
 
+---
+
+## The Budget Engine and what it takes to build an engine (SPEC 14.7.2, 14.7.3)
+
+**What is real and what is illustrative.**
+- **Real:** the physics. Every thrust, TSFC and temperature is `run_cycle` at full throttle, sea level, 50 kg/s. Fuel cost uses the sourced jet fuel price and Jet A density.
+- **Real:** the ordering. Hotter-running blades, better compressor and turbine aerodynamics, and more compressor stages each cost more.
+- **Illustrative:** the cost numbers and the size of each technology step. Real engine and part costs are not public, so cost is a relative index.
+- **Illustrative:** the blade limits of 1300, 1500, 1650 and 1750 K, anchored to this app's own 1650 K default.
+- **Illustrative:** the efficiency levels, and a pressure ratio of 1.3 per compressor stage.
+
+**The tradeoff it teaches.**
+- **More stages (higher r_p):** better thermal efficiency, so lower TSFC. Thrust peaks and then falls at a fixed T4, because the compressor work grows.
+- **Hotter blades (higher T4):** more specific thrust. At this T4, TSFC also rises because the jet gets faster (the static identity TSFC = V6/(2 η_th LHV)).
+- **Better components:** both thrust and TSFC improve.
+
+The cheapest engines therefore burn the most fuel per hour for the least thrust, and the good designs sit on the lower edge of the build-cost against fuel-cost cloud. Each mission has exactly one combination that meets its targets (tested).
+
+**What it takes to build** is general engineering practice, plus a few sourced figures:
+- titanium for the cool front of the compressor and nickel superalloys for the hot end;
+- single-crystal, investment-cast turbine blades with cooling passages and yttria-stabilized zirconia thermal-barrier coatings (NASA);
+- additive manufacturing: GE's 3D-printed LEAP fuel nozzle tip (more than 20 parts to one, 25 % lighter, five times as durable; manufacturer claims);
+- blade cost: about 30 % of an industrial gas turbine's cost, the closest public figure; aero-engine numbers are not public.
+
+The systems the cycle model leaves out are bearings and lubrication, fuel pumps and nozzles, ignition, the starter, sensors and the FADEC.
+

@@ -108,3 +108,36 @@ Jet kinetic energy
 
 ## key_idea_title
 Key idea
+
+## build_title
+How it's built
+
+## exploded.label
+Exploded view
+
+## exploded.help
+The parts slide apart along the axis, like a workshop drawing; each stays clickable.
+
+## subsystems.title
+What else a real engine needs
+
+## subsystems.intro
+Beyond the parts the air flows through, a real engine also has:
+
+## subsystems.bearings
+**Bearings and oil:** the spinning shafts run on oiled bearings.
+
+## subsystems.fuel
+**Fuel pumps and nozzles:** to push the fuel in and spray it as a mist.
+
+## subsystems.ignition
+**Igniters:** spark plugs that light the engine when it starts.
+
+## subsystems.starter
+**Starter:** spins the engine up until it can run by itself.
+
+## subsystems.sensors
+**Sensors:** measure temperatures, pressures, speeds and shaking.
+
+## subsystems.fadec
+**Engine computer (FADEC):** turns the throttle into the right fuel flow and keeps the engine inside its limits.

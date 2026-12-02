@@ -14,3 +14,6 @@ TSFC = m_dot_f/F is the cost of thrust; in a static test it equals V6/(2 eta_th 
 
 ## meaning
 The fuel line delivers m_dot_f = {m_dot_f} kg/s, which releases Q_in = {Q_in} kW of heat. TSFC = {TSFC} kg/(N s) is the fuel burned per newton of thrust each second: the engine's operating-cost number. It depends on how efficiently the cycle turns that heat into jet kinetic energy (the thermal efficiency) and on how fast the jet is.
+
+## build
+Fuel flows from the tank through pumps, filters and a metering unit that the engine control computer (FADEC) commands; on the way, it also cools the engine oil in a fuel-oil heat exchanger. The nozzles at the end atomize it into the combustor.

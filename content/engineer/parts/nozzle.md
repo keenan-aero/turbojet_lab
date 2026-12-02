@@ -14,3 +14,6 @@ Everything upstream ends up as jet speed: F = m_dot_a[(1 + f) V6 - V0].
 
 ## meaning
 The nozzle expands the gas from P5 = {P5} kPa to ambient pressure, turning its enthalpy drop (T5 = {T5} K to T6 = {T6} K) into a jet speed of V6 = {V6} m/s. Thrust is the air flow times the speed it gains, so everything upstream (pressure ratio, T4, the component efficiencies) ends up here as V6. A less efficient nozzle leaves the gas hotter and slower.
+
+## build
+The nozzle and exhaust duct are nickel-alloy or titanium sheet structures, welded and formed to keep their shape while hot. Engines with afterburners use variable nozzles with movable flaps.

@@ -20,3 +20,6 @@ More fuel makes the gas hotter. Hotter gas carries more energy into the nozzle, 
 
 ## key_idea
 The fuel flow decides how hot the engine runs, how much thrust it makes and what each hour costs.
+
+## build
+Pumps, filters and a fuel-metering unit controlled by the engine computer feed the fuel to the combustor's nozzles. The fuel also cools the engine oil on its way.

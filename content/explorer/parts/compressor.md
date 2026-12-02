@@ -59,3 +59,6 @@ Not quite. Think of the warm bike pump. Squeezing makes the air hotter.
 
 ## key_idea
 Squeezing air makes it hot. The Squeezer gets the air ready for the fire.
+
+## build
+The Squeezer's front blades are made of titanium. It is a strong and light metal.

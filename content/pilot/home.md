@@ -44,3 +44,9 @@ Failure Simulator
 
 ## card.failure_simulator.text
 Run the engine, inject a problem and watch the readings and warnings change.
+
+## card.budget.title
+Budget Engine
+
+## card.budget.text
+Better parts cost more. Choose blades, quality and stages, and see the thrust, fuel cost and build cost.

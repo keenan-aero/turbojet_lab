@@ -228,3 +228,9 @@ Everything up to the turbine exit was unchanged. A damaged nozzle turns less of 
 
 ## what_went_wrong.new
 New engine
+
+## budget.title
+Budget Engine
+
+## budget.tagline
+Build an engine strong enough for the job without going over budget.

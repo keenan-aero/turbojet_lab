@@ -20,3 +20,6 @@ The blades do work on the air. That work goes into the air's energy, so its temp
 
 ## key_idea
 Squeezing air takes power and heats it; the turbine has to pay that power back.
+
+## build
+The blades are forged and then machined very precisely; in many modern engines a whole row of blades and its disk are made as one piece.

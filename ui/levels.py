@@ -73,6 +73,7 @@ PAGES = {
         PageSpec("failures", "ui/pages/failure_modes.py", "Failure Modes", ":material/report:", "failures"),
         PageSpec("failure_simulator", "ui/pages/failure_simulator.py", "Failure Simulator", ":material/science:",
                  "simulator"),
+        PageSpec("budget", "ui/pages/budget.py", "Budget Engine", ":material/savings:", "budget"),
         PageSpec("comparison", "ui/pages/comparison.py", "Comparison Lab", ":material/compare_arrows:", "comparison"),
         PageSpec("theory", "ui/pages/theory.py", "Theory & Assumptions", ":material/menu_book:", "theory"),
         PageSpec("validation", "ui/pages/validation.py", "Validation", ":material/verified:", "validation"),
@@ -81,11 +82,11 @@ PAGES = {
 }
 LEVEL_PAGES = {
     EXPLORER: ("home", "explorer_engine", "part", "explorer_missions", "failures", "glossary"),
-    PILOT: ("home", "pilot_engine", "part", "pilot_missions", "failures", "failure_simulator", "glossary"),
-    ENGINEER: ("home", "free_play", "part", "missions", "failures", "failure_simulator", "comparison", "theory",
-               "validation", "glossary"),
+    PILOT: ("home", "pilot_engine", "part", "pilot_missions", "failures", "failure_simulator", "budget", "glossary"),
+    ENGINEER: ("home", "free_play", "part", "missions", "failures", "failure_simulator", "budget", "comparison",
+               "theory", "validation", "glossary"),
 }
-ENGINEER_MENU_CARDS = ("free_play", "missions", "failures", "failure_simulator", "comparison", "theory",
+ENGINEER_MENU_CARDS = ("free_play", "missions", "failures", "failure_simulator", "budget", "comparison", "theory",
                        "validation")  # SPEC 8.1 plus Phase 10
 
 
