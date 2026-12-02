@@ -82,7 +82,8 @@ class LabState:
     """Everything the lab shows for one setting (temperatures K, pressures kPa, flows kg/s).
 
     Profiles are tuples over x, the position along the liner (0 = dome, 1 = exit).
-    T4, result, thrust and tsfc are None after a flameout.
+    T4 and result are None after a flameout; thrust and tsfc are None after a flameout and
+    whenever the cycle has no valid value (for example deep in the lean band).
     """
 
     settings: LabSettings
@@ -117,6 +118,11 @@ class LabState:
     flame_end: float  # x where the visible flame ends
     flags: tuple  # EngineWarning records, most severe first
     table_clamped: bool
+
+
+def _finite(value):
+    """Return a number, or None when the cycle has no valid value (NaN or infinity)."""
+    return value if value is not None and math.isfinite(value) else None
 
 
 # --- The energy balance and its inverse -------------------------------------------------------
@@ -301,7 +307,8 @@ def evaluate(settings):
     return LabState(
         settings=settings, T3=T3, P3=P3, P4=P4, rho3=rho3, f=f, phi_overall=phi_o, phi_primary=phi_p,
         phi_intermediate=phi_i, efficiency_factor=factor, eta_b=eta_b, flameout=False, T4=T4, result=result,
-        thrust=result.performance.thrust, tsfc=result.performance.tsfc_g_per_kN_s, x=x, air_admitted=admitted,
+        thrust=_finite(result.performance.thrust), tsfc=_finite(result.performance.tsfc_g_per_kN_s), x=x,
+        air_admitted=admitted,
         T_profile=tuple(T_profile), T_primary=T_primary, T_primary_constant_cp=T_primary_cp,
         T_intermediate=gas_temperature(p + settings.intermediate), T_peak=T_profile[peak], x_peak=x[peak],
         T_eq_exit=T_eq_exit, delta=delta, T_exit_energy=T_exit_energy, heat_by_zone=heat, jet_speed=jet_speed,

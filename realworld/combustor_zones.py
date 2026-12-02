@@ -89,3 +89,11 @@ def flame_temperature(far, T_air, P_kPa):
 def in_table(far, T_air, P_kPa):
     """Return True when a flame-temperature lookup needs no clamping."""
     return flame_table.in_range(far / flame_table.F_ST, T_air, P_kPa / ATM_KPA)
+
+# Hole rows of the drawing (ILLUSTRATIVE positions along the liner, inside the zones above)
+HOLE_ROWS = {
+    "primary": (0.20,),
+    "intermediate": (0.36, 0.48),
+    "dilution": (0.66, 0.78),
+    "cooling": (0.08, 0.27, 0.57, 0.88),  # wall-cooling slots (their air is part of the intermediate share)
+}

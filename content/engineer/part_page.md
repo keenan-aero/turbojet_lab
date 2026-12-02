@@ -20,6 +20,9 @@ Components
 ## map_caption
 Click another component to jump to it. The live panel shows the inlet and outlet states during the playback.
 
+## engine.lab
+Open the Combustor Lab →
+
 ## previous
 ← {name}
 

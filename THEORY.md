@@ -100,6 +100,16 @@ The heat added up over the zones is always $\dot m_f\,\eta_b\,\mathrm{LHV}$, and
 - The cycle's own checks still apply: f above stoichiometric, and T4 above the blade limit (overtemperature).
 - The soot in the drawing is qualitative; the lab computes no smoke number.
 
+### What the animation shows (and what it does not compute)
+
+The cross-section only plays model states. A control change sends 12 complete model evaluations from the old setting to the new one, and "Go lean" and "Go rich" send 40. Every number printed on the drawing comes from one of those states. The motion follows the model:
+- **Air particles:** speeds scale with the volume flow $\dot m/\rho_3$ and with continuity through the drawn passages.
+- **Hole jets:** speed scales with $\sqrt{2\Delta P/\rho_3}$, and there are no jets at zero loss.
+- **Fuel spray:** density scales with the fuel flow, and a share 1 − (efficiency factor) of the droplets passes through unburned.
+- **Flame:** it reaches the model's flame length and takes its colors from the model's temperature profile.
+
+The drawing's proportions and hole positions are illustrative, and the soot is qualitative.
+
 ### What the lab does not model
 
 - **Pattern factor:** the hot streaks at the exit, (T_max − T4)/(T4 − T3). A one-dimensional zone model has a perfectly mixed exit, so the pattern factor needs a sourced correlation and combustor geometry the lab doesn't invent. It is explained but not computed.

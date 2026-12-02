@@ -61,7 +61,7 @@ def show(kind, payload, key, on_event=None):
     """Draw the component.
 
     Inputs:
-        kind: "engine", "slots" or "speak".
+        kind: "engine", "slots", "speak" or "combustor".
         payload: JSON-serializable dict for that kind.
         key: stable widget key (keeps the same frame alive across reruns).
         on_event: function(event) called once per browser event, before the rerun
