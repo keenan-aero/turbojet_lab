@@ -8,3 +8,9 @@ Stagnation temperature is conserved, so T2 depends only on V0; the diffuser effi
 
 ## limits
 The model sets no limit on the diffuser. Real inlets limit the flow distortion delivered to the compressor and must keep a stable shock system at supersonic speeds; neither is modeled.
+
+## key_idea
+Ram compression is free pressure: the diffuser turns flight kinetic energy into pressure ahead of the compressor.
+
+## meaning
+In flight the diffuser converts the incoming air's kinetic energy into pressure before the compressor sees it: at V0 = {V0} m/s it delivers P2 = {P2} kPa from P0 = {P0} kPa. Every kilopascal it recovers is pressure the compressor does not have to make, so a good diffuser raises the whole cycle's pressure ratio for free, and a lossy one (lower eta_d) gives part of the ram rise away. In a static test (V0 = 0) the diffuser does nothing: T2 = T0 and P2 = P0.

@@ -101,3 +101,6 @@ fuel
 
 ## engine.canvas_label
 A jet engine, cut open so you can see inside. Tap a part to look closer.
+
+## key_idea_title
+Key idea

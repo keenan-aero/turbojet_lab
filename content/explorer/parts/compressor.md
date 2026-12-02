@@ -56,3 +56,6 @@ Yes! Squeezed air gets hot, even before the fire.
 
 ## quiz.wrong
 Not quite. Think of the warm bike pump. Squeezing makes the air hotter.
+
+## key_idea
+Squeezing air makes it hot. The Squeezer gets the air ready for the fire.

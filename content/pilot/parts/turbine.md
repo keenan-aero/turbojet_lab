@@ -17,3 +17,6 @@ Why doesn't the turbine take all the energy?
 
 ## why
 In a turbojet the turbine only has to drive the compressor. Whatever energy is left in the gas after the turbine goes to the nozzle, where it becomes the fast jet that makes thrust. A turbine that took more would leave less for the jet.
+
+## key_idea
+The turbine takes only what the compressor needs; the rest of the gas's energy goes to the jet.

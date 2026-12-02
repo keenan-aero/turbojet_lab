@@ -56,3 +56,6 @@ Yes! The hot gas spins it, like wind on a pinwheel.
 
 ## quiz.wrong
 Not quite. The hot gas from the Fire Room spins it.
+
+## key_idea
+The hot gas spins the Pinwheel, and the Pinwheel turns the Squeezer.

@@ -72,3 +72,6 @@ Yes! The energy is stored in the fuel.
 
 ## quiz.wrong
 Not quite. The energy is stored in the fuel, and burning lets it out.
+
+## key_idea
+Fuel is stored energy. No fuel means no fire and no push.

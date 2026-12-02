@@ -115,3 +115,15 @@ m_dot_f eta_b LHV
 
 ## engine.jet_label
 Jet kinetic energy
+
+## key_idea_title
+Key idea
+
+## what_does_title
+What it does
+
+## variables_title
+Variables
+
+## meaning_title
+What this means for the engine

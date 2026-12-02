@@ -17,3 +17,6 @@ Why does more fuel mean more thrust?
 
 ## why
 More fuel makes the gas hotter. Hotter gas carries more energy into the nozzle, so the jet is faster and the thrust higher. But the extra fuel costs money and makes more CO₂, and the turbine limits how hot the gas can get.
+
+## key_idea
+The fuel flow decides how hot the engine runs, how much thrust it makes and what each hour costs.

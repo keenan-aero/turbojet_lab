@@ -17,3 +17,6 @@ Why is there a limit on how hot the gas can get?
 
 ## why
 More fuel means hotter gas and more thrust, but the gas goes straight into the turbine. Turbine blades lose strength when they get hot, so the engine is limited to a maximum turbine inlet temperature. In this lab the limit is {limit}.
+
+## key_idea
+The turbine inlet temperature is the engine's real throttle: more fuel, hotter gas, more thrust, up to the blade limit.

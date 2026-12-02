@@ -17,3 +17,6 @@ Why does the compressor need the turbine at all?
 
 ## why
 Squeezing air takes a lot of work: in this engine, about {power} kW at the current settings. The turbine supplies it by taking energy from the hot gas. That is why only part of the fuel's energy ends up in the jet.
+
+## key_idea
+The shaft links the turbine and the compressor, so they always turn together.
