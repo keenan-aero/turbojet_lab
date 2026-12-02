@@ -315,7 +315,8 @@ def settle(app):
 def test_mission_select_lists_every_mission_with_its_status(app):
     assert not app.exception
     expected = [f"{x.number}. {x.title}" for x in m.MISSIONS] + ["7. Predict Then Verify",  # SPEC 15.5
-                                                                 "8. Timed Failure Diagnosis"]  # 14.8
+                                                                 "8. Timed Failure Diagnosis",  # 14.8
+                                                                 "9. Budget Engine mission"]  # 14.7.3
     assert [header.value for header in app.subheader] == expected
     assert sum("NOT ATTEMPTED" in item.value for item in app.info) == len(expected)
 

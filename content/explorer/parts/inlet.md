@@ -59,3 +59,6 @@ Not quite. Up high the air is thin, so each gulp holds less air.
 
 ## key_idea
 An engine needs lots of air. The Air Scoop guides it in smoothly.
+
+## build
+The Air Scoop is made of light metal and strong plastic panels.

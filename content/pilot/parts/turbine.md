@@ -20,3 +20,6 @@ In a turbojet the turbine only has to drive the compressor. Whatever energy is l
 
 ## key_idea
 The turbine takes only what the compressor needs; the rest of the gas's energy goes to the jet.
+
+## build
+Each blade is cast in a ceramic mould and its cooling holes are drilled by laser. They are among the most expensive parts of an engine.

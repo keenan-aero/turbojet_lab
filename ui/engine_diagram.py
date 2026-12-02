@@ -474,7 +474,7 @@ def explore_name(key, level):
     return content.fill(content.section("part_page", "explore_name", level), {"name": name[:1].lower() + name[1:]})
 
 
-def interaction(level, mode="full", focus=None, done=(), shown=None, values=None):
+def interaction(level, mode="full", focus=None, done=(), shown=None, values=None, exploded=False):
     """Describe the interactive parts for the component (SPEC 15.2).
 
     Inputs:
@@ -485,6 +485,7 @@ def interaction(level, mode="full", focus=None, done=(), shown=None, values=None
         done: parts drawn with a "done" outline (Follow the Air).
         shown: the parts that react to the pointer (default: all of them).
         values: numbers the part summaries quote ({r_p}).
+        exploded: draw the parts slid apart along the axis (SPEC 14.7.2).
     Output:
         Dict with mode, focus, done, the parts ({name, real, summary, explore_name,
         station_in, station_out}), the fuel-flow unit and the words of the panels.
@@ -506,6 +507,7 @@ def interaction(level, mode="full", focus=None, done=(), shown=None, values=None
         }
     return {
         "mode": mode if mode in MODES else "full",
+        "exploded": bool(exploded),
         "focus": parts.valid_part(focus),
         "done": [key for key in done if key in parts.PARTS],
         "order": list(keys),

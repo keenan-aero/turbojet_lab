@@ -112,6 +112,11 @@ def page_values(part_key, design, throttle, level):
         "f_stoich": f"{F_STOICHIOMETRIC}",
         "caution": f"{T_BLADE_CAUTION_MARGIN:.0f}",
         "T_blade": f"{design.T_blade_limit:.0f}",
+        # What it takes to build (SPEC 14.7.2), from realworld/data.py
+        "nozzle_parts": f"{realworld.value('leap_nozzle_parts'):.0f}",
+        "nozzle_lighter": f"{100 * realworld.value('leap_nozzle_weight_saving'):.0f}",
+        "nozzle_durable": f"{realworld.value('leap_nozzle_durability'):.0f}",
+        "blade_cost": f"{100 * realworld.value('gas_turbine_blade_cost_share'):.0f}",
     })
     if part_key == "compressor":
         thrust = part_demos.what_if(design, PERCENT, "r_p", 1.0)["thrust"]
@@ -356,6 +361,8 @@ def render_explorer(part_key, design, throttle):
         throat = DEMOS[part_key](design, text)
         if part_key != "nozzle" or throat:
             st.caption(content.plain(text["demo.note"], values))
+    st.subheader(words["build_title"])
+    st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
     st.subheader(words["missing_title"])
     st.markdown(content.render(text["missing"], level, values), unsafe_allow_html=True)
     _render_quiz(part_key, text, words)
@@ -401,8 +408,9 @@ def render_pilot(part_key, design, throttle, fuel_price):
             columns[1].metric("Fuel mass flow", f"{result.m_dot_f:.3f} kg/s")
             columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, fuel_price):,.0f}/h")
             columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h")
-    st.subheader(words["materials_title"])
+    st.subheader(words["build_title"])
     st.markdown(content.render(text["materials"], level, values), unsafe_allow_html=True)
+    st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
     st.subheader(words["wrong_title"])
     st.markdown(content.render(text["wrong"], level, values), unsafe_allow_html=True)
     with st.expander(text["why.title"], icon=":material/help:"):
@@ -484,6 +492,20 @@ def _render_limits(part, result, text, words, values):
         show(warning.message, icon=":material/warning:")
 
 
+BUILD_SOURCES = {  # the sourced numbers each Engineer build section quotes (realworld/data.py)
+    "combustor": ("leap_nozzle_parts", "leap_nozzle_weight_saving", "leap_nozzle_durability"),
+    "turbine": ("gas_turbine_blade_cost_share",),
+}
+
+
+def _build_sources(part_key):
+    """The citations under a build section (or the note that it states general engineering practice)."""
+    keys = BUILD_SOURCES.get(part_key, ())
+    if not keys:
+        return "General engineering practice; no figures quoted."
+    return " ".join(realworld.citation(key) for key in keys)
+
+
 def render_engineer(part_key, design, throttle):
     """The Engineer part page body (SPEC 15.3)."""
     level = "engineer"
@@ -520,6 +542,9 @@ def render_engineer(part_key, design, throttle):
     st.subheader(words["ts_title"])
     highlight = part.component or {"fuel_line": "combustor"}.get(part_key)
     theme.show_plotly(plots.ts_diagram(result, highlight=highlight), key=f"part_ts_{part_key}")
+    st.subheader(words["build_title"])
+    st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
+    st.caption(_build_sources(part_key))
     _render_limits(part, result, text, words, values)
 
 

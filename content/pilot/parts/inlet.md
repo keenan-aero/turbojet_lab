@@ -20,3 +20,6 @@ Energy is conserved. Fast-moving air carries kinetic energy. When the inlet slow
 
 ## key_idea
 In flight, slowing the incoming air raises its pressure before the compressor even starts.
+
+## build
+Its panels are formed and joined much like the aircraft's skin, and its front lip is often heated so ice cannot build up.

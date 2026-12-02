@@ -282,3 +282,20 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Tests:** 1068 passed, 1 skipped on both versions. New contract tests in `test_live_charts.py`: the target is the final keyframe and equals the settled run_cycle.
 - **Browser:** 1.67 (throttle change gives ghost true; replay at 0.6 s, progress 0.24; 0.5x slows it) and 1.44 (replay, then mid-trace progress 0.40 with 24 of 60 segments, then 1.0). Screenshot: `screenshots/phase-combustor/09_ts_mid_trace.png`.
 - **Section 16 must tier is complete** (C1-C4). Remaining: B1, R1, P9, T1 (when the example arrives), P11.
+
+### Phase 10, step B1: build and budget (2026-12-02, branch `build-and-budget`)
+- **Exploded view:**
+  - `engine_diagram.js`: `EXPLODE_OFFSETS`, an animated `explodeAmount()` kept in `TC_KEEP.explode`, each section drawn clipped and translated, the shaft whole.
+  - Plume, particles and station badges are hidden while exploded; `partAt`, `partRects` and the section labels follow the offsets; `__engine.explode` is exposed.
+  - Python: `interaction(..., exploded)`; `engine_view.render_exploded_toggle()` (key `tc_exploded`, shared by the three engine pages, drawn before the engine) and `render_subsystems()`.
+- **How it's built:**
+  - `build` sections in all 21 part files. Pilot shows its existing `materials` text plus a manufacturing-only `build` paragraph.
+  - Sourced numbers in `realworld/data.py`: `leap_nozzle_parts`, `leap_nozzle_weight_saving`, `leap_nozzle_durability` (GE Reports, manufacturer claims) and `gas_turbine_blade_cost_share` (Thunder Said Energy, industrial).
+  - Engineer build sections cite them through `part_view.BUILD_SOURCES`.
+- **Budget Engine:**
+  - `realworld/budget.py`: options, `design_for` (T4 = limit - 50 K), `build_cost`, `hourly_fuel_cost` (same formula as `ui.units`; tested).
+  - `game/budget_missions.py`: TARGETS, evaluate, check, start_choices, solutions.
+  - `ui/budget_view.py`: the page, the Engineer card 9 mission, and the mission view shared with Pilot.
+  - New page `budget` (Pilot and Engineer menus; home cards); Pilot mission `budget`; Explorer mission `pick_parts`.
+- **Tests:** 1097 passed, 1 skipped on both versions. New: `tests/test_budget.py` (unique solutions, failing starts, the outcome uses the cycle, page and missions through AppTest, build sections and sources, the exploded flag and toggle). Select-screen tests list the new cards.
+- **Browser (1.67 and 1.44):** the exploded toggle reaches explode = 1, a click on the shifted turbine focuses it, the subsystems panel shows, both budget pages and the turbine build section render, and Pick Your Parts passes with single crystal; zero exceptions; 390 px no horizontal scroll. Screenshots: `screenshots/phase10/b01-b04`.

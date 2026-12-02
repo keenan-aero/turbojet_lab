@@ -33,9 +33,11 @@ show_ts = st.toggle(words["engineer_view.label"], key="pilot_engineer_view")
 if show_ts:
     st.markdown(content.render(words["engineer_view.help"], LEVEL), unsafe_allow_html=True)
 panels = engine_diagram.panel_list(LEVEL, show=("ts",) if show_ts else ())
+engine_view.render_exploded_toggle(LEVEL)
 engine_view.render_engine_component(bench, design, throttle, running, level=LEVEL, panels=panels, tau=tau,
                                     fuel_price=price, key="engine_pilot")
 engine_view.render_part_picker(LEVEL, "pilot", design)
+engine_view.render_subsystems(LEVEL)
 
 if not running:
     st.info(words["stopped"], icon=":material/power_settings_new:")

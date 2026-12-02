@@ -20,3 +20,6 @@ The gas enters the nozzle with high pressure and temperature. As it expands, tha
 
 ## key_idea
 Thrust comes from speeding the air up: the faster the jet, the bigger the push.
+
+## build
+It is formed from heat-resistant metal sheet and welded so it keeps its shape when hot.

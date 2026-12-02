@@ -32,3 +32,6 @@ Seven failure modes at full depth: causes, signatures in the data, prevention, a
 
 ## card.failure_simulator
 Inject a bird strike, a fuel-control fault, a flameout or fuel starvation into a running engine and read the consequences.
+
+## card.budget
+Technology choices against build cost (illustrative index) and fuel cost, with every combination's tradeoff.

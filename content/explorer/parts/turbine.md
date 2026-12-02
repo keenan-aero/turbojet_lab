@@ -59,3 +59,6 @@ Not quite. The hot gas from the Fire Room spins it.
 
 ## key_idea
 The hot gas spins the Pinwheel, and the Pinwheel turns the Squeezer.
+
+## build
+The Pinwheel's blades are grown as one big metal crystal. Cool air flows inside them.

@@ -85,6 +85,9 @@ window.TC_MODULES.engine = function () {
   var DIM_ALPHA = 0.64; // -, how strongly the other parts are dimmed
   var NARROW_PANEL = 640; // px, below this frame width the focus panel sits under the drawing
   var PANEL_REFRESH_MS = 200; // ms, how often the focus panel's readings are rewritten
+  // Exploded view (SPEC 14.7.2): each section slides along the axis by this much [design px]
+  var EXPLODE_OFFSETS = { inlet: -84, compressor: -42, combustor: 0, turbine: 42, nozzle: 84 };
+  var EXPLODE_SECONDS = 0.6; // s, the parts slide apart (or together) in this time
 
   // --- Animation scales ---------------------------------------------------------------
   var PX_PER_MPS = 0.25; // particle speed per m/s of real gas speed
@@ -727,7 +730,7 @@ window.TC_MODULES.engine = function () {
     context.textAlign = "center";
     SECTION_LABELS.forEach(function (label) {
       var words = VOCAB.sections[label[0]] || { name: label[0], real: "" };
-      var x = (label[1] - view.cx) * view.z + DESIGN_W / 2;
+      var x = (label[1] + explodeShift(label[0]) - view.cx) * view.z + DESIGN_W / 2;
       if (x < 20 || x > DESIGN_W - 20) return;
       if (view.z > 1.02 && focusPart !== label[0]) return;
       if (words.real) {
@@ -814,11 +817,25 @@ window.TC_MODULES.engine = function () {
     context.fillText(UI.words.fuel_tag || "fuel", FUEL_TAG[0] + FUEL_TAG[2] / 2, FUEL_TAG[1] + 12);
   }
 
+  // --- Exploded view (SPEC 14.7.2) ------------------------------------------------------------------
+  var explodeAnimation = { from: KEEP.explode || 0, to: UI.exploded ? 1 : 0, start: performance.now() };
+
+  function explodeAmount() {
+    var w = TC.ease(clamp((performance.now() - explodeAnimation.start) / 1000 / EXPLODE_SECONDS, 0, 1));
+    var value = explodeAnimation.from + w * (explodeAnimation.to - explodeAnimation.from);
+    KEEP.explode = value;
+    return value;
+  }
+
+  function explodeShift(part) {
+    return (EXPLODE_OFFSETS[part] || 0) * explodeAmount();
+  }
+
   // --- Part regions, zoom and dimming --------------------------------------------------------------
   function partRects(part) {
     if (PART_SPANS[part]) {
       var span = PART_SPANS[part];
-      return [[span[0], AXIS - 140, span[1] - span[0], 280]];
+      return [[span[0] + explodeShift(part), AXIS - 140, span[1] - span[0], 280]];
     }
     if (part === "shaft") return [[SHAFT_X0 - 4, AXIS - SHAFT_HALF - 5, SHAFT_X1 - SHAFT_X0 + 8, 2 * SHAFT_HALF + 10]];
     if (part === "fuel_line") {
@@ -842,8 +859,9 @@ window.TC_MODULES.engine = function () {
     var names = Object.keys(PART_SPANS);
     for (var k = 0; k < names.length; k++) {
       var span = PART_SPANS[names[k]];
-      if (!known[names[k]] || x < span[0] || x >= span[1]) continue;
-      if (Math.abs(y - AXIS) <= casingRadius(clamp(x, 22, 880)) + CASING_THICKNESS + 8) return names[k];
+      var local = x - explodeShift(names[k]); // where the point sits in the part's unshifted drawing
+      if (!known[names[k]] || local < span[0] || local >= span[1]) continue;
+      if (Math.abs(y - AXIS) <= casingRadius(clamp(local, 22, 880)) + CASING_THICKNESS + 8) return names[k];
     }
     return null;
   }
@@ -941,23 +959,53 @@ window.TC_MODULES.engine = function () {
     context.clearRect(0, 0, DESIGN_W, ENGINE_H);
     context.setTransform(base * view.z, 0, 0, base * view.z, base * (DESIGN_W / 2 - view.cx * view.z),
       base * (ENGINE_H / 2 - view.cy * view.z));
-    if (DATA.running) drawPlume(context, sample, time);
-    drawGas(context, sample, DATA.running);
-    if (DATA.running) drawGlow(context, sample, time);
-    drawStationPlanes(context);
-    if (DATA.running) drawParticles(context, plumeLength(sample));
-    COMPRESSOR_ROTORS.forEach(function (x) {
-      drawBladeRow(context, x, rotation, true);
-      drawBladeRow(context, x + STAGE_GAP, 0, false);
-    });
-    TURBINE_STATORS.forEach(function (x) {
-      drawBladeRow(context, x, 0, false);
-      drawBladeRow(context, x + STAGE_GAP, rotation, true);
-    });
-    drawCombustorCans(context);
-    drawHub(context);
-    drawShaft(context, rotation);
-    drawCasing(context);
+    var exploded = explodeAmount();
+    function drawSections() { // everything that belongs to one section of the engine
+      drawGas(context, sample, DATA.running);
+      if (DATA.running) drawGlow(context, sample, time);
+      COMPRESSOR_ROTORS.forEach(function (x) {
+        drawBladeRow(context, x, rotation, true);
+        drawBladeRow(context, x + STAGE_GAP, 0, false);
+      });
+      TURBINE_STATORS.forEach(function (x) {
+        drawBladeRow(context, x, 0, false);
+        drawBladeRow(context, x + STAGE_GAP, rotation, true);
+      });
+      drawCombustorCans(context);
+      drawHub(context);
+      drawCasing(context);
+    }
+    if (exploded < 0.001) {
+      if (DATA.running) drawPlume(context, sample, time);
+      drawGas(context, sample, DATA.running);
+      if (DATA.running) drawGlow(context, sample, time);
+      drawStationPlanes(context);
+      if (DATA.running) drawParticles(context, plumeLength(sample));
+      COMPRESSOR_ROTORS.forEach(function (x) {
+        drawBladeRow(context, x, rotation, true);
+        drawBladeRow(context, x + STAGE_GAP, 0, false);
+      });
+      TURBINE_STATORS.forEach(function (x) {
+        drawBladeRow(context, x, 0, false);
+        drawBladeRow(context, x + STAGE_GAP, rotation, true);
+      });
+      drawCombustorCans(context);
+      drawHub(context);
+      drawShaft(context, rotation);
+      drawCasing(context);
+    } else { // exploded: each section drawn on its own, slid along the axis
+      Object.keys(PART_SPANS).forEach(function (part) {
+        var span = PART_SPANS[part];
+        context.save();
+        context.translate(explodeShift(part), 0);
+        context.beginPath();
+        context.rect(span[0], -ENGINE_H, span[1] - span[0], 3 * ENGINE_H);
+        context.clip();
+        drawSections();
+        context.restore();
+      });
+      drawShaft(context, rotation); // the shaft stays whole: it runs through the hub of every rotating part
+    }
     drawFuelLine(context, sample, time);
     drawPartHighlights(context, view);
     context.setTransform(base, 0, 0, base, 0, 0);
@@ -1304,12 +1352,13 @@ window.TC_MODULES.engine = function () {
   var badgeView = null;
 
   function positionBadges(view) {
-    if (badgeView && sameView(badgeView, view)) return;
-    badgeView = view;
+    if (badgeView && sameView(badgeView, view) && badgeView.apart === (KEEP.explode || 0) > 0.05) return;
+    badgeView = { z: view.z, cx: view.cx, cy: view.cy, apart: (KEEP.explode || 0) > 0.05 };
+    var apart = (KEEP.explode || 0) > 0.05; // station badges belong to the assembled engine
     STATION_IDS.forEach(function (id) {
       var x = ((STATION_X[id] - view.cx) * view.z + DESIGN_W / 2) * scale;
       badges[id].style.left = x + "px";
-      badges[id].style.visibility = x < 8 || x > DESIGN_W * scale - 8 ? "hidden" : "visible";
+      badges[id].style.visibility = apart || x < 8 || x > DESIGN_W * scale - 8 ? "hidden" : "visible";
     });
   }
   window.addEventListener("resize", function () { badgeView = null; });
@@ -1382,6 +1431,7 @@ window.TC_MODULES.engine = function () {
     window.__engine = {
       t: t,
       frames: frames,
+      explode: KEEP.explode || 0,
       fps: fps,
       particles: particles.length,
       thrust: sample.thrust,

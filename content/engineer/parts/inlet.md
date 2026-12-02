@@ -14,3 +14,6 @@ Ram compression is free pressure: the diffuser turns flight kinetic energy into 
 
 ## meaning
 In flight the diffuser converts the incoming air's kinetic energy into pressure before the compressor sees it: at V0 = {V0} m/s it delivers P2 = {P2} kPa from P0 = {P0} kPa. Every kilopascal it recovers is pressure the compressor does not have to make, so a good diffuser raises the whole cycle's pressure ratio for free, and a lossy one (lower eta_d) gives part of the ram rise away. In a static test (V0 = 0) the diffuser does nothing: T2 = T0 and P2 = P0.
+
+## build
+The inlet duct and its lip are usually aluminium alloy or composite panels, shaped for smooth flow at every flight speed and angle. The lip is often heated with hot bleed air or electrically to keep ice from forming.

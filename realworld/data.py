@@ -260,6 +260,45 @@ DATA = {
              "turbine inlet temperature, assuming the blade cooling is unchanged, so metal and gas temperatures "
              "rise together.",
     ),
+    # --- What it takes to build an engine (SPEC 14.7.2; read 2026-12-01) ---------------------------------
+    "leap_nozzle_parts": SourcedValue(
+        label="parts welded and brazed together in the fuel nozzle tip that the LEAP engine 3D-prints as one",
+        value=20.0, low=20.0, high=20.0, units="parts",
+        source="GE Reports, World's First Plant to Print Jet Engine Nozzles in Mass Production (and related GE "
+               "Reports articles on the LEAP fuel nozzle)",
+        url="https://www.ge.com/news/reports/worlds-first-plant-to-print-jet-engine-nozzles-in", year=2014,
+        approximate=True,
+        note="Read on 2026-12-01: the tip had been \"more than 20\" parts welded and brazed together; additive "
+             "manufacturing prints it as one piece. Manufacturer claim (GE is part of CFM, the LEAP's maker).",
+    ),
+    "leap_nozzle_weight_saving": SourcedValue(
+        label="weight saved by the 3D-printed LEAP fuel nozzle tip compared with its predecessor",
+        value=0.25, low=0.25, high=0.25, units="-",
+        source="GE Reports articles on the LEAP fuel nozzle (2014-2017)",
+        url="https://www.ge.com/news/reports/worlds-first-plant-to-print-jet-engine-nozzles-in", year=2014,
+        approximate=True,
+        note="Read on 2026-12-01: 25 percent lighter than its predecessors, and more than five times as durable. "
+             "Manufacturer claim.",
+    ),
+    "leap_nozzle_durability": SourcedValue(
+        label="durability of the 3D-printed LEAP fuel nozzle tip relative to the previous design",
+        value=5.0, low=5.0, high=5.0, units="times",
+        source="GE Reports articles on the LEAP fuel nozzle (2014-2017)",
+        url="https://www.ge.com/news/reports/worlds-first-plant-to-print-jet-engine-nozzles-in", year=2014,
+        approximate=True,
+        note="Read on 2026-12-01: \"five times more durable than the previous model\". Manufacturer claim; a "
+             "Fortune article gives \"five times stronger\", a different measure.",
+    ),
+    "gas_turbine_blade_cost_share": SourcedValue(
+        label="share of an industrial gas turbine's cost that is in its blades",
+        value=0.30, low=0.30, high=0.30, units="-",
+        source="Thunder Said Energy, Gas turbines: cost breakdown by component (data file)",
+        url="https://thundersaidenergy.com/downloads/gas-turbine-breakdown-by-component/", year=2024,
+        approximate=True,
+        note="Read on 2026-12-01: blades are \"c30% of the total cost and c7% of the total mass\" of an industrial "
+             "gas turbine (an estimate). Aero-engine part costs are not public; the app quotes this as the closest "
+             "sourced figure, for an industrial machine, not a jet engine.",
+    ),
 }
 
 

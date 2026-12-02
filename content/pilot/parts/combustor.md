@@ -20,3 +20,6 @@ More fuel means hotter gas and more thrust, but the gas goes straight into the t
 
 ## key_idea
 The turbine inlet temperature is the engine's real throttle: more fuel, hotter gas, more thrust, up to the blade limit.
+
+## build
+Rows of small cooling holes are drilled into its walls. Some parts are now 3D-printed: one engine's fuel nozzle tip, once more than {nozzle_parts} welded parts, is printed as one piece and is {nozzle_lighter} % lighter (GE).

@@ -75,3 +75,6 @@ Not quite. The energy is stored in the fuel, and burning lets it out.
 
 ## key_idea
 Fuel is stored energy. No fuel means no fire and no push.
+
+## build
+Pumps push the fuel through the Fuel Pipe. A computer decides how much to send.

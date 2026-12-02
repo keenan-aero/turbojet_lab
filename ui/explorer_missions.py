@@ -12,15 +12,15 @@ from dataclasses import replace
 
 import streamlit as st
 
-from game import build_engine, explorer_missions
+from game import budget_missions, build_engine, explorer_missions
 from game.missions import steady_point
-from realworld import data, models
-from ui import (badges, content, controls, engine_diagram, engine_view, failure_view, guide, level_missions, levels,
-                mission_state, pictures, tc_component, theme, units)
+from realworld import budget, data, models
+from ui import (badges, budget_view, content, controls, engine_diagram, engine_view, failure_view, guide, level_missions,
+                levels, mission_state, pictures, tc_component, theme, units)
 from ui.state import MISSION
 
 LEVEL = levels.EXPLORER
-MISSIONS = ("build_engine", "follow_air", "first_flight", "dont_melt")
+MISSIONS = ("build_engine", "follow_air", "first_flight", "dont_melt", "pick_parts")
 PERCENT = 100.0
 N_PER_KN = 1000.0
 
@@ -28,6 +28,8 @@ BUILD = "tc_build"  # {"level", "round", "tray", "tries", "verdict", "seq", "sta
 FOLLOW = "tc_follow"  # {"done", "wrong", "message", "good"}
 FLIGHT = "tc_flight"  # {"result"}
 MELT = "tc_melt"  # {"result", "notice"}
+PICK = "tc_pick"  # {"choice", "outcome", "passed"}
+PICK_OPTIONS = ("cast_uncooled", "single_crystal", "single_crystal_tbc")
 MELT_FIRE_KEY = "melt_fire_c"  # the fire-size lever, in deg C
 KELVIN = 273.15  # K at 0 deg C
 
@@ -424,12 +426,71 @@ def render_melt():
     st.caption(w["dont_melt.why"])
 
 
+# --- Pick Your Parts (SPEC 14.7.3 and 14.8) ------------------------------------------------------------------------
+
+
+def set_up_pick():
+    st.session_state[PICK] = {"choice": None, "outcome": None, "passed": None}
+
+
+def _pick(key):
+    st.session_state.setdefault(PICK, {})
+    st.session_state[PICK].update(choice=key, outcome=None, passed=None)
+
+
+def _pick_choices(key):
+    return {"blades": key, "quality": "standard", "stages": "6"}
+
+
+def _test_pick():
+    state = st.session_state.setdefault(PICK, {"choice": None, "outcome": None, "passed": None})
+    if state.get("choice") is None:
+        state["passed"] = "none"
+        return
+    outcome = budget_missions.evaluate(budget_view.base_design(), _pick_choices(state["choice"]), units.default_fuel_price())
+    passed, _ = budget_missions.check(budget_missions.TARGETS["explorer"], outcome)
+    state.update(outcome=outcome, passed=passed)
+    level_missions.record(LEVEL, "pick_parts", passed, 3 if passed else 0)
+
+
+def render_pick():
+    w = words()
+    state = st.session_state.setdefault(PICK, {"choice": None, "outcome": None, "passed": None})
+    guide.say(content.render(w["pick_parts.guide"], LEVEL))
+    _speak(w["pick_parts.guide"] + " " + w["pick_parts.why"], "speak_pick")
+    for column, key in zip(st.columns(len(PICK_OPTIONS)), PICK_OPTIONS):
+        with column.container(border=True):
+            st.markdown(f"**{w[f'pick_parts.option.{key}']}**")
+            st.markdown(w[f"pick_parts.blurb.{key}"])
+            coins = budget.build_cost(_pick_choices(key))
+            st.caption(content.fill(w["pick_parts.coins"], {"coins": f"{coins:g}"}))
+            picked = state.get("choice") == key
+            st.button(w["pick_parts.picked"] if picked else w["pick_parts.pick"], key=f"pick_{key}", on_click=_pick,
+                      args=(key,), type="primary" if picked else "secondary", **theme.stretch_button())
+    st.button(w["pick_parts.test"], key="pick_test", type="primary", on_click=_test_pick,
+              **theme.button_icon(":material/rocket_launch:"))
+    if state.get("passed") == "none":
+        st.info(w["pick_parts.choose_first"], icon=":material/touch_app:")
+    elif state.get("outcome") is not None:
+        outcome = state["outcome"]
+        values = {"push": f"{outcome.thrust:.1f}", "coins": f"{outcome.cost:g}"}
+        if state["passed"]:
+            st.success(content.fill(w["pick_parts.done"], values), icon=":material/celebration:")
+            st.markdown(f"### {level_missions.stars_text(3)}")
+        elif outcome.thrust < budget_missions.TARGETS["explorer"].thrust:
+            st.info(content.fill(w["pick_parts.weak"], values), icon=":material/trending_up:")
+        else:
+            st.info(content.fill(w["pick_parts.costly"], values), icon=":material/savings:")
+    st.caption(w["pick_parts.why"])
+    st.caption(w["pick_parts.illustration"])
+
+
 # --- The page ----------------------------------------------------------------------------------------------------
 
 SET_UPS = {"build_engine": set_up_build, "follow_air": set_up_follow, "first_flight": set_up_flight,
-           "dont_melt": set_up_melt}
+           "dont_melt": set_up_melt, "pick_parts": set_up_pick}
 RENDER = {"build_engine": render_build, "follow_air": render_follow, "first_flight": render_flight,
-          "dont_melt": render_melt}
+          "dont_melt": render_melt, "pick_parts": render_pick}
 
 
 def render():

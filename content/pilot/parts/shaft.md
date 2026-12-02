@@ -20,3 +20,6 @@ Squeezing air takes a lot of work: in this engine, about {power} kW at the curre
 
 ## key_idea
 The shaft links the turbine and the compressor, so they always turn together.
+
+## build
+It is a hollow tube spinning in oiled bearings.

@@ -27,17 +27,18 @@ from game.missions import (
 from thermo import EngineInputs
 from thermo.constants import INPUT_RANGES
 from ui import content, controls, engine_diagram, engine_view, level_missions, levels, mission_state, mission_view
-from ui import parts, tc_component, theme
+from ui import budget_view, parts, tc_component, theme
 from ui.state import CONTROL_DEFAULTS, FREE_PLAY, INPUT_DEFAULTS, MISSION
 
 LEVEL = levels.PILOT
 GUIDED = ("takeoff", "hot_day", "cruise")
-MISSIONS = GUIDED + ("station_detective", "what_went_wrong")
+MISSIONS = GUIDED + ("station_detective", "what_went_wrong", "budget")
 HINTS = 2  # hints per mission
 GUIDED_STATE = "tc_pilot_guided"  # {"hints", "debrief", "notice"}
 DETECTIVE = "tc_detective"  # {"round", "design", "throttle", "deck", "marks", "seq", "hints"}
 WRONG = "tc_wrong"  # {"case", "answers", "done"}: What Went Wrong? (SPEC 14.8)
 WRONG_PICK = "wrong_pick"
+BUDGET = "tc_pilot_budget"  # (passed, message) of the latest check
 WRONG_POINTS = (100.0, 60.0, 30.0, 10.0)  # score for the right answer on the first, second, third, fourth try
 STATION_ROWS = (("2", "into the compressor"), ("3", "out of the compressor"), ("4", "into the turbine"),
                 ("5", "out of the turbine"), ("6", "leaving the nozzle"))
@@ -290,6 +291,7 @@ def render_wrong():
 SET_UPS = {key: (lambda key=key: _set_up_guided(key)) for key in GUIDED}
 SET_UPS["station_detective"] = set_up_detective
 SET_UPS["what_went_wrong"] = set_up_wrong
+SET_UPS["budget"] = lambda: st.session_state.update({BUDGET: None})
 
 
 def render():
@@ -304,5 +306,11 @@ def render():
         render_detective()
     elif key == "what_went_wrong":
         render_wrong()
+    elif key == "budget":
+        def on_result(passed, message, outcome):
+            st.session_state[BUDGET] = (passed, message)
+            level_missions.record(LEVEL, "budget", passed, score=100.0 if passed else 0.0)
+
+        budget_view.render_mission(LEVEL, on_result, st.session_state.get(BUDGET))
     else:
         render_guided(key)
