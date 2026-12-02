@@ -162,3 +162,11 @@ Examples:
 
 Each failure moves a different set of readings (tested).
 
+---
+
+## Reading the live T-s and P-v diagrams (SPEC 16.5)
+
+When a setting changes, the old cycle stays as a faint ghost and the new steady cycle is drawn the way it is drawn on a board: diffuser 0 → 2, compression 2 → 3, heat addition 3 → 4, expansion in the turbine 4 → 5 and in the nozzle 5 → 6. Each state and ideal point (3s, 5s, 6s) appears as the pen reaches it. The pen follows the model's own process paths, which are polytropic, with a constant-pressure combustor.
+
+While the engine spools up, hollow dots show where each station actually is at that moment. They move toward the drawn cycle and land on it when the engine settles. Use "Replay drawing" to watch it again; 0.5× is good for a lecture-style walk-through.
+

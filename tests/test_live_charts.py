@@ -244,3 +244,29 @@ def test_pilot_recorder_and_charts_use_celsius():
     assert T4["offset"] == -273.15 and T4["range"][0] % 100 == 0
     assert engine_diagram.chart_units("pilot")["T"]["label"] == "\u00b0C"
     assert engine_diagram.chart_units("engineer")["T"] == {"scale": 1.0, "offset": 0.0, "label": "K"}
+
+
+# --- Point-to-point drawing (SPEC 16.5) ----------------------------------------------------------------
+
+
+def test_cycle_diagrams_are_traced_point_to_point():
+    charts = (engine_diagram.SCRIPT_DIR / "live_charts.js").read_text(encoding="ascii")
+    engine = (engine_diagram.SCRIPT_DIR / "engine_diagram.js").read_text(encoding="ascii")
+    # the engine passes the steady state the playback ends on; the charts trace that cycle
+    assert "sampleAt(SAMPLES, DATA.cycle, DATA.t_end)" in engine and "target: TARGET" in engine
+    assert "updateTrace(info.target)" in charts
+    # processes in air order, each state appearing as the pen reaches it
+    assert 'var STATION_AT = { "0": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 5 }' in charts
+    assert '"diffuser", "compressor", "combustor", "turbine", "nozzle"' in charts
+    # ghost, replay, speeds, reduced motion and the browser-check hook
+    for needle in ("trace.ghost", "replayTrace", "TRACE_SPEEDS = [0.5, 1, 2]", "prefers-reduced-motion", "state.trace"):
+        assert needle in charts, needle
+
+
+def test_the_traced_target_is_the_steady_point(spool_up):
+    design, transient, _, samples, cycle = spool_up
+    last = cycle["index"][-1]
+    assert last == len(samples["t"]) - 1  # the final keyframe is the end of the playback
+    steady = run_cycle(quasi_steady_inputs(design, design.T4))  # full throttle, settled
+    assert samples["stations"]["4"]["T"][last] == pytest.approx(steady.stations["4"].T, rel=1e-12)
+    assert cycle["paths"]["turbine"]["T"][-1][-1] == pytest.approx(steady.stations["5"].T, abs=0.006)  # 0.01 K rounding

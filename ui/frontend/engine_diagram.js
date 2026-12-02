@@ -1339,6 +1339,9 @@ window.TC_MODULES.engine = function () {
   })();
 
   if (window.LiveCharts) window.LiveCharts.init(document.getElementById("charts"));
+  // The steady state the playback ends on (an exact run_cycle state): the cycle the charts draw
+  // point to point (SPEC 16.5), while the playback state moves toward it.
+  var TARGET = DATA.running ? sampleAt(SAMPLES, DATA.cycle, DATA.t_end) : null;
 
   function frame(now) {
     if (MOUNT !== window.TC_MOUNT) return; // a newer payload has been mounted
@@ -1364,6 +1367,7 @@ window.TC_MODULES.engine = function () {
         recorded: DATA.running ? sampleAt(SAMPLES, DATA.cycle, t) : null,
         t: t,
         tween: tweenWeight(),
+        target: TARGET,
         elapsed: (now - loadTime) / 1000,
         playing: DATA.running && !DATA.paused && t < DATA.t_end,
       });
