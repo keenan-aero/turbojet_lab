@@ -23,7 +23,7 @@ from thermo import EngineInputs, run_cycle
 from thermo.checks import SEVERITY_CAUTION, SEVERITY_CRITICAL
 from thermo.constants import SCRIPTED_DURATION, SCRIPTED_THROTTLE_SCHEDULE
 from thermo.dynamics import simulate_rk45
-from ui import content, engine_diagram, live_data, parts, plots, recorder, spool, theme
+from ui import content, engine_diagram, failure_view, live_data, parts, plots, recorder, spool, theme
 from ui.operating import operating_inputs
 
 SEVERITY_ORDER = {SEVERITY_CRITICAL: 0, SEVERITY_CAUTION: 1}
@@ -358,6 +358,7 @@ def render_operating_point(design, throttle, running, show_components=True, show
     render_warnings(result)
     if not computable:
         return result
+    failure_view.render_blade_meter(result, "engineer")
 
     st.subheader("Performance")
     _render_metrics(result)

@@ -178,7 +178,10 @@ def test_main_menu_lists_every_mode(app):
     app.button(key="pick_engineer").click().run()
     assert not app.exception
     assert [title.value for title in app.title] == ["Jet Engine Test Cell"]
-    assert len(app.subheader) == len(PAGES)
+    from ui.levels import ENGINEER_MENU_CARDS  # Phase 10 adds Failure Modes and the Failure Simulator
+
+    assert len(app.subheader) == len(ENGINEER_MENU_CARDS)
+    assert set(PAGES) <= set(ENGINEER_MENU_CARDS)
 
 
 @pytest.mark.parametrize("page", PAGES)

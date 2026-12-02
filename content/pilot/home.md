@@ -32,3 +32,15 @@ Every term in plain language, with the engineer's version one click away.
 
 ## more
 Coming next at this level: "Why?" explanations for every result and an introduction to the [[Brayton cycle]].
+
+## card.failures.title
+Failure Modes
+
+## card.failures.text
+Overheating, flameout, stall, bird strikes and more: what happens, how you would notice and how engines are protected.
+
+## card.failure_simulator.title
+Failure Simulator
+
+## card.failure_simulator.text
+Run the engine, inject a problem and watch the readings and warnings change.

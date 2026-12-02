@@ -123,3 +123,42 @@ The drawing's proportions and hole positions are illustrative, and the soot is q
 - B. J. McBride, S. Gordon and M. A. Reno, *Coefficients for Calculating Thermodynamic and Transport Properties of Individual Species*, NASA TM-4513 (1993).
 - S. Gordon and B. J. McBride, *Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications*, NASA RP-1311 (1994).
 - O. A. Marzouk, "Adiabatic Flame Temperatures for Oxy-Methane, Oxy-Hydrogen, Air-Methane, and Air-Hydrogen Stoichiometric Combustion using the NASA CEARUN Tool, GRI-Mech 3.0 Reaction Mechanism, and Cantera Python Package", *Eng. Technol. Appl. Sci. Res.* 13(4), 11437–11444 (2023).
+
+---
+
+## Failure modes, the blade-life meter and the Failure Simulator (SPEC 14.7.4)
+
+### Creep and the blade-life meter
+
+Turbine blades spin under large centrifugal stress at temperatures close to their material limit, so they slowly stretch (creep). Creep life is extremely sensitive to temperature. The rule of thumb used here is "a temperature increase of about 15 °C reduces the creep life of a part by half" (TU Graz Aeroengine Safety, 12.5.1), so
+
+$$\text{life-use rate} = 2^{(T_4 - T_{limit})/15\,\mathrm{K}}$$
+
+compared with running exactly at the blade limit.
+
+Examples:
+- 15 K over the limit uses life twice as fast; 45 K over, 8 times as fast (the source says "about a factor of 10").
+- The default engine at full throttle (1400 K against the 1650 K limit) uses life at less than 1/1000 of the rate at the limit.
+- The fuel-control fault in the simulator (1800 K) gives 2^10 ≈ 1000 times. That extrapolates the rule well beyond the 45 K the source illustrates, so read it as "enormously faster", not as a precise number.
+
+**Limits:** the rule is applied to the gas temperature T4, assuming the blade cooling is unchanged, so metal and gas rise together. Real lives depend on stress, cooling and the particular alloy, and the source notes about 50 % scatter. A Larson-Miller calculation would need superalloy data at blade service stress, which was not found in a public source. The meter therefore shows relative rates, not hours.
+
+### What the steady model can and cannot show
+
+| Failure | How the app shows it | Why |
+|---|---|---|
+| Overtemperature | T4 above the limit: warning, life meter, fuel-control fault | T4 is a model input |
+| Flameout, fuel starvation | the engine shuts down; the Combustor Lab shows the lean blowout | no heat means no steady operating point |
+| Bird strike / FOD | compressor efficiency drops (0.85 to 0.69): T3 up, thrust down, TSFC up | efficiency is a model input |
+| Turbine or nozzle damage | efficiency drops: P5 falls (turbine) or T6 rises (nozzle) | efficiency is a model input |
+| Stall and surge | explained only | the model has no compressor map |
+| Bearings, icing | explained only | no oil system, water or ice in the model |
+
+**Station signatures used by "What Went Wrong?":**
+- **Bird strike:** T3 rises at the same P3, because a worse compressor heats the air more for the same pressure ratio.
+- **Fuel-control fault:** T4 rises.
+- **Turbine damage:** T5 is unchanged, because the turbine still supplies the same compressor work, but P5 falls, because a worse turbine needs a larger pressure drop for that work.
+- **Nozzle damage:** only T6 changes; the exit is hotter and slower.
+
+Each failure moves a different set of readings (tested).
+

@@ -82,6 +82,11 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   with a temperature and pressure chart. *Go lean until blowout* and *Go rich* animate
   the failure states. The exit is always the cycle's T4; THEORY.md explains the model and
   its sources. In Engineer Free Play, click the combustor and *Open the Combustor Lab*.
+- **Failure Modes** (every level) and the **Failure Simulator** (Pilot, Engineer): what
+  can go wrong and how engines prevent it; inject a bird strike, a fuel-control fault,
+  a flameout or fuel starvation into a running engine and read what happened. The
+  blade-life meter on the engine pages uses a sourced creep rule of thumb. Missions:
+  Explorer *Don't Melt It*, Pilot *What Went Wrong?*, Engineer *Timed Failure Diagnosis*.
 - **Explorer:** *Explore the Engine* has big START and STOP buttons and a power
   lever. The parts have friendly names ("The Squeezer (compressor)"), and the push,
   heat and fuel are shown as everyday comparisons (cars, glowing rock, buckets),

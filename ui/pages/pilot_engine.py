@@ -12,7 +12,7 @@ sourced values (realworld/data.py), with an adjustable fuel price.
 import streamlit as st
 
 from thermo import run_cycle
-from ui import content, controls, engine_diagram, engine_view, levels, plots, state, units
+from ui import content, controls, engine_diagram, engine_view, failure_view, levels, plots, state, units
 from ui.operating import operating_inputs
 
 LEVEL = levels.PILOT
@@ -55,6 +55,7 @@ else:
         columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, price):,.0f}/h",
                           help=words["metrics.cost"])
         columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h", help=words["metrics.co2"])
+        failure_view.render_blade_meter(result, LEVEL)
 
 with st.expander(words["quality.title"]):
     st.markdown(content.fill(words["quality"], {

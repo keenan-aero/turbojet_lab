@@ -229,7 +229,8 @@ class Bench:
 
 FREE_PLAY = Bench("ctl_")
 MISSION = Bench("msn_")
-BENCHES = (FREE_PLAY, MISSION)
+SIMULATOR = Bench("sim_")  # the Failure Simulator's engine (SPEC 14.7.4), separate from Free Play
+BENCHES = (FREE_PLAY, MISSION, SIMULATOR)
 
 
 def initialize():

@@ -43,9 +43,11 @@ def texts(app):
 
 def test_each_level_has_its_own_mission_select_screen():
     explorer = open_missions("explorer", "ui/pages/explorer_missions.py")
-    assert [h.value for h in explorer.subheader] == ["Build the Engine", "Follow the Air", "First Flight"]
+    assert [h.value for h in explorer.subheader] == ["Build the Engine", "Follow the Air", "First Flight",
+                                                   "Don't Melt It"]
     pilot = open_missions("pilot", "ui/pages/pilot_missions.py")
-    assert [h.value for h in pilot.subheader] == ["Takeoff", "Hot Day", "Cruise", "Station Detective"]
+    assert [h.value for h in pilot.subheader] == ["Takeoff", "Hot Day", "Cruise", "Station Detective",
+                                                "What Went Wrong?"]
 
 
 def test_follow_the_air_with_the_part_buttons_earns_stars():
@@ -193,3 +195,70 @@ def test_predict_then_verify_checks_a_hand_calculation():
     assert any("Correct" in item.value for item in app.success)
     assert app.session_state[predict_view.STATE]["right"] == 1
     assert len(app.latex) > 2  # the givens and the worked solution
+
+
+# --- Phase 10 missions (SPEC 14.8) -----------------------------------------------------------------------
+
+
+def test_dont_melt_it_needs_push_without_overheating():
+    from ui import badges, explorer_missions
+
+    app = open_missions("explorer", "ui/pages/explorer_missions.py")
+    app.button(key="explorer_start_dont_melt").click().run()
+    app.button(key="melt_check").click().run()
+    assert "Start the engine first" in texts(app)
+    app.button(key="btn_start").click().run()
+    settle(app)
+    app.button(key="melt_check").click().run()
+    assert "The goal is 45 kN" in texts(app)  # idle: not enough push
+    app.slider(key=explorer_missions.MELT_FIRE_KEY).set_value(1400).run()  # 1673 K: past the 1650 K limit
+    app.slider(key=MISSION.control_key("throttle")).set_value(100).run()
+    settle(app)
+    app.button(key="melt_check").click().run()
+    assert "Too hot" in texts(app)
+    app.slider(key=explorer_missions.MELT_FIRE_KEY).set_value(1290).run()  # 1563 K: enough push, cool margin
+    settle(app)
+    app.button(key="melt_check").click().run()
+    assert not app.exception
+    assert "You did it" in texts(app)
+    assert app.session_state[level_missions.PROGRESS_KEY]["explorer"]["dont_melt"]["stars"] == 3
+    assert "cool_headed" in app.session_state[badges.BADGES_KEY]
+
+
+def test_what_went_wrong_scores_by_tries():
+    from game import failures
+    from ui import pilot_missions
+
+    app = open_missions("pilot", "ui/pages/pilot_missions.py")
+    app.button(key="pilot_start_what_went_wrong").click().run()
+    case = app.session_state[pilot_missions.WRONG]["case"]
+    wrong = next(choice for choice in failures.WHAT_WENT_WRONG if choice != case.failure)
+    app.radio(key=pilot_missions.WRONG_PICK).set_value(wrong).run()
+    app.button(key="wrong_check").click().run()
+    assert any("Hint" in item.value for item in app.warning)
+    app.radio(key=pilot_missions.WRONG_PICK).set_value(case.failure).run()
+    app.button(key="wrong_check").click().run()
+    assert not app.exception
+    entry = app.session_state[level_missions.PROGRESS_KEY]["pilot"]["what_went_wrong"]
+    assert entry["passed"] and entry["best"] == pilot_missions.WRONG_POINTS[1]
+    assert len(app.dataframe) == 1
+
+
+def test_timed_failure_diagnosis_scores_a_quick_right_answer():
+    from ui import timed_diagnosis
+
+    app = open_missions("engineer", "ui/pages/missions.py")
+    app.button(key="start_timed").click().run()
+    state = app.session_state[timed_diagnosis.STATE]
+    fault = state["fault"]
+    wrong = next(c for c in ("diffuser", "compressor", "combustor", "turbine", "nozzle") if c != fault.component)
+    app.radio(key=timed_diagnosis.GUESS_KEY).set_value(wrong).run()
+    app.button(key="timed_submit").click().run()
+    assert any("WRONG GUESS 1" in item.value for item in app.warning)
+    app.radio(key=timed_diagnosis.GUESS_KEY).set_value(fault.component).run()
+    app.button(key="timed_submit").click().run()
+    assert not app.exception
+    state = app.session_state[timed_diagnosis.STATE]
+    assert state["done"] and state["score"] == pytest.approx(70.0)  # second guess, well inside 60 s
+    assert state["best"] == pytest.approx(70.0) and state["best_time"] < timed_diagnosis.FULL_TIME
+    assert any("Passed" in item.value for item in app.success)

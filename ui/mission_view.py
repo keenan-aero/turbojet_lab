@@ -11,7 +11,7 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import controls, engine_diagram, engine_view, mission_state, predict_view, theme
+from ui import controls, engine_diagram, engine_view, mission_state, predict_view, theme, timed_diagnosis
 from ui.state import CONTROL_DEFAULTS, MISSION
 
 CARDS_PER_ROW = 3
@@ -28,7 +28,8 @@ def render_select():
     st.title("Missions")
     st.caption(
         "Six test-cell missions, scored only on engineering criteria against the best the engine can do (found with "
-        "SciPy), plus Predict Then Verify, a hand-calculation check. Each operating mission scores the steady "
+        "SciPy), plus Predict Then Verify (a hand-calculation check) and Timed Failure Diagnosis. Each operating "
+        "mission scores the steady "
         "operating point after the spool-up has settled. Best scores are kept for this browser session."
     )
     done = mission_state.completed_count()
@@ -53,9 +54,11 @@ def render_select():
                     args=(mission.id,),
                     **theme.button_icon(":material/flag:"),
                 )
-    column = st.columns(CARDS_PER_ROW)[0]
-    with column:
+    columns = st.columns(CARDS_PER_ROW)
+    with columns[0]:
         predict_view.render_card()
+    with columns[1]:
+        timed_diagnosis.render_card()
 
 
 def _render_briefing(mission):
@@ -176,6 +179,9 @@ def render():
     mission_state.initialize()
     if st.session_state[mission_state.ACTIVE_KEY] == predict_view.MISSION_ID:
         predict_view.render()
+        return
+    if st.session_state[mission_state.ACTIVE_KEY] == timed_diagnosis.MISSION_ID:
+        timed_diagnosis.render()
         return
     mission = mission_state.active()
     if mission is None:

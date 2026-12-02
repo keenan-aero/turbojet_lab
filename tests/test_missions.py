@@ -314,7 +314,8 @@ def settle(app):
 
 def test_mission_select_lists_every_mission_with_its_status(app):
     assert not app.exception
-    expected = [f"{x.number}. {x.title}" for x in m.MISSIONS] + ["7. Predict Then Verify"]  # SPEC 15.5
+    expected = [f"{x.number}. {x.title}" for x in m.MISSIONS] + ["7. Predict Then Verify",  # SPEC 15.5
+                                                                 "8. Timed Failure Diagnosis"]  # 14.8
     assert [header.value for header in app.subheader] == expected
     assert sum("NOT ATTEMPTED" in item.value for item in app.info) == len(expected)
 
@@ -442,3 +443,46 @@ def test_pilot_guided_missions_reuse_the_proven_engineer_scoring(mission_id):
     assert mission_id in pilot_missions.GUIDED
     mission = m.MISSIONS_BY_ID[mission_id]
     assert not mission.evaluate(*mission.start_point()).passed  # same proof as the Engineer mission
+
+
+# --- Phase 10 missions: achievable and not passed by default (SPEC 14.8) ----------------------------------
+
+
+def test_dont_melt_it_is_achievable_and_not_passed_at_the_start():
+    from dataclasses import replace
+
+    from game import explorer_missions as em
+    from ui.state import INPUT_DEFAULTS
+
+    design = EngineInputs(**INPUT_DEFAULTS)
+    start = em.melt_check(replace(design, T4=em.MELT_START["T4"]), em.MELT_START["throttle"])
+    assert not start.reached and start.stars == 0
+    best = em.melt_check(replace(design, T4=1560.0), 100)
+    assert best.reached and not best.melted and best.stars == 3
+    assert em.melt_check(replace(design, T4=1640.0), 100).stars == 2
+    assert em.melt_check(replace(design, T4=1700.0), 100).melted
+    # The goal needs a hotter fire than the default: full throttle at the default T4 falls short.
+    assert not em.melt_check(design, 100).reached
+    low, high = em.MELT_FIRE_RANGE
+    assert low < 1535.0 < design.T_blade_limit < high
+
+
+def test_what_went_wrong_is_achievable_and_not_passed_by_default():
+    import random
+
+    from game import failures
+
+    case = failures.new_case(EngineInputs(), random.Random(4))
+    assert failures.check(case, case.failure)
+    assert not failures.check(case, None)
+
+
+def test_timed_diagnosis_scoring():
+    from ui import timed_diagnosis as td
+
+    assert td.time_factor(10.0) == 1.0 and td.time_factor(60.0) == 1.0
+    assert td.time_factor(120.0) == pytest.approx(0.75)
+    assert td.time_factor(180.0) == 0.5 and td.time_factor(1000.0) == 0.5
+    assert td.score(1, 30.0) == 100.0 and td.score(2, 30.0) == 70.0
+    assert td.score(1, 200.0) == 50.0  # passes (50) even when slow on the first guess
+    assert td.score(3, 200.0) < td.PASS_SCORE

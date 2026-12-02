@@ -238,3 +238,24 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Browser (headless Edge, 1.67 and 1.44):** frames advance (draw count and particle signature change), hover shows the zone-average reading, the realistic toggle works, the split change, flameout (unburned droplets), near-blowout (phi_p 0.39), rich (phi_p 2.11, T4 1800 K, overtemperature) and the Free Play link all work; zero exceptions, no horizontal scroll at 390 px. Screenshots: `screenshots/phase-combustor/` 01-07 (equation table and mid-trace come in C3 and C4).
 - **Driver notes:** `drive_app.py` gained a `cframe` step (finds the iframe with `__combustor`). `slider_to` needs `input[type=range]`, which Streamlit 1.44 does not have: use `slider` with `times` there.
 - **Known limits:** at the default airflow the near-blowout band coincides with the cycle's no-thrust region (the weak flame cannot keep the turbine driving the compressor), so the status line shows the cycle's critical "no thrust" first.
+
+### Phase 10, step F1: failures (2026-12-01, branch `failures`)
+- **Built:**
+  - `realworld/blade_life.py` (rate 2^((T4 - T_limit)/15 K), TU Graz Aeroengine Safety, verified on the page; `blade_life_halving` in `realworld/data.py`). This is the fallback version: no public superalloy data at service stress for Larson-Miller.
+  - `game/failures.py`: inject, faulty_design, What Went Wrong? cases, changes; bird strike reuses the middle of Engine Diagnosis's compressor fault range (0.69), overtemperature reuses the Combustor Lab's rich-sweep margin (+150 K).
+  - `ui/failure_view.py`: the Failure Modes page and `render_blade_meter()`, shown on Free Play and the Engineer missions (`render_operating_point`), Fly the Engine, Explore the Engine and the simulator.
+  - `ui/failure_sim.py`: the Failure Simulator on its own `SIMULATOR` bench ("sim_"); failures are applied to the design it runs, so Pilot's standard design still shows them.
+  - Missions:
+    - `ui/timed_diagnosis.py`: Engineer card 8, beside Predict Then Verify;
+    - Pilot What Went Wrong? (`pilot_missions.py`, `WRONG` state);
+    - Explorer Don't Melt It (`explorer_missions.py`; the fire-size lever is in deg C and writes the MISSION bench's T4 through `on_change`).
+  - `ui/badges.py` (`award`, `earned`; same `tc_badges` key as the part pages).
+- **Pages and content:**
+  - New pages `failures` (all levels) and `failure_simulator` (Pilot, Engineer).
+  - `LEVEL_PAGES` and `ENGINEER_MENU_CARDS` grew; `test_ui`'s main-menu count now follows `ENGINEER_MENU_CARDS`.
+  - Content: `content/<level>/failures.md`, `content/<pilot|engineer>/simulator.md`, `content/engineer/timed.md`, and new sections in both `missions.md` files.
+- **Tests:** 1048 passed, 1 skipped on current and minimum versions.
+  - New `tests/test_failures.py`, plus Phase 10 mission tests in `test_level_missions.py` and `test_missions.py`.
+  - Updated: the two select-screen tests now include the new cards.
+- **Browser (1.67 and 1.44):** Failure Modes at three levels, simulator bird strike, overtemperature and flameout, the Free Play blade meter, Don't Melt It, What Went Wrong? and Timed Diagnosis all ran with zero exceptions; no horizontal scroll at 390 px. Screenshots are in `screenshots/phase10/` f01-f07.
+- **Note:** the creep rule extrapolated to +150 K gives about 1000x; the docs say "enormously faster", not a precise number.
