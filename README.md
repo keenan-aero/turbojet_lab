@@ -78,8 +78,10 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   fuel flow, air flow, altitude, air split between the zones and pressure loss, and see
   each zone's equivalence ratio and temperature (chemical-equilibrium flame temperatures
   from NASA data), where the heat is released, the hole-jet speed and the engine's
-  thrust. *Go lean until blowout* and *Go rich* show the failure states. The exit is
-  always the cycle's T4; THEORY.md explains the model and its sources.
+  thrust, in an animated cross-section (air, fuel spray, recirculation, flame, hole jets)
+  with a temperature and pressure chart. *Go lean until blowout* and *Go rich* animate
+  the failure states. The exit is always the cycle's T4; THEORY.md explains the model and
+  its sources. In Engineer Free Play, click the combustor and *Open the Combustor Lab*.
 - **Explorer:** *Explore the Engine* has big START and STOP buttons and a power
   lever. The parts have friendly names ("The Squeezer (compressor)"), and the push,
   heat and fuel are shown as everyday comparisons (cars, glowing rock, buckets),

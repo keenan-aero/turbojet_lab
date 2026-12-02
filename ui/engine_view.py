@@ -302,6 +302,9 @@ def render_part_picker(level, key, design):
                     unsafe_allow_html=True)
         st.button(content.fill(words["engine.explore"], {"name": explore_name}), key=f"{key}_explore",
                   type="primary", on_click=parts.request_page, args=(focus,))
+        if focus == "combustor" and "engine.lab" in words:  # the Combustor Lab sits on that page (SPEC 16.2)
+            st.button(words["engine.lab"], key=f"{key}_lab", icon=":material/local_fire_department:",
+                      on_click=parts.request_page, args=(focus,))
 
 
 @st.cache_data(max_entries=PLAYBACK_CACHE_ENTRIES, show_spinner=False)

@@ -6,6 +6,7 @@
  *    live_charts.js and engine_diagram.js);
  *  - "slots": drag-and-drop boards (slots.js), for Build the Engine and Station Detective;
  *  - "speak": a "Read to me" button that uses the browser's own speech synthesis.
+ *  - "combustor": the Combustor Lab cross-section and its chart (combustor.js).
  *
  * The frame stays alive across Streamlit reruns. Each new payload is mounted in
  * place: the previous mount's styles, window listeners and animation loop are
