@@ -19,3 +19,6 @@ submission/
 
 # Review screenshots (taken from the running app; not part of the submission)
 screenshots/
+
+# Reference material from the course textbook (copyrighted; never commit)
+reference/

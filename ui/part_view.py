@@ -26,8 +26,8 @@ import streamlit as st
 from thermo import EngineInputs
 from thermo.constants import F_STOICHIOMETRIC, T3_LIMIT, T_BLADE_CAUTION_MARGIN
 from realworld import data as realworld
-from ui import (content, engine_diagram, engine_view, equations, guide, part_demos, parts, plots, tc_component,
-                theme, units)
+from ui import (combustor_lab, content, engine_diagram, engine_view, equations, guide, part_demos, parts, plots,
+                tc_component, theme, units)
 
 PERCENT = 100.0
 N_PER_KN = 1000.0
@@ -472,6 +472,9 @@ def render_engineer(part_key, design, throttle):
     values = page_values(part_key, design, throttle, level)
     part = parts.PARTS[part_key]
     st.markdown(content.render(text["summary"], level, values), unsafe_allow_html=True)
+    if part_key == "combustor":
+        combustor_lab.render(design, throttle, design.dp_b_frac)
+        st.divider()
     heading, location, group = equations.part_section(part_key, part.component)
     st.subheader(words["equations_title"])
     st.caption(f"{heading}: {location}")

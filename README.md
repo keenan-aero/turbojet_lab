@@ -74,6 +74,12 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   gets a live before/after chart, materials, what can go wrong and a "Why?". Engineer
   gets the governing equations, an efficiency what-if, entropy generation, the
   highlighted T-s process and the operating limits.
+- **Combustor Lab** (Engineer combustor page, `?level=engineer&part=combustor`): set the
+  fuel flow, air flow, altitude, air split between the zones and pressure loss, and see
+  each zone's equivalence ratio and temperature (chemical-equilibrium flame temperatures
+  from NASA data), where the heat is released, the hole-jet speed and the engine's
+  thrust. *Go lean until blowout* and *Go rich* show the failure states. The exit is
+  always the cycle's T4; THEORY.md explains the model and its sources.
 - **Explorer:** *Explore the Engine* has big START and STOP buttons and a power
   lever. The parts have friendly names ("The Squeezer (compressor)"), and the push,
   heat and fuel are shown as everyday comparisons (cars, glowing rock, buckets),

@@ -59,6 +59,7 @@ def _celsius(fahrenheit):
 
 NIST_HANDBOOK_44 = "https://www.nist.gov/pml/owm/nist-handbook-44-current-edition"
 USGS_HAWAII_FAQ = "https://www.usgs.gov/faqs/how-hot-a-hawaiian-volcano"
+SEITZMAN_COMBUSTORS = "https://seitzman.gatech.edu/classes/ae4451/combustors.pdf"
 
 DATA = {
     # --- Definitions ------------------------------------------------------------------------------
@@ -192,6 +193,59 @@ DATA = {
         note="Read on 2026-11-30 (page edited 2026-09-28). Maximum static sea-level thrust divided by maximum "
              "take-off weight. The lowest airliner value is used as the least thrust-to-weight that still takes "
              "off; a real take-off also depends on the wing, the runway and the air.",
+    ),
+    # --- Combustor (Combustor Lab, SPEC 16.2.1; read 2026-12-01) ----------------------------------
+    "combustor_primary_air": SourcedValue(
+        label="share of combustor air entering the primary zone (swirler plus primary holes)",
+        value=0.20, low=0.20, high=0.40, units="-",
+        source="J. M. Seitzman, Aircraft Combustors, Georgia Tech AE 4451 lecture notes, slide 4 (air staging "
+               "fractions for mid-generation combustors)",
+        url=SEITZMAN_COMBUSTORS, year=2020, approximate=True,
+        note="Read on 2026-12-01 from the slide's figure: primary air swirler and primary holes about 20-40 %. "
+             "The lab uses the low end, 20 %, so the cycle's very lean idle (overall equivalence ratio 0.093) "
+             "keeps its primary zone above the lean limit.",
+    ),
+    "combustor_intermediate_air": SourcedValue(
+        label="share of combustor air entering through the intermediate and wall-cooling holes",
+        value=0.60, low=0.40, high=0.60, units="-",
+        source="J. M. Seitzman, Aircraft Combustors, Georgia Tech AE 4451 lecture notes, slide 4",
+        url=SEITZMAN_COMBUSTORS, year=2020, approximate=True,
+        note="Read on 2026-12-01 from the slide's figure: intermediate holes and cooling holes together about "
+             "40-60 %. The source does not split cooling from intermediate air, so the lab keeps them together.",
+    ),
+    "combustor_dilution_air": SourcedValue(
+        label="share of combustor air entering through the dilution holes",
+        value=0.20, low=0.20, high=0.20, units="-",
+        source="J. M. Seitzman, Aircraft Combustors, Georgia Tech AE 4451 lecture notes, slide 4",
+        url=SEITZMAN_COMBUSTORS, year=2020, approximate=True,
+        note="Read on 2026-12-01 from the slide's figure: dilution holes about 20 %.",
+    ),
+    "premixed_lean_limit": SourcedValue(
+        label="lean flammability limit of premixed jet fuel and air at typical combustor inlet temperatures",
+        value=0.35, low=0.35, high=0.43, units="equivalence ratio",
+        source="J. M. Seitzman, Aircraft Combustors, Georgia Tech AE 4451 lecture notes, slide 4",
+        url=SEITZMAN_COMBUSTORS, year=2020, approximate=True,
+        note="Read on 2026-12-01: \"for premixed jet fuel-air at typical T3 values, can't sustain a flame "
+             "(without help) below E.R. ~ 0.35-0.43\". The lab applies the band to the primary zone: combustion "
+             "efficiency falls across it (an illustrative shape) and the flame blows out at 0.35. Real spray "
+             "flames held by recirculation can burn somewhat leaner on a zone average.",
+    ),
+    "combustor_pressure_loss": SourcedValue(
+        label="combustor total-pressure loss as a share of the inlet pressure",
+        value=0.05, low=0.05, high=0.07, units="-",
+        source="J. M. Seitzman, Aircraft Combustors, Georgia Tech AE 4451 lecture notes, slide 10",
+        url=SEITZMAN_COMBUSTORS, year=2020, approximate=True,
+        note="Read on 2026-12-01: annular combustors lowest, about 5 %; can-annular about 6 %; can about 7 %. "
+             "The lab starts at the annular value.",
+    ),
+    "jet_a_stoichiometric_far": SourcedValue(
+        label="stoichiometric fuel-air mass ratio of ASTM Jet A in dry air",
+        value=0.06824, low=0.06824, high=0.06824, units="-",
+        source="NASA TP-2359 (Jones, Trout, Wear and McBride, Combustion Gas Properties I - ASTM Jet A Fuel "
+               "and Dry Air), table I listings",
+        url="https://ntrs.nasa.gov/citations/19850001757", year=1984, approximate=True,
+        note="Read on 2026-12-01 as F/A divided by the equivalence ratio in the listings (0.05800/0.85, "
+             "0.08189/1.2). The cycle's F_STOICHIOMETRIC = 0.068 agrees to 0.4 %.",
     ),
 }
 
