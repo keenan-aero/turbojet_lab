@@ -1,7 +1,7 @@
 # SPEC: Jet Engine Test Cell — AME 310 Thermodynamics Virtual Laboratory
 
 > This file is the single source of truth for the project. Read it fully before writing any code.
-> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Do not start a phase until the previous phase's tests pass.
+> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Section 16 (Rev 9) is built next, before the remaining Phase 9 and 10 work; Phase 11 stays last. Do not start a phase until the previous phase's tests pass.
 
 ## Revision history
 
@@ -16,6 +16,7 @@
 | 6 | 2026-11-29 | Phase 7 specifics from the user. (a) The first screen is the level picker. A direct link to a page without `?level=` opens it at the level that owns it (Engineer for the original pages), so old links keep working. The original main-menu test now picks Engineer first and makes the same checks. (b) Every page is registered on every run, and the sidebar menu lists only the current level's pages. Switching levels moves to the matching page (Free Play, Fly the Engine, Explore the Engine), or to the home page. (c) The levels share the Free Play bench. Explorer and Pilot show only their controls; the inputs they hide (and τ) run at the Section 4.2 defaults there, and the Engineer's own values are kept. (d) The live charts are drawn with Canvas in the engine component, because Plotly.js would add 4.8 MB to every rerun. Python sends the exact `run_cycle` state at every playback sample and the process paths at up to 60 keyframes; the browser only interpolates for display. The zoomable Plotly T-s and P-v diagrams stay below the component, in an expander. (e) The data recorder keeps a segment log per bench, so its 30 s history continues across throttle and setting changes. (f) Teaching text lives in `content/` (Markdown sections and `glossary.yaml`, read with PyYAML). Mission briefings and debriefs, built from computed numbers, stay in `game/`. (g) `realworld/data.py` starts in Phase 7 with the values the comparisons need. (h) The Pilot fuel price is adjustable, with a sourced default. (i) Explorer text is checked at Flesch–Kincaid grade 5.0 or below, per file and per glossary definition. Sections 2, 3, 14.2 and 14.6 now match. |
 | 7 | 2026-11-30 | Added the user's design extension as Section 15, "Interactive engine, part pages and missions by level": every part of the engine view (inlet, compressor, combustor, turbine, nozzle, shaft, fuel line) is interactive, with hover readings, click-to-focus and keyboard-reachable part buttons, and clicks reach Python through a bidirectional component without a page reload; one part page per part and level, addressed by `?part=`; the Build the Engine mission in three levels; a mission-select screen and new missions for each level; look-and-feel and accessibility requirements; and the matching tests. Section 15 mainly extends Phase 8 (Explorer) and also touches Pilot and Engineer. Its must items come first. Section 14.10 now matches. |
 | 8 | 2026-11-30 | Phase 8 specifics, must tier (Section 15 built into Phase 8, as planned with the user). (a) The engine view is a two-way custom component: `streamlit.components.v1.declare_component` with a hand-written static frontend in `ui/frontend/` (no npm, no build). It works on Streamlit 1.44 and later and on Community Cloud; components v2 does not exist on 1.44. Clicks reach Python through the widget's `on_change` with a once-only event number, and the frame stays alive across reruns. (b) Seven interactive parts, including a shaft bar and a fuel line drawn new. Hover shows live readings at the level's depth. A click zooms, dims the other parts and opens a summary with "Explore ... ->". Real Streamlit buttons for every part sit beside the drawing for the keyboard and screen readers. (c) One shared part page addressed by `?part=`. Previous/Next follow inlet -> compressor -> combustor -> turbine -> nozzle; the shaft and fuel line pages link back to the turbine and the combustor. (d) Section 14.3 is merged: Engine Tour becomes the interactive engine plus the Explorer part pages; the nine big ideas are taught on the part pages and in the missions (lesson 1: First Flight; 2: nozzle; 3: Follow the Air; 4, 5 and 9: fuel line; 6: turbine and shaft; 7: turbine; 8: inlet); Fuel Lab becomes the combustor demo and the fuel line page; there is one quiz question per part page, an Engine Expert badge for all seven, Read to me on Explorer part pages and missions, and the original guide character Breezy, a puff of air. (e) Demos never claim what the model does not show. The nozzle demo covers only the narrowing part, because the default nozzle pressure ratio of 3.8 is supersonic and the passage widens past the throat. The turbine's faster spin is the spool level of the operating schedule. The no-compressor push is `run_cycle(r_p = 1)` on the ground (zero). (f) Simple take-off model (14.1 rule 4) in `realworld/models.py`: F >= (T/W)min*m*g, with (T/W)min = 0.2229 (the lowest jet airliner at maximum take-off weight in the cited table) and an illustrative 14,000 kg jet. (g) Missions by level, each with its own select screen and progress in session state. Explorer: Build the Engine (three levels; drag with mouse or touch, tap-to-place, keyboard), Follow the Air, First Flight; stars only. Pilot: Takeoff, Hot Day and Cruise with the Engineer missions' scoring, plain briefings, hints and plain debriefs; Station Detective (readings checked by value against the live model). Engineer: Predict Then Verify, with T3, w_c, T5 or V6 from `thermo.components` at the displayed inputs, a 1 % tolerance, and three right answers to complete. (h) The should and could tiers are deferred. The recommended order is Phase 10's must items next. Sections 3, 14.3 and 14.8 now match. |
+| 9 | 2026-12-01 | Added the instructor's second-review requests as Section 16. (1) A Combustor Lab on the Engineer combustor page: a sourced, labeled zone model (air split between the zones, zone equivalence ratios, a realistic primary-zone flame temperature, the liner pressure drop, lean blowout and rich limits) whose mixed-out exit is exactly run_cycle's T4; a continuously animated cross-section with air, fuel spray, recirculation, flame and dilution jets that responds to every control; lean and rich failure states; controls with quick lean and rich sweeps; explanations and common misconceptions. (2) A variable table (symbol, meaning, units, live value, input or result or constant) and a plain "what this means" under every Engineer part-page equation. (3) More readable part pages with one section order at every level. (4) T-s and P-v diagrams traced point to point along the process paths, with the old cycle as a ghost, a replay button, a speed control and reduced-motion support. 16.7 records model facts that shape the implementation: the efficiency drop acts through the fuel flow; the default cycle has no combustor pressure loss; the cold-air cp understates the hot gas, so the zone model must reconcile its flame temperatures with T4; a rich primary zone at high power is normal; a one-dimensional model cannot compute the pattern factor or residence time without a sourced correlation. Section 16 comes before every remaining should/could item and the remaining Phase 9 and 10 work; Phase 11 stays last. Sections 10 and 14.10 now match. |
 
 ---
 
@@ -371,7 +372,7 @@ Also write `results/investigations_summary.md` with one short paragraph per inve
 5. **Phase 5 — Game layer:** missions, scoring, debriefs, Comparison Lab, Theory and Validation pages, `tests/test_missions.py`.
 6. **Phase 6 — Documentation** *(Rev 5: never run; moved to the end as Phase 11, Section 14.10, so the documents describe the final app)*: complete the README.md (begun in Rev 1 with the Section 13 contents), THEORY.md, final code comment pass, screenshot checklist in README listing which screens to capture for the report. Rebuild `submission/source_code.pdf` with `python tools/export_code_pdf.py`.
 
-Phases 7–11 (Rev 5) are listed in Section 14.10. Section 15 (Rev 7) extends Phase 8.
+Phases 7–11 (Rev 5) are listed in Section 14.10. Section 15 (Rev 7) extends Phase 8. Section 16 (Rev 9) is built after Phase 8 and before the remaining Phase 9 and 10 work.
 
 After each phase, update the progress log in CLAUDE.md and summarize what was built, what was tested, and anything the user should review. Every phase must keep the Section 13 rules satisfied (`tests/test_submission.py` passes).
 
@@ -591,6 +592,8 @@ Previous Phase 6 (documentation) moves to the end as Phase 11, so docs describe 
 8. **Explorer mode:** all 14.3 lessons and activities, the simple aircraft model, quizzes and badges, read-aloud. Deploy. *(Rev 7: Phase 8 also includes Section 15, the interactive engine, part pages and missions by level, which touches Pilot and Engineer too. Section 15's must items come first.)*
 9. **Pilot mode:** 14.4 pages, guided missions, learn panels. Deploy.
 10. **Real-world engineering:** `realworld/` data and models with sources, cost and CO₂ displays, exploded view, Budget Engine, Failure Modes page and Failure Simulator, at all three depths. Deploy.
+*(Rev 9: Section 16 is built after Phase 8 and before the remaining Phase 9 and 10 work. Phase 11 stays last and must finish by 2026-12-03.)*
+
 11. **Documentation and polish:** README, THEORY.md (study guide, including the real-world models and their limits), final comment pass, screenshot checklist for the report and presentation, rebuild the code PDF. Deploy.
 
 After each phase: run all tests, run the app headless and save screenshots to `screenshots/phase<N>/`, commit, push, update the CLAUDE.md progress log, and summarize what to review.
@@ -685,3 +688,106 @@ Each level has its own mission-select screen with completion status. Every missi
 - Keyboard-only run-through of one part page and one mission.
 
 When done with each tier: run all tests, run the app headless, save screenshots to `screenshots/phase8/` (engine hover, focused part, one part page per level, Build the Engine before and after Test Run, each level's mission screen), commit, push, update CLAUDE.md, and say exactly what to click to try it.
+
+
+---
+
+## 16. Combustor Lab, equation tables, readable part pages and point-to-point diagrams (Rev 9)
+
+Added in Rev 9 (2026-12-01), after the student's second meeting with the instructor. These are the instructor's requests as the student understood them, not exact instructions: the implementation follows their intent, and 16.7 records where the model's physics requires a different route. They come before every remaining should/could item of Sections 14 and 15. Everything in Sections 1–15 still applies unless this section changes it. Items are tiered **[must]**, **[should]** and **[could]**. The project is due 2026-12-04; every step stays deployable, and Phase 11 (documentation, code PDF, final screenshots) finishes by the night of 2026-12-03.
+
+### 16.0 Goal
+
+The combustor is often misunderstood, and the app should teach how it really works. Engineer part pages should explain what every variable in an equation is and what the result means for the hardware. Part pages should be easier to read. Cycle diagrams should be drawn point to point, the way a professor draws them in lecture.
+
+### 16.1 Rules (unchanged)
+
+The validated cycle in `thermo/` stays pure and unchanged. Anything empirical goes in a separate, clearly labeled module with sources. Nothing is invented; every displayed number traces to the model or a cited source. The app stays smooth on Streamlit Community Cloud.
+
+### 16.2 Combustor Lab (Engineer mode, highest priority) [must]
+
+A detailed, continuously animated combustor cross-section that looks like looking into a working jet engine. Suggested placement: a "Combustor Lab" section on the Engineer combustor part page, reachable by clicking the combustor in Engineer Free Play; a better placement may be chosen.
+
+#### 16.2.1 Physical model
+A new empirical module (for example `realworld/combustor_zones.py`), labeled approximate, with sources such as Lefebvre & Ballal, *Gas Turbine Combustion*, or Mattingly, *Elements of Propulsion*.
+- **Air split** between the zones: swirler/primary, secondary (intermediate), dilution, and optionally liner cooling. Sourced typical values are the defaults; Engineer users can adjust them.
+- **Zone equivalence ratios** from the model's overall fuel-air ratio f, the zone air fractions and the stoichiometric ratio already used by `thermo/checks.py`.
+- **Zone temperatures.** The primary-zone flame temperature must be realistic for kerosene-air. Constant-cp heat addition overpredicts it badly near stoichiometric, so use a sourced adiabatic-flame-temperature correlation or a similarly defensible method: it peaks near slightly rich and falls off on both the lean and rich sides.
+- **Energy consistency.** The mixed-out gas leaving the dilution zone equals T4 from `run_cycle` exactly (tested). Changing the air split changes *where* the heat is, not how much; this is a stated teaching point.
+- **Pressure.** P3 at entry, the cycle's combustor pressure loss (ΔP_b/P3) along the length, P4 at exit. Explain that the liner pressure drop is what drives air through the holes, and that the ideal cycle's constant-pressure combustion is an idealization (cite typical real losses).
+- **Lean side.** A sourced lean-blowout limit on the primary-zone equivalence ratio. Approaching it, combustion efficiency drops (a cited correlation or a labeled approximation), and the drop feeds into the cycle through the η_b input so thrust reflects it. Below it, flameout.
+- **Rich side.** A primary zone above stoichiometric means incomplete combustion there and soot/smoke; tie into the existing overtemperature and stoichiometric warnings.
+- If the lab uses fuel flow or f as its input, T4 comes from the same combustor energy balance (its closed-form inverse), so the cycle stays identical.
+- **Engineer metrics:** overall and primary-zone equivalence ratio, f, fuel flow, combustion efficiency, pattern factor (T_max − T4)/(T4 − T3), and an approximate residence time if sourced.
+
+#### 16.2.2 The graphic
+Client-side in the existing two-way component, not driven by Streamlit reruns.
+- Clearly drawn and labeled: compressor air arriving; the combustor **pre-diffuser** (labeled so it is not confused with the engine inlet diffuser, stations 0 → 2) slowing the air; the casing and annulus; the liner; the swirler; the fuel injector; the primary, secondary and dilution holes; the exit to the turbine. Optionally film-cooling slots and the igniter.
+- Animated airflow throughout: air entering through the pre-diffuser, splitting into the swirler and the annulus, flowing around the liner, and jetting inward through each row of holes. Particle speed and density follow the model's mass flow and pressure.
+- Animated fuel: a spray cone of droplets from the injector that evaporate and mix. Spray density follows fuel flow.
+- The swirler's recirculation zone (counter-rotating eddies in the cross-section) anchoring the flame, with a short explanation of flame stabilization.
+- An animated, flickering flame confined mainly to the primary zone, colored by temperature with a visible legend. State that the colors are a temperature map, not literal flame color, or offer a "realistic look" toggle.
+- The three zones visibly marked (primary, secondary, dilution), with the dilution jets visibly cooling the gas (the color drops toward T4).
+- Live labels inside the graphic: inlet T3 and P3, primary-zone peak temperature, secondary temperature, exit temperature (= T4) and P4. Hovering anywhere shows the local gas temperature and pressure.
+- A temperature-and-pressure-along-the-combustor chart beneath it, animated in sync.
+
+#### 16.2.3 Nothing static
+Every parameter change is visible inside the combustor, with smooth transitions:
+- fuel flow or fuel-air ratio: spray density, flame size, brightness and temperature colors, zone temperatures;
+- airflow (throttle, altitude, air split): particle speed and density, jet strength through each row of holes, how far the flame reaches, zone temperatures;
+- pressure: the labels and the pressure field;
+- combustion itself: flame shape, length, color and flicker.
+
+#### 16.2.4 Failure states that look visibly bad
+- **Insufficient fuel (lean):** the flame flickers, lifts and breaks up; unburned droplets and pockets pass through; efficiency falls; at the lean limit the flame blows out, with a clear warning and explanation.
+- **Too much fuel (rich):** a long smoky flame, soot at the exit, overtemperature warnings.
+
+#### 16.2.5 Controls
+Fuel flow or fuel-air ratio, throttle/airflow, the air split between zones, the combustor pressure loss, and quick buttons for "go lean until blowout" and "go rich", with a reset.
+
+#### 16.2.6 Explanations beneath the graphic (not crammed inside it)
+- Each zone: what happens there, why it exists, its typical air fraction and temperature, and what goes wrong if it is undersized.
+- The swirler and recirculation, the pre-diffuser, the fuel injector, the dilution holes and pattern factor, and why the turbine never sees the peak flame temperature.
+- A short "Common misconceptions" box: not all the air goes through the flame; combustion is continuous, not explosions; the flame does not fill the combustor; the combustor's job is stable, complete burning and an even exit temperature, not just "making it hot".
+
+#### 16.2.7 Other levels [should]
+Simplified versions of the same graphic on the Pilot and Explorer combustor pages, at their reading levels.
+
+### 16.3 Equations with variables and meaning (Engineer part pages) [must]
+
+For every engine part's equations:
+- A **variable table** under each equation: symbol, meaning, units, its live value at the current operating point, and whether it is a user input, a model result or a constant.
+- A short **"What this means for the engine"** explanation that connects the result to the hardware, written for an engineer who is not a propulsion specialist. For example: a higher r_p raises T3, which means more compressor work the turbine must supply, which lowers T5 and leaves less energy for the nozzle.
+
+### 16.4 More readable part pages (all levels) [must]
+
+Slightly larger explanation text and more comfortable line spacing. Short sections with clear headings and a "Key idea" callout. The same order on every part page: what it does → equations → variables → what the numbers mean → limits (levels that show no equations skip those two). Modest, not a redesign.
+
+### 16.5 Diagrams drawn point to point (T-s, P-v and similar) [must]
+
+When a parameter changes, the old cycle is not stretched to the new values. It is redrawn the way a professor draws it in lecture:
+- The previous cycle fades to a faint ghost. The new cycle is traced like a pen, process by process along the real process paths (from state 0/2 to 3, 4, 5 and 6), with each state marker and label appearing as the pen reaches it.
+- A "Replay drawing" button and a drawing-speed control. Reduced-motion settings are respected.
+- How this works with the spool-up playback is decided and explained (for example, trace the target cycle once and show the live operating point as a moving dot instead of redrawing every frame).
+
+### 16.6 Tests and delivery
+
+- All existing tests still pass.
+- Combustor model: the zone air fractions sum to 1; the mixed-out exit equals `run_cycle` T4 exactly; the flame temperature peaks near stoichiometric and stays within the sourced realistic range; the lean-blowout and rich warnings trigger at the right equivalence ratios; the efficiency drop near the lean limit flows into thrust; every new constant has a source.
+- Equation tables: every live value matches the model.
+- Headless browser run: the combustor animates (frames change over time), responds visibly to each control, and shows the lean and rich failure states; the trace animation runs on a parameter change; no exceptions or JS errors; 390 px works.
+- Screenshots in `screenshots/phase-combustor/`: normal operation, lean near-blowout, blowout, rich, a changed air split, an equation table, and the T-s diagram mid-trace.
+- Workflow: one git branch per step, merged to main only after the tests and headless checks pass, so the live app keeps working. After each push the user reboots the Streamlit Community Cloud app, which has served stale modules after big pushes. Commit, push, update CLAUDE.md, and say what to click.
+
+### 16.7 Notes on the physics (Rev 9)
+
+Facts about the model that decide how some requests are met:
+1. **The efficiency drop must act through the fuel flow.** At a fixed T4 (Free Play's input), a lower η_b only burns more fuel to reach the same T4, and thrust rises slightly (the Phase 1 note on η_b). For a combustion-efficiency drop to lower thrust, the lab's input is the fuel flow: T4 = (f·η_b·LHV + cp_c·T3)/((1 + f)·cp_h), the closed-form inverse of Section 4.5's balance with fuel mass (without fuel mass, 1 + f becomes 1), and `run_cycle` is called with that T4 and η_b, so its f equals the lab's f.
+2. **The default cycle has no combustor pressure loss** (ΔP_b/P3 = 0, Section 4.1 item 8), so nothing would push air through the liner holes. The lab starts at a sourced typical loss and shows that at zero loss the jets stop: the ideal constant-pressure combustor is an idealization. Free Play keeps its own setting.
+3. **The cold-air standard's constant cp understates the hot gas's heat capacity,** so at a given T4 the cycle's f is lower than a real combustor would need (default engine, full throttle: f = 0.0186, overall φ = 0.27; idle: f = 0.0063, φ = 0.093). A realistic flame-temperature method applied to the cycle's f cannot also land exactly on T4 at the exit. The zone model keeps the exact-T4 rule of 16.2.1, reconciles the two downstream of the flame, and shows the size of the difference as a lesson about the constant-cp idealization.
+4. **A rich primary zone at high power is normal** for conventional rich-burn and RQL combustors, which run the primary zone rich for stability. It is shown as a caution and a teaching point, not a failure. Smoke and unburned fuel at the exit need the gas to stay rich beyond the intermediate zone; overtemperature is T4 above the blade limit (Section 7).
+5. **A one-dimensional zone model has a perfectly mixed exit,** so the pattern factor's T_max needs a sourced correlation or typical value and is never computed from invented geometry. The same holds for residence time.
+
+### 16.8 Build order
+
+Section 16 is built after Phase 8, before every remaining should/could item of Sections 14 and 15 and before the remaining Phase 9 and 10 work. Phase 11 (documentation) is last and finishes by the night of 2026-12-03. Cuts are recorded in the revision history when they are decided.
