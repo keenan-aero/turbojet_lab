@@ -392,3 +392,93 @@ Real engineers make choices like this all the time. The best parts are not alway
 
 ## pick_parts.illustration
 The coins are pretend money. Real engine prices are a secret. The push comes from the engine model.
+
+## badge.title
+Your badges:
+
+## badge.none
+none yet. Finish a mission to earn one!
+
+## badge.engine_builder
+Engine Builder
+
+## badge.fuel_expert
+Fuel Expert
+
+## badge.cool_headed
+Cool-Headed Pilot
+
+## badge.engine_expert
+Engine Expert
+
+## fuel_trip.title
+Fuel for the Trip
+
+## fuel_trip.tagline
+Take off, fly to the next town and land. Don't run out of fuel!
+
+## fuel_trip.guide
+Here is a whole trip! Pick the power for each part of the flight. Too little power and the plane can't fly. Too much and the fuel runs out. Watch the tank!
+
+## fuel_trip.tank
+Fuel in the tank
+
+## fuel_trip.lever
+Power
+
+## fuel_trip.step.takeoff
+Step 1: Take off
+
+## fuel_trip.step.cruise
+Step 2: Fly to the next town
+
+## fuel_trip.step.landing
+Step 3: Come down and land
+
+## fuel_trip.hint.takeoff
+Take off needs a lot of push. Pick enough power to get off the ground.
+
+## fuel_trip.hint.cruise
+Up high, the plane needs less push. But this part is long, so it uses the most fuel. Pick just enough.
+
+## fuel_trip.hint.landing
+Coming down needs very little power.
+
+## fuel_trip.go.takeoff
+Take off!
+
+## fuel_trip.go.cruise
+Fly!
+
+## fuel_trip.go.landing
+Land!
+
+## fuel_trip.done.takeoff
+Take off at {power} % power: {thrust} kN of push (needed {needed} kN). Used {fuel} kg of fuel.
+
+## fuel_trip.done.cruise
+Flying at {power} % power: {thrust} kN of push (needed {needed} kN). Used {fuel} kg of fuel.
+
+## fuel_trip.done.landing
+Landing at {power} % power. Used {fuel} kg of fuel.
+
+## fuel_trip.landed
+You made it! You landed with {left} kg of fuel left.
+
+## fuel_trip.failed.takeoff
+Not enough push to take off. Try more power.
+
+## fuel_trip.failed.cruise
+Not enough push to stay up there. Try a bit more power.
+
+## fuel_trip.failed.landing
+Something went wrong on the way down. Try again.
+
+## fuel_trip.failed.empty
+Oh no, the tank ran dry! Use a bit less power so the fuel lasts.
+
+## fuel_trip.again
+Try the trip again
+
+## fuel_trip.model
+The push and the fuel use come from the engine model. The plane, the tank and how long each part lasts are pretend, made up for this game.

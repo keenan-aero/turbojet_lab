@@ -20,7 +20,7 @@ from ui import (badges, budget_view, content, controls, engine_diagram, engine_v
 from ui.state import MISSION
 
 LEVEL = levels.EXPLORER
-MISSIONS = ("build_engine", "follow_air", "first_flight", "dont_melt", "pick_parts")
+MISSIONS = ("build_engine", "follow_air", "first_flight", "dont_melt", "pick_parts", "fuel_trip")
 PERCENT = 100.0
 N_PER_KN = 1000.0
 
@@ -29,6 +29,8 @@ FOLLOW = "tc_follow"  # {"done", "wrong", "message", "good"}
 FLIGHT = "tc_flight"  # {"result"}
 MELT = "tc_melt"  # {"result", "notice"}
 PICK = "tc_pick"  # {"choice", "outcome", "passed"}
+TRIP = "tc_trip"  # {"step", "legs", "left", "done", "stars", "failed"}
+TRIP_LEVER = "trip_lever"
 PICK_OPTIONS = ("cast_uncooled", "single_crystal", "single_crystal_tbc")
 MELT_FIRE_KEY = "melt_fire_c"  # the fire-size lever, in deg C
 KELVIN = 273.15  # K at 0 deg C
@@ -130,6 +132,7 @@ def on_build_event(event):
         state["stars"] = build_engine.stars(state["level"], state["tries"], state["seconds"])
         state["celebrate"] = True
         level_missions.record(LEVEL, "build_engine", True, state["stars"], sublevel=state["level"])
+        badges.award("engine_builder")
     st.session_state[BUILD] = state
 
 
@@ -485,12 +488,82 @@ def render_pick():
     st.caption(w["pick_parts.illustration"])
 
 
+# --- Fuel for the Trip (SPEC 14.3 Flight Adventure and 14.8) ---------------------------------------------------
+
+
+def set_up_trip():
+    st.session_state[TRIP] = {"step": 0, "legs": [], "left": models.TRIP_TANK, "done": False, "stars": 0,
+                              "failed": None}
+    st.session_state[TRIP_LEVER] = 0
+
+
+def _fly_phase():
+    """Fly the current phase at the lever's setting; the tank drains at the model's fuel flow."""
+    state = st.session_state.setdefault(TRIP, None) or {}
+    if not state or state["done"] or state["failed"]:
+        return
+    phase = models.TRIP_PHASES[state["step"]]
+    leg = explorer_missions.trip_leg(_design(), phase, float(st.session_state[TRIP_LEVER]))
+    state["legs"] = state["legs"] + [leg]
+    state["left"] -= leg.fuel
+    if state["left"] <= 0.0:
+        state["failed"] = "empty"
+    elif not leg.ok:
+        state["failed"] = phase
+    elif state["step"] + 1 == len(models.TRIP_PHASES):
+        state["done"] = True
+        state["stars"] = explorer_missions.trip_stars(state["left"])
+        level_missions.record(LEVEL, "fuel_trip", True, state["stars"])
+        badges.award("fuel_expert")
+    else:
+        state["step"] += 1
+
+
+def _tank_bar(left):
+    share = max(left, 0.0) / models.TRIP_TANK * PERCENT
+    color = "#0ca30c" if share >= 10.0 else "#fab219" if share > 0 else "#d03b3b"
+    return (f'<div role="meter" aria-label="fuel tank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{share:.0f}" '
+            f'style="height:28px;border-radius:10px;background:#2c2c2a;margin:6px 0 4px;">'
+            f'<div style="width:{share:.1f}%;height:100%;border-radius:10px;background:{color};transition:width .5s;"></div></div>')
+
+
+def render_trip():
+    w = words()
+    state = st.session_state.get(TRIP)
+    if state is None:
+        set_up_trip()
+        state = st.session_state[TRIP]
+    guide.say(content.render(w["fuel_trip.guide"], LEVEL))
+    _speak(w["fuel_trip.guide"] + " " + w["fuel_trip.model"], "speak_trip")
+    left = state["left"]
+    st.markdown(f"**{w['fuel_trip.tank']}**: {max(left, 0.0):,.0f} kg ({max(left, 0.0) / models.TRIP_TANK:.0%})")
+    st.markdown(_tank_bar(left), unsafe_allow_html=True)
+    for leg in state["legs"]:
+        values = {"thrust": f"{leg.thrust:.1f}", "needed": f"{leg.needed:.1f}", "fuel": f"{leg.fuel:,.0f}",
+                  "power": f"{leg.throttle:.0f}"}
+        st.markdown("- " + content.fill(w[f"fuel_trip.done.{leg.phase}"], values))
+    if state["done"]:
+        st.success(content.fill(w["fuel_trip.landed"], {"left": f"{state['left']:,.0f}"}), icon=":material/flight_land:")
+        st.markdown(f"### {level_missions.stars_text(state['stars'])}")
+    elif state["failed"]:
+        st.warning(w[f"fuel_trip.failed.{state['failed']}"], icon=":material/info:")
+        st.button(w["fuel_trip.again"], key="trip_again", on_click=set_up_trip, **theme.button_icon(":material/replay:"))
+    else:
+        phase = models.TRIP_PHASES[state["step"]]
+        st.markdown(f"#### {w[f'fuel_trip.step.{phase}']}")
+        st.markdown(w[f"fuel_trip.hint.{phase}"])
+        st.slider(w["fuel_trip.lever"], 0, 100, step=5, key=TRIP_LEVER, format="%d %%")
+        st.button(w[f"fuel_trip.go.{phase}"], key="trip_fly", type="primary", on_click=_fly_phase,
+                  **theme.button_icon(":material/flight:"))
+    st.caption(w["fuel_trip.model"])
+
+
 # --- The page ----------------------------------------------------------------------------------------------------
 
 SET_UPS = {"build_engine": set_up_build, "follow_air": set_up_follow, "first_flight": set_up_flight,
-           "dont_melt": set_up_melt, "pick_parts": set_up_pick}
+           "dont_melt": set_up_melt, "pick_parts": set_up_pick, "fuel_trip": set_up_trip}
 RENDER = {"build_engine": render_build, "follow_air": render_follow, "first_flight": render_flight,
-          "dont_melt": render_melt, "pick_parts": render_pick}
+          "dont_melt": render_melt, "pick_parts": render_pick, "fuel_trip": render_trip}
 
 
 def render():

@@ -10,6 +10,7 @@ from content/explorer/.
 import streamlit as st
 
 from thermo import run_cycle
+from realworld import data
 from ui import content, controls, engine_view, failure_view, levels, plots, state, units
 from ui.operating import operating_inputs
 
@@ -64,6 +65,11 @@ else:
             st.caption(f"{result.m_dot_f:.3f} kg/s")
         st.caption(words["numbers"])
         failure_view.render_blade_meter(result, LEVEL)
+        per_hour = {"buckets": f"{units.fuel_buckets_per_minute(result.m_dot_f) * 60.0:,.0f}",
+                    "dollars": f"{units.fuel_cost_per_hour(result.m_dot_f, units.default_fuel_price()):,.0f}",
+                    "co2": f"{units.co2_kg_per_hour(result.m_dot_f):,.0f}",
+                    "cars": f"{units.co2_kg_per_hour(result.m_dot_f) / data.value('car_mass'):.1f}"}
+        st.info(content.fill(words["fuel_counter"], per_hour), icon=":material/local_gas_station:")
 
 st.subheader(words["what_happens.title"])
 st.markdown(content.render(words["what_happens"], LEVEL), unsafe_allow_html=True)

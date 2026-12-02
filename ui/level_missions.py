@@ -89,6 +89,11 @@ def render_select(level, missions, set_ups):
     st.markdown(content.render(words["page.intro"], level), unsafe_allow_html=True)
     done = completed(level, missions)
     st.progress(done / len(missions), text=content.fill(words["page.progress"], {"done": done, "total": len(missions)}))
+    if level == "explorer":
+        from ui import badges
+
+        earned = [words[f"badge.{key}"] for key in badges.ORDER if key in badges.earned()]
+        st.markdown(f"**{words['badge.title']}** " + (", ".join(earned) if earned else words["badge.none"]))
     for first in range(0, len(missions), CARDS_PER_ROW):
         row = missions[first:first + CARDS_PER_ROW]
         for column, key in zip(st.columns(CARDS_PER_ROW), row):

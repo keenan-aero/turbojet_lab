@@ -299,3 +299,13 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
   - New page `budget` (Pilot and Engineer menus; home cards); Pilot mission `budget`; Explorer mission `pick_parts`.
 - **Tests:** 1097 passed, 1 skipped on both versions. New: `tests/test_budget.py` (unique solutions, failing starts, the outcome uses the cycle, page and missions through AppTest, build sections and sources, the exploded flag and toggle). Select-screen tests list the new cards.
 - **Browser (1.67 and 1.44):** the exploded toggle reaches explode = 1, a click on the shifted turbine focuses it, the subsystems panel shows, both budget pages and the turbine build section render, and Pick Your Parts passes with single crystal; zero exceptions; 390 px no horizontal scroll. Screenshots: `screenshots/phase10/b01-b04`.
+
+### Phase 10, step R1: cost and CO2, Fuel for the Trip, badges (2026-12-02, branch `cost-and-trip`; full version)
+- **Built:**
+  - `ui/cost_view.py` (Engineer operating cost on Free Play: price input sharing `controls.FUEL_PRICE_KEY`, cost per hour and per kN-hour, CO2, trip).
+  - Pilot trip slider on Fly the Engine; Explorer fuel, money and CO2 counter on Explore the Engine.
+  - Fuel for the Trip: `game/explorer_missions.trip_leg/plan_trip/trip_stars` and `realworld/models.py` trip constants (`cruise_thrust_required`, `airliner_lift_to_drag` sourced). The UI is a step-by-step flight with one lever (`TRIP_LEVER`).
+  - Badges: `ui/badges.ORDER`; Engine Builder is awarded in `on_build_event`, Fuel Expert on landing; they show on the Explorer select screen.
+- **Tests:** 1108 passed, 1 skipped on both versions. New: `tests/test_cost_and_trip.py`. The Explorer select test lists Fuel for the Trip.
+- **Browser (1.67 and 1.44):** the trip lands (13 % left at 80/75/0), the Explorer counter, Pilot trip numbers and the Engineer cost section all render; zero exceptions. Screenshots: `screenshots/phase10/r01-r02`.
+- **Note:** the price input stores cents, so cost tests use the rounded price.

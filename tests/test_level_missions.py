@@ -44,7 +44,7 @@ def texts(app):
 def test_each_level_has_its_own_mission_select_screen():
     explorer = open_missions("explorer", "ui/pages/explorer_missions.py")
     assert [h.value for h in explorer.subheader] == ["Build the Engine", "Follow the Air", "First Flight",
-                                                   "Don't Melt It", "Pick Your Parts"]
+                                                   "Don't Melt It", "Pick Your Parts", "Fuel for the Trip"]
     pilot = open_missions("pilot", "ui/pages/pilot_missions.py")
     assert [h.value for h in pilot.subheader] == ["Takeoff", "Hot Day", "Cruise", "Station Detective",
                                                 "What Went Wrong?", "Budget Engine"]
