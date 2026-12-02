@@ -271,3 +271,14 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Tests:** 1066 passed, 1 skipped on current and minimum versions. New: `tests/test_equation_tables.py` (plug-in checks at 4 operating points, live values equal the model, every equation has a table, meanings fully filled).
 - **Browser (1.67 and 1.44):** tables, KaTeX and the callout render; zero exceptions; 390 px no horizontal scroll. Screenshot: `screenshots/phase-combustor/08_equation_table.png`.
 - **Note:** innerText returns "KEY IDEA" (CSS uppercase), so headless greps should look for the `.tc-key` element.
+
+### Section 16, step C4: diagrams drawn point to point (2026-12-01, branch `pen-trace`; full version)
+- **Built:**
+  - `engine_diagram.js` passes `target` to the charts: `sampleAt(SAMPLES, DATA.cycle, DATA.t_end)`, the exact steady state the playback ends on.
+  - `live_charts.js` keeps `TC_KEEP.trace` {sig, start, speed, target, ghost}. A new target signature turns the old target into the ghost and restarts the pen; the same signature does not.
+  - `drawCycle` draws the ghost, then the target paths up to the pen (process k at pen > k), states at `STATION_AT`, ideal points at `IDEAL_AT`, a pen-tip dot, and hollow live dots while the live state differs from the target.
+  - `drawAlong` traces station by station.
+  - Trace bar on the ts, pv and along panels: Replay plus 0.5x/1x/2x (aria-pressed); `prefers-reduced-motion` draws at once; charts keep redrawing while tracing; `window.__charts.trace` exposes {progress, speed, reduced, sig, ghost}.
+- **Tests:** 1068 passed, 1 skipped on both versions. New contract tests in `test_live_charts.py`: the target is the final keyframe and equals the settled run_cycle.
+- **Browser:** 1.67 (throttle change gives ghost true; replay at 0.6 s, progress 0.24; 0.5x slows it) and 1.44 (replay, then mid-trace progress 0.40 with 24 of 60 segments, then 1.0). Screenshot: `screenshots/phase-combustor/09_ts_mid_trace.png`.
+- **Section 16 must tier is complete** (C1-C4). Remaining: B1, R1, P9, T1 (when the example arrives), P11.
