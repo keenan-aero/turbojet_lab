@@ -84,7 +84,7 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   with a temperature and pressure chart. *Go lean until blowout* and *Go rich* animate
   the failure states. The exit is always the cycle's T4; THEORY.md explains the model and
   its sources. In Engineer Free Play, click the combustor and *Open the Combustor Lab*.
-- **Cost and CO₂:** Explorer gets a fuel, money and CO₂ counter, Pilot per-trip numbers, and
+- **Cost and CO2:** Explorer gets a fuel, money and CO2 counter, Pilot per-trip numbers, and
   Engineer an operating-cost section (cost per kN of thrust per hour). Explorer's *Fuel for
   the Trip* flies take-off, cruise and landing on the model's fuel flow; badges show on the
   Explorer mission screen.
