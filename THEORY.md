@@ -1,10 +1,152 @@
 # THEORY.md: study guide for the Jet Engine Test Cell
 
-> This guide is written as each feature is merged (SPEC 16.6 "docs as we go"). Phase 11 adds the cycle chapters (stations, component equations, performance, the static TSFC identity, entropy and the diagrams) and the real-world models. Section numbers refer to SPEC.md.
+This guide is for presenting the project. It walks through the model component by component (each with its equation, physical meaning, assumption and the code that implements it), derives the static-test TSFC identity and uses it to explain the TSFC trends, summarizes how the model is validated, and then covers the later features: the Combustor Lab, failures, the Budget Engine, costs and the diagrams. It ends with likely demo questions. Section numbers refer to SPEC.md; every number below comes from the model (`run_cycle`) or a cited source.
 
 ---
 
-## Combustor Lab (SPEC 16)
+## 1. The model in one page
+
+A turbojet is treated as a chain of steady-state, steady-flow (SSSF) devices. Air enters at the free stream (station 0), is slowed in the diffuser (0 → 2), compressed (2 → 3), heated by burning fuel (3 → 4), expanded through the turbine (4 → 5), which drives the compressor through the shaft, and expanded through the nozzle to ambient pressure (5 → 6). The whole model is `thermo/engine.py: run_cycle()`, a pure function from `EngineInputs` to a `CycleResult`.
+
+**Assumptions (SPEC 4.1):**
+- Steady flow.
+- Ideal gases, by default the cold-air standard (cp = 1.005 kJ/(kg K), k = 1.4). An optional two-gas model gives the hot section cp = 1.148 and k = 1.333.
+- Kinetic energy is negligible except at the inlet and the nozzle exit.
+- Every device except the combustor is adiabatic.
+- Combustion is heat addition η_b·LHV per kg of fuel.
+- The turbine exactly drives the compressor (with mechanical efficiency η_m).
+- The nozzle expands fully to ambient pressure.
+- Ambient conditions come from the International Standard Atmosphere.
+
+**The default engine** (SPEC 4.2: sea level, static, ṁ_a = 50 kg/s, r_p = 12, T4 = 1400 K, η_d 0.95, η_c 0.85, η_b 0.99, η_t 0.88, η_m 1, η_n 0.95):
+
+| Station | T [K] | P [kPa] | Notes |
+|---|---|---|---|
+| 0, 2 | 288.15 | 101.33 | static, so no ram rise |
+| 3 | 638.65 | 1215.9 | ideal 3s: 586.08 K |
+| 4 | 1400.00 | 1215.9 | no combustor loss by default |
+| 5 | 1055.89 | 386.4 | ideal 5s: 1008.97 K |
+| 6 | 737.11 | 101.33 | V6 = 800.5 m/s |
+
+Fuel-air ratio f = 0.01859, w_c = w_t = 352.3 kJ/kg, q_in = 791.3 kJ/kg. Thrust 40.77 kN, specific thrust 815.3 N s/kg, TSFC 22.80 g/(kN s), thermal efficiency 0.408.
+
+---
+
+## 2. Component by component
+
+### Diffuser (0 → 2): `thermo/components.py: diffuser()`
+$$T_2 = T_0 + \frac{V_0^2}{2 c_p \cdot 1000}, \qquad T_{2s} = T_0 + \eta_d (T_2 - T_0), \qquad P_2 = P_0\left(\frac{T_{2s}}{T_0}\right)^{k/(k-1)}$$
+**Meaning:** the incoming air is brought nearly to rest, so its kinetic energy becomes enthalpy (the ram rise). This is free compression in flight; diffuser losses (η_d < 1) recover less pressure than an isentropic diffuser would. The factor 1000 converts V²/2 from J/kg to kJ/kg.
+**Assumptions:** adiabatic; exit velocity negligible. In a static test T2 = T0 and P2 = P0.
+
+### Compressor (2 → 3): `compressor()`
+$$P_3 = r_p P_2,\quad T_{3s} = T_2\, r_p^{(k-1)/k},\quad T_3 = T_2 + \frac{T_{3s} - T_2}{\eta_c},\quad w_c = c_p (T_3 - T_2)$$
+**Meaning:**
+- Compression needs work and heats the air.
+- A real compressor (η_c < 1) needs more work than an ideal one and delivers hotter air for the same pressure ratio: 638.65 K instead of 586.08 K here.
+- That work, 352.3 kJ/kg, must be paid back by the turbine.
+
+**Assumptions:** adiabatic; inlet and exit kinetic energy negligible; constant cp.
+
+### Combustor (3 → 4): `combustor()`
+$$\dot m_a c_{p,c} T_3 + \dot m_f \eta_b LHV = (\dot m_a + \dot m_f) c_{p,h} T_4 \;\Rightarrow\; f = \frac{c_{p,h} T_4 - c_{p,c} T_3}{\eta_b LHV - c_{p,h} T_4}$$
+**Meaning:**
+- T4 is set by the user (by the throttle), and the energy balance gives the fuel needed.
+- Combustion is modeled as heat addition at constant pressure, with an optional fractional total-pressure loss: P4 = P3(1 − ΔP_b/P3).
+- With fuel mass excluded (textbook mode), (1 + f) becomes 1.
+
+**Assumptions:** heat addition, not chemistry; the Combustor Lab (§7) shows what that hides.
+
+### Turbine (4 → 5): `turbine()`
+$$(1+f)\, c_{p,h} (T_4 - T_5)\, \eta_m = w_c, \qquad T_{5s} = T_4 - \frac{T_4 - T_5}{\eta_t}, \qquad P_5 = P_4 \left(\frac{T_{5s}}{T_4}\right)^{k_h/(k_h-1)}$$
+**Meaning:**
+- The turbine takes out exactly the work the compressor needs, so T5 follows from the work balance.
+- Its efficiency decides how much pressure that work costs: a worse turbine needs a bigger pressure drop, which leaves less for the nozzle.
+
+**Assumptions:** adiabatic; all its work goes to the compressor (single shaft).
+
+### Nozzle (5 → 6): `nozzle()`
+$$T_{6s} = T_5 \left(\frac{P_0}{P_5}\right)^{(k_h-1)/k_h},\quad T_6 = T_5 - \eta_n (T_5 - T_{6s}),\quad V_6 = \sqrt{2 c_{p,h}\cdot 1000\,(T_5 - T_6)}$$
+**Meaning:**
+- The remaining pressure (P5/P0 = 3.81 here) expands the gas to ambient pressure, and the enthalpy drop becomes jet kinetic energy.
+- If P5 ≤ P0 there is no jet: the engine cannot make thrust, which is flagged as physically invalid.
+
+**Assumptions:** adiabatic; full expansion (P6 = P0, so no pressure thrust).
+
+### Performance: `thermo/performance.py: compute_performance()`
+$$F = \dot m_a\left[(1+f) V_6 - V_0\right],\quad TSFC = \frac{\dot m_f}{F},\quad \eta_{th} = \frac{\Delta \dot{KE}}{\dot m_f LHV},\quad \eta_p = \frac{F V_0}{\Delta \dot{KE}},\quad \eta_o = \eta_{th}\eta_p$$
+
+The propulsive efficiency is undefined in a static test (V0 = 0, with no useful propulsive power yet), so the app shows "N/A (static test)" and η_o = 0.
+
+### Entropy, T-s and P-v: `thermo/gas.py`
+- **Entropy:** s − s0 = c_p ln(T/T0) − R_s ln(P/P0), with R_s = c_p(k − 1)/k.
+- **Why R_s:** the spec's rounded cp, k and R are not exactly consistent, and R_s makes an isentropic process give exactly zero entropy change.
+- **Entropy generation:** every adiabatic device generates entropy (compressor 0.086, turbine 0.046, nozzle 0.023 kJ/(kg K) here); the generation is zero only at unit efficiency (tested).
+- **Diagrams:** the process paths are polytropic between the real end states, and the combustor is a constant-pressure (or linear-loss) heating path. The ideal points 3s, 5s and 6s are the hollow markers.
+
+---
+
+## 3. The static-test TSFC identity (tested in `tests/test_analytical.py`)
+
+In a static test (V0 = 0) every term of the thrust is jet momentum, and the jet kinetic energy is the thermal efficiency times the fuel energy:
+$$F = \dot m_e V_6, \qquad \eta_{th}\, \dot m_f\, LHV = \tfrac12 \dot m_e V_6^2 \quad\Rightarrow\quad TSFC = \frac{\dot m_f}{F} = \frac{V_6}{2\,\eta_{th}\, LHV}$$
+(ṁ_e is the exit mass flow; LHV in J/kg.) For the default engine: 800.5/(2 × 0.4083 × 43 × 10⁶) = 22.80 g/(kN s), exactly the model's TSFC.
+
+**What it explains** (numbers from `results/investigations_summary.md`):
+- **Static TSFC has a minimum in T4 and then rises.**
+  - Near the no-thrust limit, η_th falls toward zero like V6² while V6 falls only linearly, so TSFC shoots up.
+  - Above the minimum, the jet speeds up faster than η_th improves: at r_p = 10, from the minimum (870 K) to 2000 K, V6 rises 204 % and η_th 77 %, so TSFC rises 72 %.
+- **TSFC falls slightly on a hot day at a fixed T4.**
+  - A hot day lowers the cycle temperature ratio T4/T0, and the jet slows more than η_th drops: at r_p = 12, +30 K gives V6 −4.4 % and η_th −2.4 %, so TSFC −2.1 %.
+  - Thrust still falls, which is why hot days limit take-off weight.
+- **Static TSFC rises with altitude at a fixed T4 and r_p.**
+  - Colder air raises T4/T0, which speeds the jet up more than it improves η_th: sea level to 11 km, V6 +13.5 % and η_th +7.0 %, so TSFC +6.1 %.
+  - In flight the ram drag changes the bookkeeping, and the identity no longer applies.
+
+---
+
+## 4. How the model is validated (`analysis/validation.py`, `results/validation_report.md`)
+
+| Check | Result |
+|---|---|
+| Mass conservation | exact (residual 0) at 1000 random operating points |
+| Whole-engine energy balance | relative residual ≤ 5.2 × 10⁻¹⁶ (including the shaft loss ṁ_a w_c(1/η_m − 1)) |
+| Component energy balances | ≤ 9 × 10⁻¹³ kJ/kg; turbine and compressor power match to 2 × 10⁻¹⁵ |
+| Second law | no negative entropy generation; zero exactly at unit efficiency |
+| Ideal Brayton efficiency 1 − 1/r_p^((k−1)/k) | matched to 9 × 10⁻¹⁶ |
+| Optimal pressure ratio (T4/T2)^(k/(2(k−1))) | matched to 6 × 10⁻⁸ |
+| Textbook case (Borgnakke & Sonntag) | runs automatically once the book's numbers are entered in `analysis/textbook_case.py` |
+| Limiting behavior | thrust → 0 at the no-thrust T4; higher efficiencies never reduce thrust; altitude trend |
+| Spool-up solver | RK45 and the exact solution agree to 1.5 × 10⁻⁸ |
+
+The test suite (more than 1100 tests) also checks the UI's numbers against the model.
+
+---
+
+## 5. Parameter trends worth knowing (`results/investigations_summary.md`)
+
+- **Pressure ratio:** specific thrust peaks: in the ideal cycle at (T4/T2)^(k/(2(k−1))), 12.1 at 1200 K and 24.7 at 1800 K. The real engine peaks lower (7.8 to 16.4) because losses grow with r_p. TSFC keeps falling past the thrust peak, so the smallest engine for a given thrust is not the most economical one.
+- **T4:** thrust rises steadily (r_p = 10: 12.3 kN at 800 K to 56.9 kN at 2000 K), and the blade limit caps it.
+- **Component efficiencies:** statically the compressor matters most (a compressor loss is paid twice: more work, and less pressure for the nozzle). At cruise the nozzle matters most.
+- **Altitude:** with the air flow following density, a static engine keeps 34 % of its sea-level thrust at 11 km.
+- **Gas model:** the two-gas model gives 1.4–28 % more thrust but 17–29 % higher TSFC. The cold-air standard understates fuel use, which is also the δ of the Combustor Lab (§7).
+- **Spool-up:** first order; 63 % of the step in τ and 95 % in 3τ; no overshoot.
+
+---
+
+## 6. Spool-up, levels and the real-world modules
+
+- **Spool-up** (`thermo/dynamics.py`, SPEC 5): T4 follows the throttle command as a first-order lag, T4_cmd = T4_idle + throttle·(T4_max − T4_idle), and the air flow follows the spool level. Each instant is a steady cycle (quasi-steady), so τ stands in for rotor inertia.
+- **Levels** (SPEC 14): Explorer, Pilot and Engineer share one model; the lower levels hide inputs (held at the SPEC 4.2 defaults) and change the words and units, never the physics.
+- **Real-world data** (`realworld/data.py`): every outside number has its source, year and an "approximate" flag, and is tested for completeness. Empirical rules live apart from the validated cycle and are labeled:
+  - the take-off and cruise rules (`models.py`);
+  - the creep-life rule (`blade_life.py`);
+  - the combustor zones and flame table (`combustor_zones.py`, `flame_table.py`);
+  - the Budget Engine's illustrative costs (`budget.py`).
+
+---
+
+## 7. Combustor Lab (SPEC 16)
 
 ### What the lab adds to the cycle
 
@@ -126,7 +268,7 @@ The drawing's proportions and hole positions are illustrative, and the soot is q
 
 ---
 
-## Failure modes, the blade-life meter and the Failure Simulator (SPEC 14.7.4)
+## 8. Failure modes, the blade-life meter and the Failure Simulator (SPEC 14.7.4)
 
 ### Creep and the blade-life meter
 
@@ -164,7 +306,7 @@ Each failure moves a different set of readings (tested).
 
 ---
 
-## Reading the live T-s and P-v diagrams (SPEC 16.5)
+## 9. Reading the live T-s and P-v diagrams (SPEC 16.5)
 
 When a setting changes, the old cycle stays as a faint ghost and the new steady cycle is drawn the way it is drawn on a board: diffuser 0 → 2, compression 2 → 3, heat addition 3 → 4, expansion in the turbine 4 → 5 and in the nozzle 5 → 6. Each state and ideal point (3s, 5s, 6s) appears as the pen reaches it. The pen follows the model's own process paths, which are polytropic, with a constant-pressure combustor.
 
@@ -172,7 +314,7 @@ While the engine spools up, hollow dots show where each station actually is at t
 
 ---
 
-## The Budget Engine and what it takes to build an engine (SPEC 14.7.2, 14.7.3)
+## 10. The Budget Engine and what it takes to build an engine (SPEC 14.7.2, 14.7.3)
 
 **What is real and what is illustrative.**
 - **Real:** the physics. Every thrust, TSFC and temperature is `run_cycle` at full throttle, sea level, 50 kg/s. Fuel cost uses the sourced jet fuel price and Jet A density.
@@ -198,7 +340,7 @@ The systems the cycle model leaves out are bearings and lubrication, fuel pumps 
 
 ---
 
-## Operating cost and CO2 (SPEC 14.7.1)
+## 11. Operating cost and CO2 (SPEC 14.7.1)
 
 - **Fuel cost per hour:** $\dot m_f$ × 3600 s/h ÷ ρ_JetA × price, using the sourced jet fuel price (adjustable) and the Jet A density.
 - **CO2 per hour:** $\dot m_f$ × 3600 × 3.16 kg CO2 per kg of fuel (ICAO).
@@ -211,3 +353,36 @@ The systems the cycle model leaves out are bearings and lubrication, fuel pumps 
 
 The plane, the tank and the phase times are made up and labeled as such; the thrust and fuel flow are the cycle's.
 
+---
+
+## 12. Likely demo questions
+
+**Why does thrust have a maximum with pressure ratio?**
+At low r_p there is little expansion, so the cycle is inefficient. At high r_p the compressor heats the air so much that little heat can be added before T4 is reached, and the compressor work eats the turbine's output. Specific thrust peaks between those extremes: in the ideal cycle at r_p,opt = (T4/T2)^(k/(2(k−1))) (validated to 6 × 10⁻⁸), lower for the real engine.
+
+**Why is propulsive efficiency undefined in a static test?**
+η_p = F·V0/ΔKE. At V0 = 0 the engine does no propulsive work yet: the numerator is zero and there is no motion to be efficient about. The app shows "N/A" instead of dividing, and η_o = 0.
+
+**How do you know energy is conserved?**
+The whole-engine balance, ṁ_a(c_p T0 + V0²/2000) + ṁ_f η_b LHV = ṁ_out(c_p T6 + V6²/2000) + shaft loss, closes to 5 × 10⁻¹⁶ relative over 1000 random operating points for both gas models. Every device balance closes too. The Combustor Lab's zone-by-zone energy sum also reproduces T4 exactly.
+
+**Why does TSFC go up when T4 rises, if hotter is better?**
+TSFC = V6/(2 η_th LHV) in a static test. Raising T4 speeds the jet up faster than it improves the thermal efficiency, so each newton costs more fuel even though the engine makes more of them. Hotter buys thrust per kilogram of air, not fuel economy.
+
+**Why does a hot day cost thrust?**
+Warmer air needs more compressor work (w_c ∝ T2), and with T4 capped less heat can be added. The jet slows, and with density-scaled air flow there is also less air. A +30 K day costs 4–6 % of thrust at a fixed air flow.
+
+**Why is the real primary-zone flame not 4,000 K like the formula says?**
+Constant-cp heat addition ignores dissociation and the rising heat capacity of hot gas. The equilibrium calculation (NASA data, validated against NASA TP-2359 within 0.7 K) peaks near 2,500 K, slightly rich. The dilution air then brings the gas down to T4 so the turbine survives.
+
+**What is δ in the Combustor Lab?**
+It is the difference between the cycle's T4 and the equilibrium temperature of the same fuel and air fully mixed. It measures how far the textbook's constant-cp assumption is from real combustion: +102 K for cold air at full throttle (the cycle burns too little fuel for its T4) and −53 K for the two-gas model.
+
+**Why does a combustor need a pressure drop?**
+The liner pressure drop is what pushes the cooling and dilution air through the holes (jets at about √(2ΔP/ρ) ≈ 135 m/s at 5 %). At zero loss nothing drives the air in. The ideal constant-pressure combustor is an idealization of a device that only works because it loses a few percent of its pressure.
+
+**Why is the turbine the most expensive and the most critical part?**
+It runs in gas hotter than its metal could survive uncooled. Creep life roughly halves for every 15 K hotter (TU Graz Aeroengine Safety), so single-crystal blades, internal cooling and thermal-barrier coatings are needed, and a fuel-control fault that overheats it is a serious failure.
+
+**What would you add next?**
+A compressor map (to predict stall and surge and the real operating line), real-gas properties throughout the cycle, cooling-air bleed, and a two-spool turbofan.

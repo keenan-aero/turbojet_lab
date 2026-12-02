@@ -28,6 +28,7 @@ CARD_NUMBER = 8
 
 
 def words():
+    """Return the Timed Failure Diagnosis words (content/engineer/timed.md)."""
     return content.sections("timed", "engineer")
 
 

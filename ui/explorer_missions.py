@@ -37,6 +37,7 @@ KELVIN = 273.15  # K at 0 deg C
 
 
 def words():
+    """Return the Explorer mission words (content/explorer/missions.md)."""
     return content.sections("missions", LEVEL)
 
 
@@ -64,6 +65,7 @@ def _new_round(level):
 
 
 def set_up_build():
+    """Start Build the Engine at level 1 with a fresh, shuffled tray."""
     _new_round(1)
 
 
@@ -170,6 +172,7 @@ def _pick_level(level):
 
 
 def render_build():
+    """Draw Build the Engine: the level buttons, the board, the verdict and the celebration."""
     w = words()
     state = st.session_state.get(BUILD) or {}
     if not state:
@@ -226,6 +229,7 @@ def render_build():
 
 
 def set_up_follow():
+    """Start Follow the Air with no parts tapped yet."""
     st.session_state[FOLLOW] = {"done": (), "wrong": 0, "message": None, "good": None}
 
 
@@ -256,11 +260,13 @@ def _follow_tap(part):
 
 
 def on_follow_event(event):
+    """A tap on the engine drawing in Follow the Air (runs before the page draws)."""
     if event.get("event") == "tap":
         _follow_tap(event.get("part"))
 
 
 def render_follow():
+    """Draw Follow the Air: the engine in follow mode, the part buttons and the air's story so far."""
     w = words()
     state = st.session_state.get(FOLLOW)
     if state is None:
@@ -290,6 +296,7 @@ def render_follow():
 
 
 def set_up_flight():
+    """Start First Flight at idle on the mission bench."""
     MISSION.reset({"throttle": explorer_missions.FLIGHT_START_THROTTLE})
     st.session_state[FLIGHT] = {"result": None, "notice": None}
 
@@ -320,6 +327,7 @@ def _thrust_bar(thrust, required, full):
 
 
 def render_flight():
+    """Draw First Flight: the power lever, the engine, the thrust bar and the take-off line."""
     w = words()
     state = st.session_state.setdefault(FLIGHT, {"result": None, "notice": None})
     guide.say(content.render(w["first_flight.guide"], LEVEL))
@@ -359,6 +367,7 @@ def render_flight():
 
 
 def set_up_melt():
+    """Start Don't Melt It at idle with the default fire size."""
     MISSION.reset(dict(explorer_missions.MELT_START))
     st.session_state[MELT_FIRE_KEY] = round(explorer_missions.MELT_START["T4"] - KELVIN)
     st.session_state[MELT] = {"result": None, "notice": None}
@@ -389,6 +398,7 @@ def _melt_check():
 
 
 def render_melt():
+    """Draw Don't Melt It: the fire-size lever, the engine, the push bar and the blade heat meter."""
     w = words()
     state = st.session_state.setdefault(MELT, {"result": None, "notice": None})
     if MELT_FIRE_KEY not in st.session_state:
@@ -433,6 +443,7 @@ def render_melt():
 
 
 def set_up_pick():
+    """Start Pick Your Parts with nothing picked."""
     st.session_state[PICK] = {"choice": None, "outcome": None, "passed": None}
 
 
@@ -457,6 +468,7 @@ def _test_pick():
 
 
 def render_pick():
+    """Draw Pick Your Parts: three blade choices with their coins, the test and the result."""
     w = words()
     state = st.session_state.setdefault(PICK, {"choice": None, "outcome": None, "passed": None})
     guide.say(content.render(w["pick_parts.guide"], LEVEL))
@@ -492,6 +504,7 @@ def render_pick():
 
 
 def set_up_trip():
+    """Start Fuel for the Trip on the ground with a full tank."""
     st.session_state[TRIP] = {"step": 0, "legs": [], "left": models.TRIP_TANK, "done": False, "stars": 0,
                               "failed": None}
     st.session_state[TRIP_LEVER] = 0
@@ -528,6 +541,7 @@ def _tank_bar(left):
 
 
 def render_trip():
+    """Draw Fuel for the Trip: the tank, the flight so far and the next phase's lever."""
     w = words()
     state = st.session_state.get(TRIP)
     if state is None:

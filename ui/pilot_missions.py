@@ -46,6 +46,7 @@ SLIDER_STEPS = {"r_p": (0.5, "%.1f"), "T4": (10.0, "%.0f")}
 
 
 def words():
+    """Return the Pilot mission words (content/pilot/missions.md)."""
     return content.sections("missions", LEVEL)
 
 
@@ -100,6 +101,7 @@ def render_plain_debrief(key, debrief):
 
 
 def render_guided(key):
+    """Draw a guided mission (Takeoff, Hot Day or Cruise): briefing, hints, controls and debrief."""
     w = words()
     mission = MISSIONS_BY_ID[key]
     state = st.session_state.setdefault(GUIDED_STATE, {"hints": 0, "debrief": None, "notice": None})
@@ -141,6 +143,7 @@ def _live_point():
 
 
 def set_up_detective(round_number=None):
+    """Start a Station Detective round: a new engine point and a shuffled deck of readings."""
     old = st.session_state.get(DETECTIVE, {})
     design, throttle = _live_point()
     number = old.get("round", 0) + 1 if round_number is None else round_number
@@ -169,6 +172,7 @@ def on_detective_event(event):
 
 
 def detective_payload(state):
+    """The Station Detective board for the drag-and-drop component."""
     w = words()
     columns = [{"id": part, "label": parts.names(part, LEVEL)[0]} for part in station_detective.PARTS]
     rows = [{"id": kind, "label": w[f"station_detective.row.{kind}"]} for kind in station_detective.KINDS]
@@ -199,6 +203,7 @@ def _detective_hint():
 
 
 def render_detective():
+    """Draw Station Detective: the briefing, hints, the board and the result."""
     w = words()
     state = st.session_state.get(DETECTIVE)
     if state is None:
@@ -258,6 +263,7 @@ def readings_table(case):
 
 
 def render_wrong():
+    """Draw What Went Wrong?: the readings before and after, the choices, hints and debrief."""
     w = words()
     state = st.session_state.get(WRONG)
     if state is None:
