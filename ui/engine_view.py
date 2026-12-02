@@ -142,7 +142,12 @@ def render_warnings(result):
     Input:
         result: CycleResult.
     """
-    warnings = sorted(result.warnings, key=lambda warning: SEVERITY_ORDER.get(warning.severity, 2))
+    render_warning_list(result.warnings)
+
+
+def render_warning_list(warnings):
+    """Draw a list of EngineWarning records, most severe first (also used by the Combustor Lab)."""
+    warnings = sorted(warnings, key=lambda warning: SEVERITY_ORDER.get(warning.severity, 2))
     if not warnings:
         st.success("**ALL CLEAR**: every reading is within its operating limits.", icon=":material/check_circle:")
         return

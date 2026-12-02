@@ -660,3 +660,49 @@ def what_if_figure(curve, field, current, chosen):
     figure.update_xaxes(title_text=f"{field} (dotted: this engine, solid: what-if)")
     figure.update_yaxes(title_text="Thrust [kN]", selector={"overlaying": None})
     return figure
+
+
+COMBUSTOR_PROFILE_HEIGHT = 360  # px
+ZONE_SHADE_ALPHA = 0.07  # -, opacity of the zone bands
+
+
+def combustor_profile_figure(state, zones):
+    """Return the temperature and pressure along the combustor (the Combustor Lab, SPEC 16.2.2).
+
+    Inputs:
+        state: analysis.combustor_lab.LabState.
+        zones: ((label, x_start, x_end), ...) bands to shade, positions along the liner (0 to 1).
+    Output:
+        go.Figure: gas temperature [K] on the left axis; the pressure outside the liner (P3)
+        and inside it (P4) [kPa] on the right axis.
+    """
+    x = [100.0 * value for value in state.x]
+    figure = go.Figure([
+        go.Scatter(x=x, y=list(state.T_profile), name="Gas temperature [K] (zone average)", mode="lines",
+                   line={"color": theme.SERIES[1], "width": 2.5},
+                   hovertemplate="%{x:.0f} % along the liner<br>T = %{y:.0f} K<extra></extra>"),
+        go.Scatter(x=[x[0], x[-1]], y=[state.P3, state.P3], name="Pressure outside the liner, P3 [kPa]",
+                   mode="lines", yaxis="y2", line={"color": theme.SERIES[0], "width": 1.5, "dash": "dash"},
+                   hovertemplate="P3 = %{y:.0f} kPa<extra></extra>"),
+        go.Scatter(x=[x[0], x[-1]], y=[state.P4, state.P4], name="Pressure inside the liner, P4 [kPa]",
+                   mode="lines", yaxis="y2", line={"color": theme.SERIES[0], "width": 2},
+                   hovertemplate="P4 = %{y:.0f} kPa<extra></extra>"),
+    ])
+    for label, start, end in zones:
+        figure.add_vrect(x0=100.0 * start, x1=100.0 * end, fillcolor=_with_alpha(theme.INK_SECONDARY, ZONE_SHADE_ALPHA),
+                         line_width=0, annotation_text=label, annotation_position="top left",
+                         annotation_font={"color": theme.INK_SECONDARY, "size": 11})
+    span = max(state.P3 - state.P4, 0.02 * state.P3)
+    figure.update_layout(
+        theme.plotly_layout(
+            height=COMBUSTOR_PROFILE_HEIGHT,
+            legend={"orientation": "h", "y": -0.28, "font": {"color": theme.INK_SECONDARY}},
+            yaxis2={"overlaying": "y", "side": "right", "title": {"text": "P [kPa]"}, "gridcolor": theme.GRID,
+                    "color": theme.INK_SECONDARY, "range": [state.P4 - 2.0 * span, state.P3 + 2.0 * span]},
+            hovermode="x unified",
+        )
+    )
+    figure.update_xaxes(title_text="Position along the liner [%] (0 = dome, 100 = exit to the turbine)",
+                        range=[0, 100])
+    figure.update_yaxes(title_text="T [K]", selector={"overlaying": None})
+    return figure
