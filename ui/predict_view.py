@@ -18,6 +18,7 @@ STATE = "tc_predict"  # {"question", "number", "checked", "ok", "error", "right"
 
 
 def words():
+    """Return the Predict Then Verify words (content/engineer/predict.md)."""
     return content.sections("predict", "engineer")
 
 

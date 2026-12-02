@@ -22,6 +22,7 @@ CHART_HEIGHT = 420  # px
 
 
 def words(level):
+    """Return the Budget Engine words for a level (content/<level>/budget.md)."""
     return content.sections("budget", level)
 
 
@@ -101,6 +102,7 @@ def render_page(level):
 
 
 def mission_values(level, outcome=None):
+    """Placeholder values for a level's mission text: its targets and, if given, an outcome's numbers."""
     targets = budget_missions.TARGETS[level]
     values = {"thrust": f"{targets.thrust:.0f}", "budget": f"{targets.budget_limit:g}",
               "fuel_cost": f"{targets.fuel_cost:,.0f}" if targets.fuel_cost else ""}
@@ -157,6 +159,7 @@ def _engineer_result(passed, message, outcome):
 
 
 def start():
+    """Select-screen callback: open the Engineer Budget Engine mission."""
     from ui import mission_state
 
     st.session_state[mission_state.ACTIVE_KEY] = MISSION_ID
@@ -164,17 +167,20 @@ def start():
 
 
 def leave():
+    """Back to the Engineer mission-select screen."""
     from ui import mission_state
 
     st.session_state[mission_state.ACTIVE_KEY] = None
 
 
 def progress():
+    """Return (checks made, passed) for the Engineer mission."""
     state = st.session_state.get(STATE, {})
     return state.get("attempts", 0), state.get("passed", False)
 
 
 def render_card():
+    """Draw this mission's card (number 9) on the Engineer mission-select screen."""
     w = words("engineer")
     attempts, passed = progress()
     with st.container(border=True):
@@ -191,6 +197,7 @@ def render_card():
 
 
 def render_engineer_mission():
+    """Draw the Engineer Budget Engine mission page."""
     st.button("\u2190 All missions", key="budget_back", on_click=leave)
     w = words("engineer")
     st.title(w["mission.title"])

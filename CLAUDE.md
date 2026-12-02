@@ -283,7 +283,7 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Browser:** 1.67 (throttle change gives ghost true; replay at 0.6 s, progress 0.24; 0.5x slows it) and 1.44 (replay, then mid-trace progress 0.40 with 24 of 60 segments, then 1.0). Screenshot: `screenshots/phase-combustor/09_ts_mid_trace.png`.
 - **Section 16 must tier is complete** (C1-C4). Remaining: B1, R1, P9, T1 (when the example arrives), P11.
 
-### Phase 10, step B1: build and budget (2026-12-02, branch `build-and-budget`)
+### Phase 10, step B1: build and budget (2026-12-01, branch `build-and-budget`)
 - **Exploded view:**
   - `engine_diagram.js`: `EXPLODE_OFFSETS`, an animated `explodeAmount()` kept in `TC_KEEP.explode`, each section drawn clipped and translated, the shaft whole.
   - Plume, particles and station badges are hidden while exploded; `partAt`, `partRects` and the section labels follow the offsets; `__engine.explode` is exposed.
@@ -300,7 +300,7 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Tests:** 1097 passed, 1 skipped on both versions. New: `tests/test_budget.py` (unique solutions, failing starts, the outcome uses the cycle, page and missions through AppTest, build sections and sources, the exploded flag and toggle). Select-screen tests list the new cards.
 - **Browser (1.67 and 1.44):** the exploded toggle reaches explode = 1, a click on the shifted turbine focuses it, the subsystems panel shows, both budget pages and the turbine build section render, and Pick Your Parts passes with single crystal; zero exceptions; 390 px no horizontal scroll. Screenshots: `screenshots/phase10/b01-b04`.
 
-### Phase 10, step R1: cost and CO2, Fuel for the Trip, badges (2026-12-02, branch `cost-and-trip`; full version)
+### Phase 10, step R1: cost and CO2, Fuel for the Trip, badges (2026-12-01, branch `cost-and-trip`; full version)
 - **Built:**
   - `ui/cost_view.py` (Engineer operating cost on Free Play: price input sharing `controls.FUEL_PRICE_KEY`, cost per hour and per kN-hour, CO2, trip).
   - Pilot trip slider on Fly the Engine; Explorer fuel, money and CO2 counter on Explore the Engine.
@@ -310,8 +310,19 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Browser (1.67 and 1.44):** the trip lands (13 % left at 80/75/0), the Explorer counter, Pilot trip numbers and the Engineer cost section all render; zero exceptions. Screenshots: `screenshots/phase10/r01-r02`.
 - **Note:** the price input stores cents, so cost tests use the rounded price.
 
-### Phase 9 completion: Pilot learn panels (2026-12-02, branch `pilot-learn`)
+### Phase 9 completion: Pilot learn panels (2026-12-01, branch `pilot-learn`)
 - **Built:** `ui/learn.py` (`render_why`: four expanders; `render_brayton`: four step cards; `density_ratio` from the ISA). Words are in `content/pilot/engine.md` (`why.*`, `brayton.*`).
 - **Truthfulness:** Pilot runs a fixed air mass flow (`scale_mass_flow_with_density` False), so thrust rises with altitude here (40.8 -> 46.4 kN at 11 km). The text says so and explains the real-engine trend; `tests/test_learn.py` guards it.
 - **Tests:** 1112 passed, 1 skipped on both versions. AppTest 1.44 reports an expander with an icon as a status element, so the test reads both. Browser check on 1.67 and 1.44 with zero exceptions.
 - **Workflow lesson (R1):** piping pytest into tail hides its exit code. R1 was merged with test_submission failing (README "CO2" with a subscript character) and was fixed in `fix-readme-ascii`. Always capture pytest's exit status before merging.
+
+### Phase 11: documentation (2026-12-01, branch `docs`)
+- **THEORY.md** is now the full study guide:
+  - §1-6: the model, each component (equation, meaning, assumption, code), the TSFC identity derivation and its three trends, validation, trends, spool-up and the realworld modules.
+  - §7-11: the earlier feature chapters, renumbered.
+  - §12: likely demo questions with answers.
+- **README:** compatibility note updated for the two-way component; mission lists, live-chart text and project layout updated; screenshot checklist (14 screens) and the flame-table tool added.
+- **Code:** docstrings added to the UI functions that lacked them; the AST scan found no unused imports.
+- **PDF:** `python tools/export_code_pdf.py` gives 134 files, about 470 pages. Rebuild it from the final commit right before submitting; `submission/` is git-ignored.
+- **Remaining:** T1 (textbook case) waits for the user's example in `reference/`. Section 15 should/could extras are deferred, by the user's ruling.
+- **Dates:** the revision rows and log entries for B1, R1 and P9 were first written as 2026-12-02 and corrected to 2026-12-01; everything through Phase 11 was done on 2026-12-01.

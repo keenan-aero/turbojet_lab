@@ -25,10 +25,11 @@ those minimums. PyYAML reads the shared glossary, `content/glossary.yaml`. Strea
 1.44 is the minimum.
 
 Streamlit compatibility: newer Streamlit replaced `use_container_width=True` with
-`width="stretch"`, added button icons, and replaced `components.v1.html` with
-`st.iframe`. The app checks which the installed version supports (`ui/theme.py`,
-`ui/engine_diagram.py`). On older versions, charts still fill the page, buttons show
-text labels without icons, and the engine view uses a fixed-height component.
+`width="stretch"` and added button icons; the app checks which the installed version
+supports (`ui/theme.py`). The animated engine, the Combustor Lab and the drag-and-drop
+boards are one two-way custom component (`ui/tc_component.py`, a static page in
+`ui/frontend/` declared with `components.v1.declare_component`; no npm build), which
+works the same from Streamlit 1.44 up.
 
 ## Run the app locally
 
@@ -105,13 +106,15 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   heat and fuel are shown as everyday comparisons (cars, glowing rock, buckets),
   computed from the model and sourced reference values. *Missions*: Build the Engine
   (drag the parts into place, or tap a part and then a spot; three levels), Follow the
-  Air and First Flight, all scored in stars. The *Word Book* explains every term.
+  Air, First Flight, Don't Melt It, Pick Your Parts and Fuel for the Trip, all scored in
+  stars. The *Word Book* explains every term.
 - **Pilot:** *Fly the Engine* has the throttle, altitude, flight speed, hot or cold
   day, and pressure ratio. It shows live charts of temperature and pressure through
   the engine, the energy split and the data recorder, plus fuel cost and CO2 per hour
   at an adjustable fuel price. The engineer's T-s diagram is one toggle away.
   *Missions*: Takeoff, Hot Day and Cruise with plain briefings, hints and debriefs,
-  and Station Detective (put the scrambled readings back on the right parts).
+  Station Detective (put the scrambled readings back on the right parts), What Went
+  Wrong? (diagnose a hidden failure from the readings) and the Budget Engine.
 - **Engineer main menu:** a card for each Engineer page. The sidebar lists every page
   of the current level.
 - **Free Play:** press START ENGINE and the engine spools up from idle.
@@ -120,7 +123,9 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
     exhaust plume. Its gauges follow the spool-up in real time.
   - Hover or click a station number (0, 2, 3, 4, 5, 6) for its T, P, V and definition.
   - Live charts follow the same playback as the engine:
-    - T-s and P-v diagrams, where the cycle grows as T4 rises;
+    - T-s and P-v diagrams drawn point to point: after a change the old cycle stays as
+      a ghost and the new one is traced process by process (Replay drawing, 0.5x to 2x),
+      while hollow dots show the engine's live state during the spool-up;
     - temperature and pressure through the engine;
     - where the fuel energy goes;
     - a data recorder that scrolls thrust, T4, fuel flow and air flow over the last
@@ -129,7 +134,7 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
       pressure ratio, and thrust and TSFC against throttle);
     - live efficiencies.
 
-    When a setting changes, the charts move smoothly to the new state.
+    When a setting changes, the other charts move smoothly to the new state.
   - Move the throttle and the engine spools to the new setting. PAUSE SPOOL freezes
     the spool-up.
   - RUN TIME HISTORY plays the scripted idle -> max -> cruise run and plots it.
@@ -140,7 +145,8 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
     default. *Save as case* stores the setup for the Comparison Lab.
 - **Missions:** six missions on the mission-select screen, which shows your best
   score and completion status for each, plus *Predict Then Verify* (hand-calculate
-  T3, w_c, T5 or V6; the model checks you within 1 % and shows the worked solution).
+  T3, w_c, T5 or V6; the model checks you within 1 % and shows the worked solution),
+  *Timed Failure Diagnosis* and the *Budget Engine* mission.
   - Each mission locks the controls it does not allow.
   - Start the engine, let it settle, and press SUBMIT FOR SCORING. Only the steady
     operating point is scored, against the best the engine can do (found with SciPy).
@@ -187,13 +193,14 @@ python -m pytest                    # run the test suite
 python -m analysis.validation       # rerun the SPEC Section 6 checks -> results/validation_report.md
 python -m analysis.investigations   # rerun the parameter studies -> results/*.png, *.csv, investigations_summary.md
 python tools/export_code_pdf.py     # build submission/source_code.pdf
+python tools/flame_equilibrium.py   # regenerate realworld/flame_table.json (about 20 s)
 ```
 
 The files in `results/` are committed, so the app and the report never need to
 regenerate them. Rerun the two `analysis` commands after any change to the physics.
 
-The PDF has every source file (all `.py` and `.js` files, the requirements files
-and this README), each under a file-name heading and with line numbers. Rebuild it right
+The PDF has every source file (all `.py`, `.js` and `.html` files, the requirements
+files and this README), each under a file-name heading and with line numbers. Rebuild it right
 before submitting so it matches the final commit.
 
 ## Deploying on Streamlit Community Cloud
@@ -215,10 +222,36 @@ thermo/         physics only: atmosphere, gas relations, components, cycle, perf
 ui/             interface code other than the entry point
 game/           missions and engineering-based scoring
 analysis/       validation checks, parameter investigations, reading-level check
-realworld/      sourced real-world reference values (and, later, labeled empirical models)
+realworld/      sourced real-world values (data.py) and labeled empirical models: take-off and
+                cruise rules, creep life, combustor zones and the equilibrium flame table,
+                the Budget Engine's illustrative costs
 content/        teaching text by level and the shared glossary
 results/        generated figures, CSV data and the validation report
-tools/          export_code_pdf.py, which builds the submission PDF
+tools/          export_code_pdf.py (the submission PDF), flame_equilibrium.py (the flame table)
 tests/          pytest suite
 SPEC.md         the project specification
+THEORY.md       study guide for the presentation (equations, the TSFC identity, the
+                Combustor Lab model, demo questions)
 ```
+
+## Screenshot checklist for the report
+
+Capture these with the app running (Engineer unless noted); `screenshots/` is
+git-ignored, so keep the report's copies elsewhere.
+
+1. The level picker (first screen).
+2. Engineer Free Play running at full throttle: the animated cutaway with gauges.
+3. The live T-s diagram mid-trace after a throttle change (ghost plus pen).
+4. The station, component and conservation tables (Free Play, below the engine).
+5. Validation page with every check (and the textbook case once it is entered).
+6. An investigation figure from `results/` (for example the pressure-ratio sweep).
+7. The Combustor Lab in normal operation, after "Go lean until blowout", and after
+   "Go rich".
+8. An Engineer part page showing an equation with its variable table.
+9. The Failure Simulator after a bird strike ("What happened").
+10. The Budget Engine tradeoff chart.
+11. A mission debrief (for example Takeoff) and the Missions select screen.
+12. Explorer: Explore the Engine with a focused part, and Build the Engine after a
+    Test Run.
+13. Pilot: Fly the Engine with the "Why?" panels and the Brayton recipe.
+14. Any page at phone width (390 px).
