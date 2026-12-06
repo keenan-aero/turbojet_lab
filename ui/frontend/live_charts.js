@@ -15,12 +15,15 @@
  *  - A live numbers strip.
  * After a setting changes, points, lines and axes animate from the previous state,
  * except the T-s and P-v diagrams and the through-the-engine lanes, which are drawn
- * point to point like a lecture sketch (SPEC 16.5): the previous cycle fades to a
- * ghost and the new steady cycle (where the spool-up ends) is traced process by
- * process, each state appearing as the pen reaches it. During a spool-up the live
- * states are hollow dots moving toward the drawn cycle, so nothing is stretched.
- * "Replay drawing" and the speed buttons restart or pace the pen; reduced-motion
- * settings draw it at once.
+ * point to point like a lecture sketch (SPEC 16.5). Each time the steady target cycle
+ * (where the spool-up ends) changes: wait until the changes stop (250 ms), fix the axes
+ * so they fit the previous cycle and the new one, fade the previous cycle to a ghost,
+ * and draw the new one at a steady pace, process by process in air order, each state
+ * appearing as the pen reaches it. The axes never move during a drawing, nothing
+ * morphs, and a rerun with the same target (or a return to the page) leaves the
+ * drawing alone. During a spool-up the live states are hollow dots moving toward the
+ * drawn cycle. "Replay drawing" and the speed buttons restart or pace the pen;
+ * reduced-motion settings draw it at once unless "Animate drawing" is on.
  *
  * All numbers come from Python (run_cycle); this script only draws and interpolates.
  * Charts redraw at most 30 times a second, and only while something changes; the
@@ -67,59 +70,301 @@ window.TC_MODULES.charts = function () {
   var dirty = true;
   var draws = 0;
   var liveRecord = [];
-  var state = { panels: [], draws: 0 };
+  var state = { panels: [], draws: 0, draw: {} };
   window.__charts = state;
 
   var PREVIOUS = DATA.running && DATA.previous ? DATA.previous : null;
 
   // --- Point-to-point drawing of the cycle (SPEC 16.5) -------------------------------------------------
+  // Phases: "idle" (no cycle), "tracing" (the pen is drawing trace.target), "done" (drawn). A new target
+  // waits in trace.pending until no newer one has arrived for TRACE_DEBOUNCE_MS; then the axes are fixed
+  // to fit the last finished cycle (the ghost) and the new one, and the pen starts. Only info.target, the
+  // steady state the playback ends on, is ever drawn as a cycle; playback states are dots.
   var TRACE_SECONDS = 2.5; // s for the whole cycle at 1x
   var TRACE_SPEEDS = [0.5, 1, 2];
+  var TRACE_DEBOUNCE_MS = 250; // ms of quiet after the last change before the pen starts
   var GHOST_ALPHA = 0.22;
+  var AXIS_PAD = 0.06; // -, span added beyond a cycle that sticks out of the axes (as ui/live_data.py LINEAR_PAD)
+  var AXIS_LOG_PAD = 1.25; // -, factor beyond such a cycle on a log axis (as LOG_PAD)
+  var AXIS_SPARE = 1.5; // -, current axes are kept while they fit both cycles and are at most this much too wide
+  var SHARE_BOX = [1.6, 1]; // width, height of the reference box that sets each process's share of the time
+  var SIG_DIGITS = 6; // significant digits hashed into a cycle's signature
+  var STORE_KEY = "tc_trace_v1"; // sessionStorage: the finished drawing, so a return to the page keeps it
+  var ANIMATE_KEY = "tc_trace_animate"; // sessionStorage: the "Animate drawing" choice
   var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var trace = window.TC_KEEP.trace || (window.TC_KEEP.trace = { sig: null, start: 0, speed: 1, target: null, ghost: null });
+  var trace = window.TC_KEEP.trace || (window.TC_KEEP.trace = restoreTrace());
   var traceButtons = [];
+  var animateButtons = [];
+  var signatureCache = { target: undefined, sig: null };
 
-  function cycleSignature(target) {
-    if (!target || !target.stations) return "none";
-    return STATIONS.map(function (id) {
-      return Math.round(target.stations[id].T * 10) + ":" + Math.round(target.stations[id].P * 10);
-    }).join("|");
+  function readStore(key) {
+    try {
+      var raw = window.sessionStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (error) {
+      return null; // storage blocked or empty: start fresh
+    }
   }
 
-  // A new steady target starts a new drawing; the old one becomes the ghost. The same target
-  // (a rerun for another reason) keeps the drawing where it is.
+  function writeStore(key, value) {
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      // storage blocked: the drawing simply starts again on the next page
+    }
+  }
+
+  // A new frame (the first payload, or another page or level) starts empty but remembers the last finished
+  // drawing of this browser tab; if its first cycle is that same cycle, the drawing is kept as it was.
+  function restoreTrace() {
+    var saved = readStore(STORE_KEY);
+    return { sig: null, target: null, ghost: null, axes: null, shares: null, start: -1e9, speed: (saved && saved.speed) || 1,
+             phase: "idle", run: 0, completed: null, pending: null, pendingSig: null, pendingSince: 0,
+             animate: readStore(ANIMATE_KEY), saved: saved && saved.target && saved.axes ? saved : null };
+  }
+
+  function adoptSaved(saved) {
+    trace.sig = saved.sig;
+    trace.target = saved.target;
+    trace.ghost = saved.ghost;
+    trace.axes = saved.axes;
+    trace.shares = saved.shares;
+    trace.phase = "done";
+    trace.completed = { sig: saved.sig, target: saved.target };
+    dirty = true;
+  }
+
+  function saveTrace() {
+    writeStore(STORE_KEY, { sig: trace.sig, target: trace.target, ghost: trace.ghost, axes: trace.axes,
+                            shares: trace.shares, speed: trace.speed });
+  }
+
+  // A hash of the cycle's path data (stations, process paths and ideal points), so a rerun that sends the
+  // same cycle is recognized and does not restart the drawing.
+  function cycleSignature(target) {
+    if (!target || !target.stations) return "none";
+    var hash = 2166136261; // FNV-1a
+    function add(value) {
+      var text = isNumber(value) ? value.toPrecision(SIG_DIGITS) : "-";
+      for (var i = 0; i <= text.length; i++) {
+        hash ^= i < text.length ? text.charCodeAt(i) : 59;
+        hash = Math.imul(hash, 16777619);
+      }
+    }
+    STATIONS.forEach(function (id) {
+      var station = target.stations[id];
+      add(station.T); add(station.P); add(station.s); add(station.v);
+    });
+    PATH_NAMES.forEach(function (name) {
+      var path = target.paths && target.paths[name];
+      if (path) ["T", "P", "s", "v"].forEach(function (field) { (path[field] || []).forEach(add); });
+    });
+    Object.keys(IDEAL_FROM).forEach(function (id) {
+      var point = target.ideal && target.ideal[id];
+      if (point) { add(point.T); add(point.P); add(point.s); add(point.v); }
+    });
+    return (hash >>> 0).toString(16);
+  }
+
+  function signatureOf(target) {
+    if (target !== signatureCache.target) {
+      signatureCache.target = target;
+      signatureCache.sig = cycleSignature(target);
+    }
+    return signatureCache.sig;
+  }
+
+  function animateOn() {
+    return trace.animate === true || trace.animate === false ? trace.animate : !REDUCED_MOTION;
+  }
+
+  // Every frame: an unchanged target leaves the drawing alone; a new one waits for the changes to stop.
   function updateTrace(target) {
-    var sig = cycleSignature(target);
-    if (sig === trace.sig) {
-      if (target) trace.target = target;
+    var now = performance.now();
+    var sig = signatureOf(target);
+    if (trace.saved) { // the first cycle in this frame: keep the finished drawing if it is the same cycle
+      var saved = trace.saved;
+      trace.saved = null;
+      if (saved.sig === sig) {
+        adoptSaved(saved);
+        return;
+      }
+    }
+    if (sig === trace.sig) { // the same cycle (a rerun for another reason, or a change undone in time)
+      trace.pending = null;
+      trace.pendingSig = null;
       return;
     }
-    trace.ghost = trace.target;
-    trace.target = target;
+    if (sig !== trace.pendingSig) { // a newer target: start the quiet period again
+      trace.pending = target;
+      trace.pendingSig = sig;
+      trace.pendingSince = now;
+      dirty = true;
+    }
+    if (now - trace.pendingSince >= TRACE_DEBOUNCE_MS) beginTrace(now);
+  }
+
+  // Fix the axes for the last finished cycle and the new one, then start the pen at station 0.
+  function beginTrace(now) {
+    var next = trace.pending;
+    var sig = trace.pendingSig;
+    trace.waited = now - trace.pendingSince; // ms from the newest target's arrival to the pen start
+    trace.pending = null;
+    trace.pendingSig = null;
+    trace.target = next;
     trace.sig = sig;
-    trace.start = performance.now();
+    dirty = true;
+    if (!next) { // engine stopped
+      trace.phase = "idle";
+      return;
+    }
+    trace.ghost = trace.completed && trace.completed.sig !== sig ? trace.completed.target : null;
+    var fitted = fitAxes(DATA.ranges, [trace.ghost, next]);
+    trace.axes = trace.axes && fitted && axesStillFit(trace.axes, fitted, [trace.ghost, next]) ? trace.axes : fitted;
+    trace.shares = trace.axes ? processShares(next, trace.axes) : null;
+    trace.start = now;
+    trace.phase = "tracing";
+    trace.run += 1;
+  }
+
+  function finishTrace() {
+    trace.phase = "done";
+    trace.completed = { sig: trace.sig, target: trace.target };
+    saveTrace();
   }
 
   function traceProgress(now) {
-    if (REDUCED_MOTION || !trace.target) return 1;
+    if (trace.phase !== "tracing" || !animateOn()) return 1;
     return TC.clamp((now - trace.start) / 1000 * trace.speed / TRACE_SECONDS, 0, 1);
   }
 
+  // Pen position in process units: k + f is fraction f of process k (0 diffuser .. 4 nozzle), from each
+  // process's share of the drawing time; a process with no length (the diffuser at V0 = 0) takes none.
+  function penPosition(progress) {
+    var shares = trace.shares;
+    if (progress >= 1) return PATH_NAMES.length;
+    if (!shares) return progress * PATH_NAMES.length;
+    var used = 0;
+    for (var k = 0; k < shares.length; k++) {
+      if (shares[k] > 0 && progress <= used + shares[k]) return k + (progress - used) / shares[k];
+      used += shares[k];
+    }
+    return PATH_NAMES.length;
+  }
+
+  // Each process's share of the drawing time: its length on screen, averaged over T-s and P-v, so both
+  // diagrams reach each state together and the pen moves at a steady pace.
+  function processShares(target, ranges) {
+    var shares = PATH_NAMES.map(function () { return 0; });
+    [["s", "T", ranges.ts.s, ranges.ts.T, false], ["v", "P", ranges.pv.v, ranges.pv.P, true]].forEach(function (chart) {
+      var ax = { X: mapper(chart[2], 0, SHARE_BOX[0], chart[4]), Y: mapper(chart[3], SHARE_BOX[1], 0, chart[4]) };
+      var lengths = PATH_NAMES.map(function (name) {
+        var path = target.paths && target.paths[name];
+        return path && path.T ? pathGeometry(path, chart[0], chart[1], ax).total : 0;
+      });
+      var sum = lengths.reduce(function (a, b) { return a + b; }, 0);
+      lengths.forEach(function (length, k) { shares[k] += (sum > 0 ? length / sum : 1 / PATH_NAMES.length) / 2; });
+    });
+    return shares;
+  }
+
+  // Every value of a field in a cycle (stations, ideal points and paths).
+  function cycleValues(cycle, field, stationsOnly) {
+    var values = [];
+    if (!cycle || !cycle.stations) return values;
+    STATIONS.forEach(function (id) { values.push(cycle.stations[id][field]); });
+    if (!stationsOnly) {
+      Object.keys(cycle.ideal || {}).forEach(function (id) { values.push(cycle.ideal[id][field]); });
+      PATH_NAMES.forEach(function (name) {
+        var path = cycle.paths && cycle.paths[name];
+        if (path && path[field]) values = values.concat(path[field]);
+      });
+    }
+    return values.filter(isNumber);
+  }
+
+  // The envelope range, widened only if a cycle sticks out of it.
+  function widen(range, values, log, floor) {
+    var low = range[0];
+    var high = range[1];
+    if (log) values = values.filter(function (value) { return value > 0; });
+    if (!values.length) return [low, high];
+    var lowest = Math.min.apply(null, values);
+    var highest = Math.max.apply(null, values);
+    if (log) {
+      if (lowest < low) low = lowest / AXIS_LOG_PAD;
+      if (highest > high) high = highest * AXIS_LOG_PAD;
+      return [low, high];
+    }
+    var span = (Math.max(high, highest) - Math.min(low, lowest)) || 1;
+    if (lowest < low) low = lowest - AXIS_PAD * span;
+    if (highest > high) high = highest + AXIS_PAD * span;
+    if (floor !== undefined) low = Math.max(low, floor);
+    return [low, high];
+  }
+
+  // Axes for the cycle charts: the design's idle-to-full-throttle envelope (DATA.ranges), widened to fit
+  // every given cycle. Fixed when a drawing starts and kept until the next one starts.
+  function fitAxes(ranges, cycles) {
+    if (!ranges) return null;
+    function values(field, stationsOnly) {
+      return cycles.reduce(function (all, cycle) { return all.concat(cycleValues(cycle, field, stationsOnly)); }, []);
+    }
+    return {
+      ts: { s: widen(ranges.ts.s, values("s"), false), T: widen(ranges.ts.T, values("T"), false, 0) },
+      pv: { v: widen(ranges.pv.v, values("v"), true), P: widen(ranges.pv.P, values("P"), true) },
+      along: { T: widen(ranges.along.T, values("T", true), false, 0), P: widen(ranges.along.P, values("P", true), false, 0) },
+    };
+  }
+
+  // Keep the axes already on screen if both cycles fit inside them and they are not much wider than
+  // needed, so a throttle change does not move the axes at all.
+  function axesStillFit(axes, fitted, cycles) {
+    return [["ts", "s", false, false], ["ts", "T", false, false], ["pv", "v", true, false], ["pv", "P", true, false],
+            ["along", "T", false, true], ["along", "P", false, true]].every(function (item) {
+      var range = axes[item[0]][item[1]];
+      var need = fitted[item[0]][item[1]];
+      var log = item[2];
+      var values = cycles.reduce(function (all, cycle) { return all.concat(cycleValues(cycle, item[1], item[3])); }, []);
+      var inside = values.every(function (value) { return (log && value <= 0) || (value >= range[0] && value <= range[1]); });
+      var span = log ? Math.log(range[1] / range[0]) : range[1] - range[0];
+      var needed = log ? Math.log(need[1] / need[0]) : need[1] - need[0];
+      return inside && span <= AXIS_SPARE * needed;
+    });
+  }
+
+  function chartAxes() {
+    return trace.axes || fitAxes(DATA.ranges, []);
+  }
+
   function replayTrace() {
+    if (!trace.target) return;
+    trace.waited = null; // started by the button, not by a change
     trace.start = performance.now();
+    trace.phase = "tracing";
+    trace.run += 1;
     dirty = true;
   }
 
   function setTraceSpeed(speed) {
     // keep the pen where it is: rescale the start time to the new speed
     var now = performance.now();
-    var done = traceProgress(now) * TRACE_SECONDS;
+    if (trace.phase === "tracing") {
+      var done = traceProgress(now) * TRACE_SECONDS;
+      trace.start = now - done / speed * 1000;
+    }
     trace.speed = speed;
-    trace.start = now - done / speed * 1000;
     traceButtons.forEach(function (button) {
       button.setAttribute("aria-pressed", Number(button.getAttribute("data-speed")) === speed ? "true" : "false");
     });
+    dirty = true;
+  }
+
+  // "Animate drawing" overrides the reduced-motion setting (on: always draw with the pen).
+  function setAnimate(on) {
+    trace.animate = on;
+    writeStore(ANIMATE_KEY, on);
+    animateButtons.forEach(function (button) { button.setAttribute("aria-pressed", on ? "true" : "false"); });
     dirty = true;
   }
 
@@ -166,6 +411,15 @@ window.TC_MODULES.charts = function () {
       replay.setAttribute("data-trace", "replay");
       replay.addEventListener("click", replayTrace);
       bar.appendChild(replay);
+      var animate = document.createElement("button");
+      animate.type = "button";
+      animate.textContent = "Animate drawing";
+      animate.setAttribute("data-trace", "animate");
+      animate.setAttribute("aria-pressed", animateOn() ? "true" : "false");
+      animate.title = "On: always draw with the pen, even if the system asks for reduced motion.";
+      animate.addEventListener("click", function () { setAnimate(!animateOn()); });
+      animateButtons.push(animate);
+      bar.appendChild(animate);
       TRACE_SPEEDS.forEach(function (speed) {
         var button = document.createElement("button");
         button.type = "button";
@@ -383,29 +637,61 @@ window.TC_MODULES.charts = function () {
   var STATION_AT = { "0": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 5 }; // pen position where each state appears
   var IDEAL_AT = { "3s": 2, "5s": 4, "6s": 5 };
 
+  // A process path on screen: its points in pixels and the length along it up to each point.
+  function pathGeometry(path, x, y, ax) {
+    var points = [];
+    var along = [0];
+    for (var i = 0; i < path.T.length; i++) {
+      var px = ax.X(path[x][i]);
+      var py = ax.Y(path[y][i]);
+      points.push(px === null || py === null ? null : [px, py]);
+      if (i > 0) {
+        var a = points[i - 1], b = points[i];
+        along.push(along[i - 1] + (a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0));
+      }
+    }
+    return { points: points, along: along, total: along[along.length - 1] };
+  }
+
+  // Draw the first fraction upTo of a path, measured along its length on screen (so the pen moves at a
+  // steady pace); returns the length drawn [px].
   function drawPath(context, path, x, y, ax, upTo, alpha, width) {
-    var n = path.T.length;
-    var last = (n - 1) * upTo;
+    var shape = pathGeometry(path, x, y, ax);
+    var goal = shape.total * upTo;
+    var drawn = 0;
+    var tip = null;
     context.lineWidth = width;
-    for (var i = 1; i < n && i - 1 < last; i++) {
-      var w = Math.min(last - (i - 1), 1);
-      var x0 = path[x][i - 1], y0 = path[y][i - 1];
-      var x1 = x0 + (path[x][i] - x0) * w, y1 = y0 + (path[y][i] - y0) * w;
+    for (var i = 1; i < shape.points.length; i++) {
+      var a = shape.points[i - 1], b = shape.points[i];
+      var length = shape.along[i] - shape.along[i - 1];
+      if (upTo < 1 && shape.along[i - 1] >= goal) break;
+      if (!a || !b) continue;
+      var w = upTo >= 1 || length <= 0 ? 1 : Math.min((goal - shape.along[i - 1]) / length, 1);
+      var end = [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w];
       context.strokeStyle = alpha === null ? heat((path.T[i - 1] + path.T[i]) / 2) : "rgba(160,158,150," + alpha + ")";
-      polyline(context, [x0, x1], [y0, y1], ax.X, ax.Y);
+      context.beginPath();
+      context.moveTo(a[0], a[1]);
+      context.lineTo(end[0], end[1]);
+      context.stroke();
+      drawn += length * w;
+      tip = end;
+      if (w < 1) break;
     }
-    if (upTo > 0 && upTo < 1 && alpha === null) { // the pen tip
-      var k = Math.min(Math.floor(last), n - 2), f = last - k;
-      var px = ax.X(path[x][k] + (path[x][k + 1] - path[x][k]) * f);
-      var py = ax.Y(path[y][k] + (path[y][k + 1] - path[y][k]) * f);
-      if (px !== null && py !== null) marker(context, px, py, COLORS.ink_primary, 3);
-    }
+    if (upTo > 0 && upTo < 1 && alpha === null && tip) marker(context, tip[0], tip[1], COLORS.ink_primary, 3); // the pen tip
+    return drawn;
+  }
+
+  // The playback state while it is still moving toward the target (a spool-up): drawn as hollow dots
+  // only. It is the playback sample itself, not blended with the previous payload, so it never morphs.
+  function spoolingSample(info) {
+    var live = info.recorded;
+    return live && live.stations && isNumber(info.t) && info.t < DATA.t_end - 1e-9 ? live : null;
   }
 
   function drawCycle(panel, info, kind) {
     var context = panel.context;
     context.clearRect(0, 0, panel.width, panel.height);
-    var ranges = current("ranges", info);
+    var ranges = chartAxes(); // fixed for the whole drawing, never animated
     if (!ranges) return;
     var ts = kind === "ts";
     var x = ts ? "s" : "v";
@@ -418,10 +704,13 @@ window.TC_MODULES.charts = function () {
       yTitle: ts ? "T [K]" : "P [kPa]",
     });
     var target = trace.target;
-    if (!info.sample || !target || !target.paths) {
+    var stats = { drawn: 0, total: 0, markers: 0 };
+    state.draw[kind] = stats;
+    if (!info.sample) {
       note(context, box, "Engine stopped");
       return;
     }
+    if (!target || !target.paths) return; // the first drawing has not started yet
     clip(context, box);
     var ghost = trace.ghost;
     if (ghost && ghost.paths) { // the previous cycle, faded
@@ -429,12 +718,16 @@ window.TC_MODULES.charts = function () {
         if (ghost.paths[name] && ghost.paths[name].T) drawPath(context, ghost.paths[name], x, y, ax, 1, GHOST_ALPHA, 1.6);
       });
     }
-    var pen = traceProgress(performance.now()) * PATH_NAMES.length; // 0 .. 5
+    stats.progress = traceProgress(performance.now());
+    stats.run = trace.run;
+    var pen = penPosition(stats.progress); // 0 .. 5, process by process
     var points = 0;
     PATH_NAMES.forEach(function (name, k) {
       var path = target.paths[name];
-      if (!path || !path.T || path.T.length < 2 || pen <= k) return;
-      drawPath(context, path, x, y, ax, Math.min(pen - k, 1), null, 2.6);
+      if (!path || !path.T || path.T.length < 2) return;
+      stats.total += pathGeometry(path, x, y, ax).total;
+      if (pen <= k) return;
+      stats.drawn += drawPath(context, path, x, y, ax, Math.min(pen - k, 1), null, 2.6);
       points += path.T.length - 1;
     });
     var hoverables = [];
@@ -466,11 +759,12 @@ window.TC_MODULES.charts = function () {
       });
     }
     STATIONS.forEach(function (id) {
-      if (pen < STATION_AT[id]) return;
+      if (pen < STATION_AT[id] - 1e-9) return;
       var station = target.stations[id];
       var px = ax.X(station[x]);
       var py = ax.Y(station[y]);
       if (px === null || py === null) return;
+      stats.markers += 1;
       marker(context, px, py, heat(station.T), 5);
       context.fillStyle = COLORS.ink_primary;
       context.font = "600 11px " + COLORS.font;
@@ -481,8 +775,8 @@ window.TC_MODULES.charts = function () {
         + TC.format(station.s, 4) + " kJ/(kg K)<br>v = " + TC.format(station.v, 4) + " m\u00b3/kg"]);
     });
     // live states during the spool-up: hollow dots moving toward the drawn cycle
-    var live = info.sample;
-    if (live && live.stations && cycleSignature(live) !== trace.sig) {
+    var live = spoolingSample(info);
+    if (live) {
       STATIONS.forEach(function (id) {
         var station = live.stations[id];
         var px = ax.X(station[x]);
@@ -496,11 +790,21 @@ window.TC_MODULES.charts = function () {
     state[kind + "_segments"] = points;
   }
 
+  // Length of a polyline on screen [px].
+  function polylineLength(xs, ys, X, Y) {
+    var length = 0;
+    for (var i = 1; i < xs.length; i++) {
+      var x0 = X(xs[i - 1]), y0 = Y(ys[i - 1]), x1 = X(xs[i]), y1 = Y(ys[i]);
+      if (x0 !== null && y0 !== null && x1 !== null && y1 !== null) length += Math.hypot(x1 - x0, y1 - y0);
+    }
+    return length;
+  }
+
   // --- Temperature and pressure through the engine ----------------------------------------------------
   function drawAlong(panel, info) {
     var context = panel.context;
     context.clearRect(0, 0, panel.width, panel.height);
-    var ranges = current("ranges", info);
+    var ranges = chartAxes(); // fixed for the whole drawing, never animated
     if (!ranges) return;
     var unit = DATA.chart_units.T;
     var middle = Math.round(panel.height * 0.52);
@@ -523,15 +827,19 @@ window.TC_MODULES.charts = function () {
       var words = DATA.vocab.sections[section[2]] || { name: section[2] };
       context.fillText(words.name, top.X(i + 0.5), 14);
     });
-    var live = info.sample;
     var sample = trace.target;
-    if (!live || !sample || !sample.stations) {
+    var stats = { drawn: 0, total: 0, markers: 0 };
+    state.draw.along = stats;
+    if (!info.sample) {
       note(context, upper, "Engine stopped");
       return;
     }
+    if (!sample || !sample.stations) return; // the first drawing has not started yet
     var temperatures = STATIONS.map(function (id) { return TC.convert(unit, sample.stations[id].T); });
     var pressures = STATIONS.map(function (id) { return sample.stations[id].P; });
-    var pen = traceProgress(performance.now()) * (STATIONS.length - 1); // 0 .. 5, station by station
+    stats.progress = traceProgress(performance.now());
+    stats.run = trace.run;
+    var pen = penPosition(stats.progress); // 0 .. 5, station by station, in step with T-s and P-v
     var ghost = trace.ghost;
     if (ghost && ghost.stations) {
       context.strokeStyle = "rgba(160,158,150," + GHOST_ALPHA + ")";
@@ -554,7 +862,10 @@ window.TC_MODULES.charts = function () {
     var tLine = partial(temperatures), pLine = partial(pressures);
     polyline(context, tLine[0], tLine[1], top.X, top.Y);
     polyline(context, pLine[0], pLine[1], bottom.X, bottom.Y);
-    if (cycleSignature(live) !== trace.sig) { // live states during the spool-up
+    stats.drawn = polylineLength(tLine[0], tLine[1], top.X, top.Y) + polylineLength(pLine[0], pLine[1], bottom.X, bottom.Y);
+    stats.total = polylineLength(ticks, temperatures, top.X, top.Y) + polylineLength(ticks, pressures, bottom.X, bottom.Y);
+    var live = spoolingSample(info);
+    if (live) { // live states during the spool-up
       STATIONS.forEach(function (id, i) {
         var lt = top.Y(TC.convert(unit, live.stations[id].T)), lp = bottom.Y(live.stations[id].P);
         if (lt !== null) marker(context, top.X(i), lt, heat(live.stations[id].T), 4, true);
@@ -564,6 +875,7 @@ window.TC_MODULES.charts = function () {
     var hoverables = [];
     STATIONS.forEach(function (id, i) {
       if (i > pen + 1e-9) return;
+      stats.markers += 1;
       var station = sample.stations[id];
       var px = top.X(i);
       var ty = top.Y(temperatures[i]);
@@ -989,9 +1301,18 @@ window.TC_MODULES.charts = function () {
       var now = performance.now();
       recordLive(info, now);
       if (info.target !== undefined) updateTrace(info.target);
-      var tracing = traceProgress(now) < 1;
-      state.trace = { progress: traceProgress(now), speed: trace.speed, reduced: REDUCED_MOTION, sig: trace.sig,
-                      ghost: !!trace.ghost };
+      var progress = traceProgress(now);
+      if (trace.phase === "tracing" && progress >= 1) {
+        finishTrace();
+        dirty = true; // one more frame draws the finished cycle (pen tip gone)
+      }
+      var tracing = trace.phase === "tracing" || trace.pendingSig !== null;
+      // for the browser checks (tests/test_browser_trace.py)
+      state.trace = { progress: progress, phase: trace.pendingSig !== null ? "pending" : trace.phase, run: trace.run,
+                      speed: trace.speed, reduced: REDUCED_MOTION, animate: animateOn(), sig: trace.sig,
+                      pending: trace.pendingSig, waited: trace.waited === undefined ? null : trace.waited,
+                      ghost: !!trace.ghost, axes: trace.axes ? JSON.stringify(trace.axes) : null,
+                      draw: state.draw };
       var changing = info.playing || info.tween < 1 || dirty || tracing;
       if (changing && now - lastDraw >= REDRAW_MS) {
         panels.forEach(function (panel) { draw(panel, info); });

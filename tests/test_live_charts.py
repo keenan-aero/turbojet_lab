@@ -263,6 +263,21 @@ def test_cycle_diagrams_are_traced_point_to_point():
         assert needle in charts, needle
 
 
+def test_cycle_diagrams_never_animate_their_axes():
+    # Final round, task 3: the T-s, P-v and through-the-engine axes are fixed when a drawing starts
+    # (chartAxes), never blended from the previous payload; the other charts may still glide.
+    charts = (engine_diagram.SCRIPT_DIR / "live_charts.js").read_text(encoding="ascii")
+    for name, end in (("function drawCycle(", "function polylineLength("), ("function drawAlong(", "function energyText(")):
+        body = charts[charts.index(name):charts.index(end)]
+        assert "chartAxes()" in body and 'current("ranges"' not in body, name
+        assert "spoolingSample(info)" in body and "info.sample.stations" not in body, name  # live dots are not blended
+    # wait for the changes to stop, hash the path data, keep a finished drawing across pages, and let the
+    # "Animate drawing" toggle override reduced motion
+    for needle in ("TRACE_DEBOUNCE_MS = 250", "function cycleSignature(", "sessionStorage", "Animate drawing",
+                   "function penPosition(", "function processShares(", "function fitAxes("):
+        assert needle in charts, needle
+
+
 def test_the_traced_target_is_the_steady_point(spool_up):
     design, transient, _, samples, cycle = spool_up
     last = cycle["index"][-1]

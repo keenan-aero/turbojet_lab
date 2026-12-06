@@ -312,6 +312,13 @@ When a setting changes, the old cycle stays as a faint ghost and the new steady 
 
 While the engine spools up, hollow dots show where each station actually is at that moment. They move toward the drawn cycle and land on it when the engine settles. Use "Replay drawing" to watch it again; 0.5× is good for a lecture-style walk-through.
 
+The rules the drawing follows (final round, SPEC Rev 21):
+- **Axes first.** When the pen starts, the axes are set to fit both the previous cycle and the new one, and they do not move until the next drawing starts. A throttle change keeps the axes already on screen when both cycles fit; a design change (pressure ratio, T4 max, altitude and so on) sets them once, before the pen moves. Nothing is stretched or blended from one cycle into the other.
+- **A steady pen.** Each process gets a share of the 2.5 s (at 1×) in proportion to its length on screen, averaged over the T-s and P-v diagrams, so both diagrams reach each state at the same moment. On a test stand (V0 = 0) the diffuser has no length and takes no time.
+- **Changes in a row.** The pen waits until no new cycle has arrived for 250 ms, then draws the final one once. A change during a drawing restarts it cleanly for the newest cycle; the ghost is always the last cycle that was drawn to the end.
+- **Same cycle, same drawing.** A rerun that sends the same cycle (recognized by a hash of its path data), a trip to another page and back, or a level switch leaves the drawing as it was.
+- **Reduced motion.** If the computer asks for reduced motion, the cycle appears at once. The "Animate drawing" button next to "Replay drawing" turns the pen back on for a demonstration.
+
 ---
 
 ## 10. The Budget Engine and what it takes to build an engine (SPEC 14.7.2, 14.7.3)
