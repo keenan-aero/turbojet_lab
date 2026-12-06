@@ -125,9 +125,11 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
     exhaust plume. Its gauges follow the spool-up in real time.
   - Hover or click a station number (0, 2, 3, 4, 5, 6) for its T, P, V and definition.
   - Live charts follow the same playback as the engine:
-    - T-s and P-v diagrams drawn point to point: after a change the old cycle stays as
-      a ghost and the new one is traced process by process (Replay drawing, 0.5x to 2x),
-      while hollow dots show the engine's live state during the spool-up;
+    - T-s and P-v diagrams drawn point to point: after a change the axes are set to fit
+      the old and new cycles, the old cycle stays as a ghost, and the new one is traced
+      process by process at a steady pace (Replay drawing, 0.5x to 2x, and Animate
+      drawing, which overrides a reduced-motion setting), while hollow dots show the
+      engine's live state during the spool-up;
     - temperature and pressure through the engine;
     - where the fuel energy goes;
     - a data recorder that scrolls thrust, T4, fuel flow and air flow over the last
