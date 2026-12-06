@@ -115,7 +115,7 @@ $$F = \dot m_e V_6, \qquad \eta_{th}\, \dot m_f\, LHV = \tfrac12 \dot m_e V_6^2 
 | Second law | no negative entropy generation; zero exactly at unit efficiency |
 | Ideal Brayton efficiency 1 − 1/r_p^((k−1)/k) | matched to 9 × 10⁻¹⁶ |
 | Optimal pressure ratio (T4/T2)^(k/(2(k−1))) | matched to 6 × 10⁻⁸ |
-| Textbook case (Borgnakke & Sonntag) | runs automatically once the book's numbers are entered in `analysis/textbook_case.py` |
+| Textbook case (Borgnakke & Sonntag, 10th ed., Example 10.5) | T3, T5, T6, P5, w_c and V6 within 0.13 % of the book (tolerance 0.5 %; the book rounds and uses cp = 1.004) |
 | Limiting behavior | thrust → 0 at the no-thrust T4; higher efficiencies never reduce thrust; altitude trend |
 | Spool-up solver | RK45 and the exact solution agree to 1.5 × 10⁻⁸ |
 

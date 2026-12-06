@@ -38,6 +38,7 @@ from analysis.textbook_case import (
     EFFICIENCY_DEFINITIONS,
     EFFICIENCY_OVER_HEAT_INPUT,
     EFFICIENCY_OVER_KE_GAIN,
+    NOT_APPLICABLE,
     TEXTBOOK_CASE,
 )
 from thermo import EngineInputs, run_cycle
@@ -782,9 +783,11 @@ def check_textbook_case(case=TEXTBOOK_CASE):
     Output:
         CheckResult; SKIPPED when case is None.
     Equations:
-        Propulsive power W_P = F*V0. The book's propulsive efficiency is compared with
-        eta_o (if defined as W_P/Q_in) or eta_p (if defined as W_P/dKE), as the case
-        states (see analysis/textbook_case.py).
+        Station temperatures, pressures, the compressor work w_c and V6 are compared
+        directly with run_cycle's values. Propulsive power W_P = F*V0. The book's
+        propulsive efficiency is compared with eta_o (if defined as W_P/Q_in) or eta_p
+        (if defined as W_P/dKE), as the case states, or noted as not applicable (see
+        analysis/textbook_case.py).
     """
     if case is None:
         return CheckResult(
@@ -804,18 +807,38 @@ def check_textbook_case(case=TEXTBOOK_CASE):
     notes = [
         "The model uses cp = 1.005 kJ/(kg*K) (SPEC 4.1); the book uses 1.004, a 0.1 % difference.",
     ]
-    comparisons = [(f"T{station} [K]", expected, result.stations[station].T) for station, expected in case.expected_T.items()]
+    if case.book_states:
+        notes.append(
+            "Station labels are the model's (SPEC 4.4); the book's state numbers are in brackets ("
+            + ", ".join(f"book {book} = station {station}" for station, book in sorted(case.book_states.items()))
+            + ")."
+        )
+
+    def label(symbol, station, unit):
+        """Row label, with the book's state number when it is known."""
+        book = case.book_states.get(station)
+        return f"{symbol}{station}" + (f" (book {symbol}{book})" if book else "") + f" [{unit}]"
+
+    comparisons = [(label("T", station, "K"), expected, result.stations[station].T) for station, expected in case.expected_T.items()]
+    comparisons += [(label("P", station, "kPa"), expected, result.stations[station].P) for station, expected in case.expected_P.items()]
+    if case.expected_w_c is not None:
+        comparisons.append(("compressor work w_c [kJ/kg]", case.expected_w_c, result.w_c))
     if case.expected_V6 is not None:
-        comparisons.append(("V6 [m/s]", case.expected_V6, result.stations["6"].V))
+        comparisons.append((label("V", "6", "m/s"), case.expected_V6, result.stations["6"].V))
     if case.expected_propulsive_power is not None:
         comparisons.append(
             ("propulsive power F*V0 [kW]", case.expected_propulsive_power, performance.thrust * case.V0 / W_PER_KW)
         )
     if case.expected_propulsive_efficiency is not None:
-        label, model, note = _propulsive_efficiency_comparison(case, performance)
-        comparisons.append((label, case.expected_propulsive_efficiency, model))
+        name, model, note = _propulsive_efficiency_comparison(case, performance)
+        comparisons.append((name, case.expected_propulsive_efficiency, model))
         if note:
             notes.append(note)
+    elif case.propulsive_efficiency_definition == NOT_APPLICABLE:
+        notes.append(
+            "Propulsive efficiency: not applicable; the example gives none"
+            + (" (it is static, V0 = 0, so the propulsive power F*V0 is zero)." if case.V0 == 0 else ".")
+        )
     rows = []
     for name, expected, model in comparisons:
         error = abs(model - expected) / abs(expected) if model is not None else math.inf
@@ -831,7 +854,7 @@ def check_textbook_case(case=TEXTBOOK_CASE):
             Table(
                 f"{case.source}: model vs textbook",
                 ("Quantity", "Textbook", "Model", "relative difference", "Pass"),
-                ("", ".4g", ".4g", ".2e", ""),
+                ("", ".6g", ".6g", ".2e", ""),
                 tuple(rows),
             ),
         ),

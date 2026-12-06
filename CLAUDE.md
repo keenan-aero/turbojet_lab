@@ -326,3 +326,9 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **PDF:** `python tools/export_code_pdf.py` gives 134 files, about 470 pages. Rebuild it from the final commit right before submitting; `submission/` is git-ignored.
 - **Remaining:** T1 (textbook case) waits for the user's example in `reference/`. Section 15 should/could extras are deferred, by the user's ruling.
 - **Dates:** the revision rows and log entries for B1, R1 and P9 were first written as 2026-12-02 and corrected to 2026-12-01; everything through Phase 11 was done on 2026-12-01.
+
+### Final round, task 1: textbook case (2026-12-06, branch `textbook-case`; SPEC Rev 19)
+- **Source:** Borgnakke & Sonntag, 10th ed., Example 10.5 (`reference/Example_10_5.pdf`, git-ignored, never committed). The PDF is scanned vector text; pages were rendered with the Windows.Data.Pdf API from PowerShell (no poppler on this PC).
+- **Case:** 100 kPa, 288.2 K, V0 0, r_p 10, T4 1373.2 K; book states 1-5 = stations 2-6. Compared: T3, T5, T6, P5, w_c, V6; worst 0.12 % (P5). Tolerance 0.5 % (the book carries rounded values, T2 = 556.8 vs 556.4 K exact, and uses cp 1.004). Propulsive efficiency is `NOT_APPLICABLE`.
+- **Additions:** `TextbookCase.expected_P`, `expected_w_c`, `book_states`; table values print with `.6g` so the model's 1104.97 is not shown as 1105. The Validation page opens item 7 by default.
+- **Tests:** 1118 passed, 0 skipped, on current and minimum versions.

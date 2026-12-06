@@ -20,6 +20,7 @@ STATUS = {  # status -> (Streamlit callout, label, icon)
     validation.SKIPPED: (st.info, "PENDING", ":material/pending:"),
 }
 OPTIMUM_CURVE_POINTS = 200
+TEXTBOOK_ITEM = 7  # SPEC 6.7, open by default so the book comparison is in view
 
 
 @st.cache_data(show_spinner="Running the SPEC Section 6 checks (a few seconds, once per server)...")
@@ -98,7 +99,8 @@ theme.show_table(summary)
 
 for result in results:
     callout, label, icon = STATUS[result.status]
-    with st.expander(f"{result.item}. {result.title}: {label}", expanded=result.status != validation.PASS):
+    with st.expander(f"{result.item}. {result.title}: {label}",
+                     expanded=result.status != validation.PASS or result.item == TEXTBOOK_ITEM):
         callout(f"**{label}**: {result.summary}", icon=icon)
         st.markdown(f"**Criterion:** {result.criterion}")
         if result.status == validation.SKIPPED:
