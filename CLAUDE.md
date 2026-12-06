@@ -332,3 +332,8 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Case:** 100 kPa, 288.2 K, V0 0, r_p 10, T4 1373.2 K; book states 1-5 = stations 2-6. Compared: T3, T5, T6, P5, w_c, V6; worst 0.12 % (P5). Tolerance 0.5 % (the book carries rounded values, T2 = 556.8 vs 556.4 K exact, and uses cp 1.004). Propulsive efficiency is `NOT_APPLICABLE`.
 - **Additions:** `TextbookCase.expected_P`, `expected_w_c`, `book_states`; table values print with `.6g` so the model's 1104.97 is not shown as 1105. The Validation page opens item 7 by default.
 - **Tests:** 1118 passed, 0 skipped, on current and minimum versions.
+
+### Final round, task 2: Fly the Engine air flow (2026-12-06, branch `pilot-airflow`; SPEC Rev 20)
+- **Change:** `ui/learn.fly_design()` = the Pilot `level_design` plus `scale_mass_flow_with_density=True`; `ui/pages/pilot_engine.py` runs it, and `learn.render_air_flow()` shows "Air flow (actual)" with the design value under it. The thin-air panel now says thrust falls as you climb.
+- **Helper fact:** the existing helper scales by ambient static density (rho0 = P0/(R*T0)) over the ISA sea-level density, not inlet stagnation density; at sea level on a standard day the factor is exactly 1, so sea-level numbers are unchanged. 40.8 kN at sea level falls to about 13.8 kN at 11 km (static, full throttle).
+- **Scope:** Pilot part pages, Failure Modes, the Failure Simulator and the Pilot missions are unchanged (they still use `level_design`).

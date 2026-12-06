@@ -4,14 +4,30 @@ Every number in the explanations comes from the model at the current operating p
 (or the ISA and sourced values it already uses); the words live in content/pilot/engine.md.
 """
 
+from dataclasses import replace
+
 import streamlit as st
 
 from game.missions import steady_point
 from thermo.atmosphere import ambient_conditions
-from ui import content, units
+from ui import content, levels, units
 
 LEVEL = "pilot"
 SEA_LEVEL_DENSITY_ALTITUDE = 0.0  # m
+
+
+def fly_design(design):
+    """Return the engine Fly the Engine runs.
+
+    Inputs:
+        design: EngineInputs set by the shared Free Play bench.
+    Output:
+        The Pilot level's engine (levels.level_design) with the air flow following the
+        ambient density, as in the Cruise mission: m_dot_a is the design (sea-level)
+        flow and run_cycle scales it by rho0/rho_SL (thermo.atmosphere.
+        density_scaled_mass_flow), so thrust falls with altitude.
+    """
+    return replace(levels.level_design(design, LEVEL), scale_mass_flow_with_density=True)
 
 
 def density_ratio(design):
@@ -31,6 +47,14 @@ def why_values(result, design, price):
         "liters": f"{units.fuel_liters_per_hour(result.m_dot_f):,.0f}", "price": f"{price:.2f}",
         "cost": f"{units.fuel_cost_per_hour(result.m_dot_f, price):,.0f}",
     }
+
+
+def render_air_flow(result, design, words):
+    """The actual air flow through the engine next to its design value."""
+    values = {"air": f"{result.m_dot_a:,.1f}", "air_design": f"{design.m_dot_a:,.0f}"}
+    columns = st.columns(4)
+    columns[0].metric(words["air_flow.label"], f"{result.m_dot_a:,.1f} kg/s", help=words["air_flow.help"])
+    columns[0].caption(content.fill(words["air_flow.design"], values))
 
 
 def render_why(result, design, price, words):

@@ -1,7 +1,8 @@
 """Pilot level: Fly the Engine (SPEC 14.4; the starter page of Phase 7).
 
 Real names and real units, with the controls a pilot has: throttle, altitude,
-flight speed, hot or cold day, and the compressor pressure ratio. The component
+flight speed, hot or cold day, and the compressor pressure ratio. The air flow follows
+the ambient density (learn.fly_design), so thrust falls as the engine climbs. The component
 efficiencies and gas-model options are fixed at their standard values and shown as
 "engine quality" (ui/levels.py). The live charts show temperature and pressure
 through the engine, the energy split and the data recorder; the engineer's T-s
@@ -24,9 +25,10 @@ st.markdown(content.render(words["intro"], LEVEL), unsafe_allow_html=True)
 
 bench = state.FREE_PLAY
 price = controls.render_pilot_controls(bench)
-design = levels.level_design(bench.design_inputs(), LEVEL)
+design = learn.fly_design(bench.design_inputs())  # Pilot engine, air flow scaled with density
 tau = levels.level_tau(bench.spool_tau(), LEVEL)
-throttle = controls.render_console(bench, design, allow_time_history=False, level=LEVEL, tau=tau)
+throttle = controls.render_console(bench, design, allow_time_history=False, level=LEVEL, tau=tau,
+                                   density_air_flow=True)
 running = bench.is_running()
 
 show_ts = st.toggle(words["engineer_view.label"], key="pilot_engineer_view")
@@ -57,6 +59,7 @@ else:
         columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, price):,.0f}/h",
                           help=words["metrics.cost"])
         columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h", help=words["metrics.co2"])
+        learn.render_air_flow(result, design, words)
         learn.render_why(result, design, price, words)
         failure_view.render_blade_meter(result, LEVEL)
         hours = st.slider(words["trip.label"], 0.5, 12.0, 2.0, step=0.5, key="pilot_trip_hours", help=words["trip.help"])

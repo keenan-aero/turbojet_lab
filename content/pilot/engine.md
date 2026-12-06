@@ -72,6 +72,15 @@ What that fuel costs each hour at the price in the sidebar.
 ## metrics.co2
 Carbon dioxide made each hour, about 3.16 kg for every kg of fuel.
 
+## air_flow.label
+Air flow (actual)
+
+## air_flow.help
+The mass of air going through the engine each second right now. It is less than the design value at low throttle (the engine spins slower) and in thin air up high.
+
+## air_flow.design
+Design: {air_design} kg/s at full power at sea level.
+
 ## stopped
 The engine is stopped. Set the flight conditions in the sidebar, then press START ENGINE.
 
@@ -100,7 +109,7 @@ Opening the throttle sends more fuel to the combustor, so the gas entering the t
 Why? Thin air up high
 
 ## why.altitude
-At {altitude} m the air is {density} times as dense as at sea level. A real engine swallows roughly the same volume of air each second, so in thin air it takes in less mass and makes less thrust. This page's engine is fed the same {air_design} kg of air every second at any height, so here thrust does not fall with altitude: the colder air up high is even a little easier to squeeze, which gives slightly more thrust. (Engineer Free Play can make the air flow follow the air's density.)
+At {altitude} m the air is {density} times as dense as at sea level. A jet engine swallows roughly the same volume of air each second at any height, so in thin air it takes in less mass: {air} kg/s now, against a design flow of {air_design} kg/s at full power at sea level. Less air through the engine means less thrust, so thrust falls as you climb.
 
 ## why.efficiency.title
 Why? What efficiency means
