@@ -229,6 +229,17 @@ def test_unset_efficiency_definition_fails_with_instructions():
     assert any("propulsive_efficiency_definition" in note for note in result.notes)
 
 
+def test_pressure_and_compressor_work_are_compared():
+    probe = run_cycle(validation.textbook_inputs(synthetic_case()))
+    case = synthetic_case(expected_P={"5": probe.stations["5"].P}, expected_w_c=probe.w_c, book_states={"5": "4"})
+    result = validation.check_textbook_case(case)
+    assert result.status == validation.PASS
+    labels = [row[0] for row in result.tables[0].rows]
+    assert "P5 (book P4) [kPa]" in labels and "compressor work w_c [kJ/kg]" in labels
+    assert validation.check_textbook_case(synthetic_case(expected_P={"5": probe.stations["5"].P * 1.05})).status == validation.FAIL
+    assert validation.check_textbook_case(synthetic_case(expected_w_c=probe.w_c * 1.05)).status == validation.FAIL
+
+
 def test_textbook_check_is_skipped_without_numbers():
     result = validation.check_textbook_case(None)
     assert result.status == validation.SKIPPED

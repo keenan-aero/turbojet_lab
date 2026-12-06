@@ -160,8 +160,13 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   location), the modeling assumptions, the static TSFC identity, and the quasi-steady
   spool-up note.
 - **Validation:** the SPEC Section 6 checks run live, with results cached on the
-  server. The textbook case shows as pending until its numbers are entered in
-  `analysis/textbook_case.py`.
+  server. All nine pass. The textbook check reproduces Borgnakke & Sonntag, 10th ed.,
+  Example 10.5 (the ideal static jet-propulsion cycle: 100 kPa and 288.2 K at the
+  compressor inlet, r_p 10, T4 1373.2 K): T3, T5, T6, P5, the compressor work and V6
+  all agree with the book within 0.13 %, against a 0.5 % tolerance that allows for
+  the book's rounding and its cp of 1.004 (the model uses 1.005). The example gives
+  no propulsive efficiency, so that field is marked not applicable. The numbers are
+  in `analysis/textbook_case.py`, and `results/validation_report.md` has the table.
 - **Glossary:** every term, with the definition for the current level and the other
   two levels' versions. Terms marked in the text show their definition on hover or
   tap.
@@ -243,7 +248,7 @@ git-ignored, so keep the report's copies elsewhere.
 2. Engineer Free Play running at full throttle: the animated cutaway with gauges.
 3. The live T-s diagram mid-trace after a throttle change (ghost plus pen).
 4. The station, component and conservation tables (Free Play, below the engine).
-5. Validation page with every check (and the textbook case once it is entered).
+5. Validation page with every check, including the textbook comparison (Example 10.5).
 6. An investigation figure from `results/` (for example the pressure-ratio sweep).
 7. The Combustor Lab in normal operation, after "Go lean until blowout", and after
    "Go rich".
