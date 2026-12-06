@@ -23,7 +23,8 @@ from thermo.constants import (
 )
 from realworld import data
 from ui import content, state, theme, units
-from ui.operating import operating_inputs, spool_percent
+from thermo.atmosphere import density_scaled_mass_flow
+from ui.operating import ambient_state, operating_inputs, spool_percent
 
 GAS_MODEL_LABELS = {
     GAS_MODEL_COLD_AIR: "Cold-air standard (cp 1.005, k 1.4)",
@@ -153,7 +154,7 @@ def render_sidebar_controls(bench, locked=frozenset(), show_advanced=True):
 
 
 def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_history=True, level="engineer",
-                   tau=None):
+                   tau=None, density_air_flow=False):
     """Draw the engine console: START / SHUTDOWN / RESET, status light and throttle.
 
     Inputs:
@@ -164,6 +165,8 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
         allow_time_history: show the RUN TIME HISTORY button (Free Play only).
         level: "pilot" shows temperatures in deg C and K; default "engineer" (K).
         tau: spool time constant [s]; default: the bench's.
+        density_air_flow: the readout shows the air flow after the ambient-density
+            scaling (Fly the Engine, whose air flow follows the density); default off.
     Output:
         Throttle setting [%].
     """
@@ -206,9 +209,14 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
         throttle = bench.throttle_percent()
         commanded = operating_inputs(design, throttle)
         commanded_text = units.format_temperature(commanded.T4, level) if level == "pilot" else f"{commanded.T4:.0f} K"
+        air_text = f"air flow {spool_percent(design, throttle):.0f} % of design = {commanded.m_dot_a:.1f} kg/s"
+        if density_air_flow and design.scale_mass_flow_with_density:
+            density = density_scaled_mass_flow(1.0, *ambient_state(design))  # rho0/rho_SL
+            air_text = (f"air flow {spool_percent(design, throttle):.0f} % of design x {density:.2f} air density"
+                        f" = {density * commanded.m_dot_a:.1f} kg/s")
         st.markdown(
             f'<span class="tc-readout">Commanded T4 = {commanded_text} &nbsp;|&nbsp; '
-            f"air flow {spool_percent(design, throttle):.0f} % of design = {commanded.m_dot_a:.1f} kg/s"
+            f"{air_text}"
             + ("" if running else " &nbsp;|&nbsp; engine stopped")
             + "</span>",
             unsafe_allow_html=True,

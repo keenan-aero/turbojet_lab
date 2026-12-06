@@ -109,7 +109,9 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   Air, First Flight, Don't Melt It, Pick Your Parts and Fuel for the Trip, all scored in
   stars. The *Word Book* explains every term.
 - **Pilot:** *Fly the Engine* has the throttle, altitude, flight speed, hot or cold
-  day, and pressure ratio. It shows live charts of temperature and pressure through
+  day, and pressure ratio. Its air flow follows the air's density (as in the Cruise
+  mission), so thrust falls as you climb; the actual air flow is shown next to the
+  design value. It shows live charts of temperature and pressure through
   the engine, the energy split and the data recorder, plus fuel cost and CO2 per hour
   at an adjustable fuel price. The engineer's T-s diagram is one toggle away.
   *Missions*: Takeoff, Hot Day and Cruise with plain briefings, hints and debriefs,
