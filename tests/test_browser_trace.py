@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from browser import Page, open_app
+from browser import IDLE, Page, open_app
 
 SAMPLE_MS = 30  # ms between sampler copies
 DEBOUNCE_MS = 250  # ms, a drawing starts no sooner than this after the newest target arrives
@@ -26,6 +26,8 @@ FIRST_PROGRESS_MAX = 0.3  # -, a drawing seen from its start begins near 0
 STEP_MAX = 0.25  # -, largest progress jump between two samples ("steadily")
 LENGTH_SLACK = 0.5  # px, round-off allowed in drawn lengths
 NEARLY_DONE = 0.98  # -, beyond this the unfinished part may be under a pixel; the last state still waits for 1
+FINISH_TIMEOUT = 15  # s, extra time for a drawing to finish on a slow machine
+STEADY_LOOKS = 5  # looks in a row (0.2 s apart) that must find the engine frame
 CHARTS = ("ts", "pv", "along")
 STATIONS = 6
 
@@ -56,10 +58,11 @@ class Bench(Page):
         self.wait_for_engine()
 
     def wait_for_engine(self):
+        """Wait until the engine frame is there and stays there (a page or level switch replaces it)."""
         deadline = time.time() + 60
-        while time.time() < deadline:
-            if self.tools.js(f"!!({FRAME})"):
-                break
+        steady = 0
+        while time.time() < deadline and steady < STEADY_LOOKS:
+            steady = steady + 1 if self.tools.js(f"!!({FRAME})") and self.tools.js(IDLE) else 0
             time.sleep(0.2)
         self.settle()
 
@@ -71,10 +74,18 @@ class Bench(Page):
         return self.tools.js(f"(() => {{ const w = {FRAME}; return w && w.__charts.trace ? JSON.parse(JSON.stringify(w.__charts.trace)) : null; }})()")
 
     def record(self, action, seconds):
-        """Install the sampler, run the action, wait, and return the frames recorded."""
+        """Install the sampler, run the action, wait, and return the frames recorded.
+
+        A drawing still under way after `seconds` is recorded to its end: on a slow machine (a laptop
+        on battery) Streamlit's rerun alone can take over a second.
+        """
         assert self.tools.js(SAMPLER), "no engine frame"
         action()
         time.sleep(seconds)
+        deadline = time.time() + FINISH_TIMEOUT
+        while time.time() < deadline and (self.trace() or {}).get("phase") != "done":
+            time.sleep(0.1)
+        time.sleep(0.2)  # so that the sampler sees the finished drawing
         frames = self.tools.js(f"(() => {{ const w = {FRAME}; return w ? w.__tclog.splice(0) : null; }})()")
         assert frames, "no frames recorded"
         return frames
@@ -187,7 +198,12 @@ def test_a_change_mid_drawing_restarts_cleanly(bench):
 
     def two_changes():
         bench.press("pressure ratio", "ArrowRight")
-        time.sleep(1.0)
+        deadline = time.time() + FINISH_TIMEOUT
+        while time.time() < deadline:  # until the first drawing is under way
+            now = bench.trace()
+            if now and now["run"] > before["run"] and now["progress"] > 0.05:
+                break
+            time.sleep(0.05)
         bench.press("pressure ratio", "ArrowRight")
 
     frames = bench.record(two_changes, 5.0)
