@@ -1,7 +1,7 @@
 # SPEC: Jet Engine Test Cell — AME 310 Thermodynamics Virtual Laboratory
 
 > This file is the single source of truth for the project. Read it fully before writing any code.
-> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Section 16 (Rev 9) is built next, before the remaining Phase 9 and 10 work; Phase 11 stays last. Section 17 (Rev 22) is built after the submission, in the order of 17.11. Do not start a phase until the previous phase's tests pass.
+> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Section 16 (Rev 9) is built next, before the remaining Phase 9 and 10 work; Phase 11 stays last. Section 17 (Rev 22) is built after the submission, in the order of 17.11. Section 18 (Rev 28) comes after it, in the order of 18.8. Do not start a phase until the previous phase's tests pass.
 
 ## Revision history
 
@@ -35,6 +35,7 @@
 | 25 | 2026-12-19 | Step F2, the Test Flight world (17.6), at every level, flying the standard engine with one or two engines and three fuel loads. The setting is an original desert test range at golden hour. Three.js r170 is vendored with its license and a pinned hash. Added to the request: touch controls with a brake, full screen, an Invert pitch button, a frame-rate reading and automatic lower resolution below 45 fps. The flight pauses when the window loses the keyboard. The strip of numbers under the view is temporary: the engine picker and the HUD are step F3. |
 | 26 | 2026-12-19 | Step F3, engine picker and HUD (17.3, 17.7). The picker offers the 17.3 engines plus Explorer's Pick Your Parts engine. A takeoff check flies a full-throttle takeoff with the flight's own equations before the start; "can't take off" is reported with its reason and what would help. An engine without static thrust cannot start its roll, so its table is not refined and the 0.5 % requirement does not apply to it; every engine with static thrust that was tried meets it. The low-fuel warning means less than 5 minutes left at the present fuel flow (a chosen value). Explorer reads push in average new cars, fuel in buckets per minute, and heat against everyday things. The student confirmed the F2 handling (kept unchanged) and about 120 fps. |
 | 27 | 2026-12-19 | Step F4, Test Flight missions (17.8). `game/flight_missions.py` judges a 1 Hz flight log sent by the browser; `game/flight_pilots.py` holds the scripted pilots that find the best climb and cruise and prove each mission achievable; `ui/flight_missions.py` has the choice, the debrief and the cards on the three Missions pages. The landing mission was built for all levels. Choices are in 17.9, items 6-11. |
+| 28 | 2026-12-19 | Added the instructor's "level up" request as Section 18, the K.B. Aerospace redesign: brand and design tokens, an app shell in place of Streamlit's own navigation, a 3D hangar home screen, one current engine for all levels, and a new aircraft. Physics, features, missions and content are unchanged. It replaces the look in 8 and 8.1, the sidebar switcher and the hidden-control rule for engine values in 14.2, the picker's separate choice in 17.3 and the low-poly aircraft in 17.6. |
 
 ---
 
@@ -325,7 +326,7 @@ Return structured warnings (severity: info / caution / critical, message, affect
 Overall look: a dark "engine test cell control room" theme — think instrument panel, not a homework form. Use a consistent color scale for temperature everywhere (blue = cold → orange → white-hot).
 
 ### 8.1 Main menu (`app.py` at the repo root)
-The app starts with `streamlit run app.py` from the repo root (Section 13). Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available. *(Rev 5: the app now opens with the level picker of Section 14.2; this menu is the Engineer level's home.)*
+The app starts with `streamlit run app.py` from the repo root (Section 13). Title screen with the project name, a short description, and large buttons/cards for: **Free Play**, **Missions**, **Comparison Lab**, **Theory & Assumptions**, **Validation**. Sidebar navigation also available. *(Rev 5: the app now opens with the level picker of Section 14.2; this menu is the Engineer level's home. Rev 28: the home screen is now the hangar of 18.5, and the top bar of 18.3 replaces the sidebar.)*
 
 ### 8.2 Shared engine view (used by Free Play and Missions)
 - **Animated engine cross-section** (`engine_diagram.py`): a side view of a turbojet (inlet cone, compressor stages, combustor cans, turbine stages, nozzle) drawn with SVG or HTML Canvas in an HTML component (`st.iframe`, or `streamlit.components.v1.html` on older Streamlit). Rev 3 adds the specifics in the revision history: a technical-illustration cutaway, a converging-diverging nozzle, and no shock diamonds. All animation runs client-side. Each section is colored by its local temperature. Animated flow particles move through the engine with speed proportional to local velocity, density increasing through the compressor. Rotating blades spin at a rate proportional to spool level. A flame glow in the combustor scales with fuel flow. An exhaust plume length scales with V6. Station labels 0, 2, 3, 4, 5, 6 are clickable or hoverable to show station properties.
@@ -478,7 +479,7 @@ After reviewing the working app, the instructor asked for:
   - **Explorer** (Basic) — "New to engines? Start here." Ages about 8–12.
   - **Pilot** (Medium) — "Know some science? Fly the engine." High school students and curious adults.
   - **Engineer** (Advanced) — "Thermodynamics background required." The current app.
-- The level is stored in `st.session_state` and in the URL query string (so a link opens the right level), and can be switched anytime from a sidebar control. Switching levels keeps the engine's current operating point where it makes sense.
+- The level is stored in `st.session_state` and in the URL query string (so a link opens the right level), and can be switched anytime from a sidebar control. Switching levels keeps the engine's current operating point where it makes sense. *(Rev 28: the switcher is in the top bar, and one current engine is shared by all levels; see 18.4.)*
 - **Each level gets its own navigation** — Explorer should not see a "Validation" page in its menu, for example. Advanced keeps the current page set plus the new ones in 14.5–14.7.
 - **All teaching text lives in content files**, not hard-coded in UI code: e.g. `content/explorer/*.md`, `content/pilot/*.md`, `content/engineer/*.md`, plus `content/glossary.yaml`. This lets the student edit the wording without touching code.
 - **One shared glossary** with three definitions per term (Explorer / Pilot / Engineer). Hovering or tapping a glossary term anywhere shows the definition for the current level.
@@ -864,6 +865,7 @@ The fit rules are one pure function in `game/build_engine.py`. Python sends the 
   - Explorer: the engine from Build the Engine once it has been completed, or the standard engine until then.
   - Pilot: the standard engine or a Budget Engine design.
   - Engineer: those two, plus the current Free Play setup and any saved Comparison Lab case.
+- *(Rev 28: the choice made here becomes the app's current engine; see 18.4.)*
 - **What is taken from a setup:** the design values (air flow, r_p, maximum T4, efficiencies, losses, gas model, blade limit) and the spool time constant. The flight replaces its altitude, speed, hot-day offset, throttle and density option; the page says so.
 - **Shown before takeoff:** static thrust, design air flow, r_p, maximum T4 and its blade limit, and the component efficiencies.
 
@@ -896,7 +898,7 @@ The fit rules are one pure function in `game/build_engine.py`. Python sends the 
 - **Three.js:** one pinned release in `ui/frontend/vendor/three/` with its license file, loaded only by this page. Vendored code is listed in the README and left out of `source_code.pdf` and the source-text checks.
 - **In the browser:** the whole game loop. Python sends the table and settings once, and hears back only when a mission ends, so a Streamlit rerun never resets a flight in progress.
 - **World:** sky and sun, gently rolling procedural terrain around a flat runway, distance fog, and a few landmarks that give a sense of speed.
-- **Aircraft:** an original low-poly jet made of simple shapes, with no real aircraft or brand. One or two engines are shown as chosen, and the exhaust glow scales with thrust.
+- **Aircraft:** an original low-poly jet made of simple shapes, with no real aircraft or brand. *(Rev 28: replaced by the aircraft of 18.6.)* One or two engines are shown as chosen, and the exhaust glow scales with thrust.
 - **Cameras:** chase and cockpit.
 - **Keyboard:** pitch, roll, throttle, brakes, camera, pause and reset, with the keys listed on the page. The page must not scroll while flying. [should] Touch controls.
 - **Time speed-up** 1x to 8x, by running more fixed steps per frame: at real speed the default engine needs roughly 10 minutes to reach 11 km.
@@ -959,3 +961,84 @@ The fit rules are one pure function in `game/build_engine.py`. Python sends the 
 | Feel | Two or three rounds of the student's feedback on how the flying feels |
 
 After each step: update SPEC, CLAUDE.md and THEORY.md (the new models with sources and limits), save screenshots to `screenshots/flight/`, commit, push, say what to click, and remind the student to reboot the Streamlit Community Cloud app.
+
+---
+
+## 18. K.B. Aerospace redesign (Rev 28)
+
+The instructor asked for the app to be "leveled up". The features are approved; the interface still looks like a generated Streamlit app. This section gives the whole app one company identity, an app shell, a 3D home screen and a better aircraft. Where it differs from the request, 18.9 says what changed and why.
+
+### 18.0 Goal
+
+1. Every page looks like it comes from one company, **K.B. Aerospace Corporation**: confident, fast, forward-leaning.
+2. The app reads as an application, not as a list of Streamlit elements.
+3. The home screen is the company's hangar, with the aircraft and the student's current engine.
+
+### 18.1 Rules
+
+- Physics, features, missions, scoring and content are unchanged. Only the look, the arrangement and the points listed in 18.4 change.
+- No USC logos or marks; colors only. Nothing is loaded from a CDN, and there is no npm build step.
+- All text meets 4.5:1 contrast on its background. Status is never shown by color alone.
+- The scientific scales (temperature colors, data-series colors, status colors) do not change. Brand colors are for the interface only.
+- The tag `final-submission` (565f825) never moves.
+- One branch, `kb-redesign`, for both steps. It is merged once, after the full suite (exit code 0, current and minimum versions) and the headless checks on Streamlit 1.67 and 1.44, because Streamlit Community Cloud deploys `main`.
+
+### 18.2 Brand [must]
+
+- **Logo:** `assets/brand/kb_logo.png` is the original and is never edited. `tools/make_brand_assets.py` derives from it: the full logo with a transparent background, a version for dark backgrounds (light lettering, cardinal KB with a light outline, gold contrail and jet), the KB mark, and the favicon. Traced (vector) versions are compared with the original at full size; where edges or letter shapes are not clean, the original pixels with a transparent background are used instead.
+- **Use:** KB mark in the favicon and the top bar; full logo on the home screen and in a short splash, once per session.
+- **Footer on every page:** "K.B. Aerospace is a student project by Keenan Smith and Brandon Avelar."
+- **Colors:** near-black and charcoal surfaces, near-white text, USC Cardinal #990000 for buttons, active states and accent surfaces (with white text), Gold #FFCC00 for highlights, links, key numbers and the contrail accent lines.
+- **Type:** Russo One for headings and a clean sans for text and readouts. Both are OFL-licensed and stored in the repo with their licenses.
+- **Tokens:** `ui/tokens.py` is the only place for interface colors, fonts, spacing, radii and motion. The CSS, the browser components, the HUD, the charts and the 3D scenes read from it, and `.streamlit/config.toml` must match it.
+
+### 18.3 App shell [must]
+
+- A persistent top bar: KB mark, navigation, the current engine and the level selector. Streamlit's sidebar, header and menu are hidden. On phones the bar folds into one menu button.
+- Pages have a main visual area and a side panel, tabs for secondary content, and few expanders. Page content stays the same.
+- Hover states, short transitions, and the gold contrail as the recurring accent (dividers, progress, active tabs). Reduced-motion settings switch the motion off.
+
+### 18.4 One current engine [must] (replaces part of 14.2 and 17.3)
+
+- The session has one current engine: the design values and spool time constant on the Free Play bench, with a name and the level that last changed it (`ui/current_engine.py`). It stands in the hangar, is named in the top bar, runs on the engine pages and flies in Test Flight.
+- **Hidden controls (changes 14.2):** a control that a level hides no longer returns to its standard value if it belongs to the engine (r_p, T4, air flow, efficiencies, losses, gas model, fuel, blade limit, tau). Hidden flight conditions (altitude, speed, hot day) still run at their standard values.
+- Free Play changes apply at once. Budget Engine designs, saved cases and Explorer engines have an "Install this engine" action, so browsing never overwrites the engine.
+- "Use the standard engine" is available in the Engine Lab and in the top bar.
+- **Explorer:** when the current engine is very different from the standard one, or cannot make thrust, and was changed at another level, the page shows a friendly note ("This engine was changed in Engineer mode") and a large "Use the standard engine" button. "Very different" means: static full-throttle thrust below half or above one and a half times the standard engine's, or T4 above the blade limit.
+- Missions keep their own fixed engines. Flight missions fly the current engine.
+
+### 18.5 Hangar home screen [must]
+
+- The K.B. aircraft stands in a branded, well-lit hangar: the logo on the back wall, cardinal and gold floor markings. The current engine is on a display stand outside the doors.
+- The cockpit opens Test Flight. The engine opens the **Engine Lab**, a hub for the test cell, the engine's parts, the Combustor Lab, and Build the Engine or the Budget Engine, by level. Hovering shows a short label.
+- The menu is to the right of the scene: missions, the level's other pages, and the level selector. On phones the scene is above the menu. On a first visit the menu shows the three level cards of 14.2.
+- Every clickable object in the scene also has a real button.
+- It uses the vendored Three.js and draws only when something changes. A still image shows at once and stays if WebGL is not available.
+
+### 18.6 Aircraft [must]
+
+- One procedural aircraft (`ui/frontend/aircraft.js`) in the hangar and in Test Flight. Its silhouette echoes the jet in the logo: pointed nose, swept wings, single fin, clean canopy. It copies no real aircraft. Span and wing area are those of `realworld/aircraft.py`.
+- Smooth lofted fuselage, airfoil-section wings and tail, glass canopy, detailed nozzle, panel lines, physically based materials with environment lighting and soft shadows.
+- Livery: cardinal fuselage, a gold stripe that sweeps along the body like the contrail, the KB mark on the fin, dark and silver accents.
+- It follows the flight: ailerons, elevators and rudder move with the controls, the landing gear folds after takeoff and comes out for landing, the exhaust glow scales with thrust, and two nozzles show when two engines are chosen.
+- The frame rate stays smooth: the automatic quality control drops shadows and reflections before resolution. `flight_physics.js` and `realworld/flight_model.py` are unchanged.
+
+### 18.7 Tests
+
+- Contrast of every text and surface pair; `config.toml` equals the tokens; interface colors only in `ui/tokens.py`; the scientific scales equal their previous values; the original logo's hash; fonts with licenses; no CDN links.
+- The current engine reaches the hangar, the top bar, the part pages and the Test Flight payload at every level; reset works; mission engines are unaffected; the Explorer note appears exactly when 18.4 says.
+- Top bar and footer on every page of every level.
+- Browser, on Streamlit 1.67 and 1.44: cockpit and engine by click, button and keyboard; the still image without WebGL; reduced motion; no horizontal scroll at 390 px; control surfaces, gear and glow follow the flight; no exceptions or JS errors.
+
+### 18.8 Build order
+
+| Step | Content |
+|---|---|
+| 1 | Prototype: brand and tokens, app shell, current engine, aircraft, hangar home, Engine Lab, Engineer Free Play. Screenshots in `screenshots/redesign/`, then **stop** for the student's approval |
+| 2 | Every page at every level in the new style; the aircraft in Test Flight; tests, documents, code PDF, merge |
+
+### 18.9 Notes and departures from the request
+
+1. **Cardinal is never text on a dark surface.** #990000 on near-black is about 2:1. White on cardinal (about 9:1) and gold on near-black (about 13:1) are used instead.
+2. **The gear and the rudder are visual only.** The flight model has no gear drag and no yaw control, and it stays unchanged. The rudder follows the roll input.
+3. **Streamlit Community Cloud may add its own badge** to the page. The app cannot remove it.
