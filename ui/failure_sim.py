@@ -16,7 +16,7 @@ from game import failures
 from game.missions import steady_point
 from realworld import blade_life
 from thermo import EngineInputs
-from ui import content, controls, engine_view, failure_view, levels, plots, state
+from ui import content, controls, engine_view, failure_view, levels, plots, shell, state, theme
 
 STATE_KEY = "sim_failure"  # {"failure": key, "before": {...numbers}} or None
 PICK_KEY = "sim_pick"
@@ -94,30 +94,41 @@ def render(level):
     bench = state.SIMULATOR
     st.title(words["title"])
     st.markdown(content.render(words["intro"], level), unsafe_allow_html=True)
-    if level == "engineer":
-        controls.render_sidebar_controls(bench)
+    main, side = shell.workspace()
+    with side:
+        _render_picker(level, words, bench)
+        if level == "engineer":
+            controls.render_engine_controls(bench)
+    with main:
+        _render_bench(level, words, bench)
+
+
+def _render_picker(level, words, bench):
+    """Draw the failure picker with its Inject and Repair buttons."""
+    failure, running = active_failure(), bench.is_running()
+    labels = {key: words[f"failure.{key}"] for key in failures.SIMULATED}
+    st.radio(words["pick"], failures.SIMULATED, format_func=labels.get, key=PICK_KEY, disabled=failure is not None)
+    with theme.button_row("sim_actions"):
+        st.button(words["inject"], key="sim_inject", type="primary", on_click=inject, args=(level,),
+                  disabled=failure is not None or not running, icon=":material/bolt:")
+        st.button(words["repair"], key="sim_repair", on_click=repair, disabled=failure is None, icon=":material/build:")
+    if failure is None and not running:
+        st.caption(words["need_running"])
+    if failure is not None:
+        st.caption(content.fill(words["injected"], {"name": labels[failure]}))
+    st.caption(words["stall_note"])
+
+
+def _render_bench(level, words, bench):
+    """Draw the simulator itself: console, engine, and what happened."""
     design = running_design(level)
     tau = levels.level_tau(bench.spool_tau(), level)
     throttle = controls.render_console(bench, design, allow_time_history=False, level=level, tau=tau)
     running = bench.is_running()
+    with st.container():  # always there, so the engine below keeps its frame
+        if active_failure() is not None:
+            _happened(level, words, design, throttle)
     engine_view.render_engine_component(bench, design, throttle, running, level=level, tau=tau, key="engine_sim")
-    failure = active_failure()
-    labels = {key: words[f"failure.{key}"] for key in failures.SIMULATED}
-    with st.container(border=True):
-        st.radio(words["pick"], failures.SIMULATED, format_func=labels.get, key=PICK_KEY, horizontal=True,
-                 disabled=failure is not None)
-        row = st.columns(2)
-        row[0].button(words["inject"], key="sim_inject", type="primary", on_click=inject, args=(level,),
-                      disabled=failure is not None or not running, icon=":material/bolt:")
-        row[1].button(words["repair"], key="sim_repair", on_click=repair, disabled=failure is None,
-                      icon=":material/build:")
-        if failure is None and not running:
-            st.caption(words["need_running"])
-        if failure is not None:
-            st.caption(content.fill(words["injected"], {"name": labels[failure]}))
-        st.caption(words["stall_note"])
-    if failure is not None:
-        _happened(level, words, design, throttle)
     if running:
         result = steady_point(design, throttle)
         engine_view.render_warnings(result)

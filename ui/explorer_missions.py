@@ -15,8 +15,9 @@ import streamlit as st
 from game import budget_missions, build_engine, explorer_missions
 from game.missions import steady_point
 from realworld import budget, data, models
-from ui import (badges, budget_view, content, controls, engine_diagram, engine_view, failure_view, guide, level_missions,
-                levels, mission_state, pictures, tc_component, theme, units)
+from thermo import EngineInputs
+from ui import (badges, budget_view, content, controls, current_engine, engine_diagram, engine_view, failure_view, guide, layout,
+                level_missions, levels, mission_state, pictures, shell, tc_component, theme, tokens, units)
 from ui.state import MISSION
 
 LEVEL = levels.EXPLORER
@@ -158,6 +159,8 @@ def on_build_event(event):
         state["celebrate"] = True
         level_missions.record(LEVEL, "build_engine", True, state["stars"], sublevel=state["level"])
         badges.award("engine_builder")
+        if current_engine.is_standard():  # the child's own engine now stands in the hangar and flies
+            current_engine.install(EngineInputs(), current_engine.tau(), "built", content.section("test_flight", "engine.built", LEVEL))
     st.session_state[BUILD] = state
 
 
@@ -201,20 +204,28 @@ def render_build():
     if not state:
         set_up_build()
         state = st.session_state[BUILD]
-    words_now = w[f"build_engine.guide.{state['level']}"]
-    guide.say(content.render(words_now, LEVEL))
-    _speak(words_now, "speak_build")
-    entry = level_missions.progress(LEVEL, "build_engine")
-    st.caption(w["build_engine.level_label"])
-    with theme.button_row("build_levels"):
-        for level in build_engine.LEVELS:
-            earned = entry["levels"].get(level, 0)
-            label = f"{level}  {level_missions.stars_text(earned)}" if earned else str(level)
-            st.button(label, key=f"build_level_{level}", on_click=_pick_level, args=(level,),
-                      type="primary" if level == state["level"] else "secondary")
-    level_name = w["build_engine.level." + str(state["level"])]
-    st.markdown(f"**{level_name}**")
-    tc_component.show("slots", build_payload(state), "board_build", on_build_event)
+    main, side = shell.workspace(first=True)
+    with side:
+        words_now = w[f"build_engine.guide.{state['level']}"]
+        guide.say(content.render(words_now, LEVEL))
+        _speak(words_now, "speak_build")
+        entry = level_missions.progress(LEVEL, "build_engine")
+        st.caption(w["build_engine.level_label"])
+        with theme.button_row("build_levels"):
+            for level in build_engine.LEVELS:
+                earned = entry["levels"].get(level, 0)
+                label = f"{level}  {level_missions.stars_text(earned)}" if earned else str(level)
+                st.button(label, key=f"build_level_{level}", on_click=_pick_level, args=(level,),
+                          type="primary" if level == state["level"] else "secondary")
+        _render_verdict(w, state)
+    with main:
+        level_name = w["build_engine.level." + str(state["level"])]
+        st.markdown(f"**{level_name}**")
+        tc_component.show("slots", build_payload(state), "board_build", on_build_event)
+
+
+def _render_verdict(w, state):
+    """Draw what the Test Run found: the celebration, or the mistakes and a hint."""
     verdict = state["verdict"]
     design = _design()
     if verdict is None:
@@ -296,24 +307,27 @@ def render_follow():
     if state is None:
         set_up_follow()
         state = st.session_state[FOLLOW]
-    guide.say(content.render(w["follow_air.guide"], LEVEL))
-    _speak(w["follow_air.guide"], "speak_follow")
     design = _design()
     tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
-    throttle = controls.render_explorer_console(MISSION, design, tau)
-    interactive = engine_diagram.interaction(LEVEL, mode="follow", done=state["done"],
-                                             values=engine_view.part_values(design))
-    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
-                                        key="engine_follow", interactive=interactive, on_event=on_follow_event)
-    engine_view.render_part_buttons(LEVEL, "follow", None, _follow_tap, w["follow_air.buttons"])
-    if not MISSION.is_running():
-        st.info(w["follow_air.start"], icon=":material/power_settings_new:")
-    if state["message"]:
-        (st.success if state["good"] else st.info)(state["message"])
-    if explorer_missions.follow_finished(state["done"]):
-        stars = explorer_missions.follow_stars(state["wrong"])
-        st.markdown(f"### {w['follow_air.done']} {level_missions.stars_text(stars)}")
-        st.button(w["follow_air.again"], key="follow_again", on_click=set_up_follow)
+    main, side = shell.workspace(first=True)
+    with side:
+        guide.say(content.render(w["follow_air.guide"], LEVEL))
+        _speak(w["follow_air.guide"], "speak_follow")
+        throttle = controls.render_explorer_console(MISSION, design, tau)
+        if not MISSION.is_running():
+            st.info(w["follow_air.start"], icon=":material/power_settings_new:")
+        if state["message"]:
+            (st.success if state["good"] else st.info)(state["message"])
+        if explorer_missions.follow_finished(state["done"]):
+            stars = explorer_missions.follow_stars(state["wrong"])
+            st.markdown(f"### {w['follow_air.done']} {level_missions.stars_text(stars)}")
+            st.button(w["follow_air.again"], key="follow_again", on_click=set_up_follow)
+    with main:
+        interactive = engine_diagram.interaction(LEVEL, mode="follow", done=state["done"],
+                                                 values=engine_view.part_values(design))
+        engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
+                                            key="engine_follow", interactive=interactive, on_event=on_follow_event)
+        engine_view.render_part_buttons(LEVEL, "follow", None, _follow_tap, w["follow_air.buttons"])
 
 
 # --- First Flight ---------------------------------------------------------------------------------------------
@@ -342,11 +356,11 @@ def _thrust_bar(thrust, required, full):
     """Return an HTML bar of the engine's push with the take-off line."""
     fraction = min(thrust / full, 1.0) * PERCENT
     line = min(required / full, 1.0) * PERCENT
-    color = "#0ca30c" if thrust >= required else "#3987e5"
-    return (f'<div style="position:relative;height:34px;border-radius:10px;background:#2c2c2a;margin:6px 0 4px;">'
+    color = theme.STATUS_GOOD if thrust >= required else theme.SERIES[0]
+    return (f'<div style="position:relative;height:34px;border-radius:10px;background:{theme.GRID};margin:6px 0 4px;">'
             f'<div style="position:absolute;left:0;top:0;bottom:0;width:{fraction:.1f}%;background:{color};'
             f'border-radius:10px;transition:width .4s;"></div>'
-            f'<div style="position:absolute;left:{line:.1f}%;top:-6px;bottom:-6px;width:4px;background:#fab219;"></div>'
+            f'<div style="position:absolute;left:{line:.1f}%;top:-6px;bottom:-6px;width:4px;background:{tokens.GOLD};"></div>'
             f'</div>')
 
 
@@ -354,37 +368,40 @@ def render_flight():
     """Draw First Flight: the power lever, the engine, the thrust bar and the take-off line."""
     w = words()
     state = st.session_state.setdefault(FLIGHT, {"result": None, "notice": None})
-    guide.say(content.render(w["first_flight.guide"], LEVEL))
-    _speak(w["first_flight.guide"] + " " + w["first_flight.wings"], "speak_flight")
     design = _design()
     tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
-    throttle = controls.render_explorer_console(MISSION, design, tau)
-    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
-                                        key="engine_flight")
-    required = models.takeoff_thrust_required() / N_PER_KN
-    thrust = steady_point(design, throttle).performance.thrust / N_PER_KN
-    full = steady_point(design, PERCENT).performance.thrust / N_PER_KN
-    with st.container(border=True):
-        st.markdown(f"**{w['first_flight.bar']}**: {thrust:.1f} kN &nbsp;&nbsp; | &nbsp;&nbsp; "
-                    f"**{w['first_flight.line']}**: {required:.1f} kN")
-        st.markdown(_thrust_bar(thrust, required, full), unsafe_allow_html=True)
-        st.caption(content.fill(w["first_flight.model"],
-                                {"ratio": f"{data.value('airliner_thrust_to_weight'):.2f}"})
-                   + f" ({models.RULE_OF_THUMB_LABEL}; {data.citation('airliner_thrust_to_weight')})")
-    st.button(w["first_flight.take_off"], key="flight_take_off", type="primary", on_click=_take_off,
-              **theme.button_icon(":material/flight_takeoff:"))
-    if state.get("notice"):
-        st.info(state["notice"], icon=":material/hourglass_top:")
-    result = state.get("result")
-    if result is not None:
-        values = {"thrust": f"{result.thrust:.1f}", "required": f"{result.required:.1f}"}
-        if result.took_off:
-            st.success(content.fill(w["first_flight.flying"], values), icon=":material/flight_takeoff:")
-            st.markdown(f"### {level_missions.stars_text(result.stars)}")
-            st.markdown(w["first_flight.three"] if result.stars == 3 else w["first_flight.fewer"])
-        else:
-            st.info(content.fill(w["first_flight.not_yet"], values), icon=":material/trending_up:")
-    st.caption(w["first_flight.wings"])
+    main, side = shell.workspace(first=True)
+    with side:
+        guide.say(content.render(w["first_flight.guide"], LEVEL))
+        _speak(w["first_flight.guide"] + " " + w["first_flight.wings"], "speak_flight")
+        throttle = controls.render_explorer_console(MISSION, design, tau)
+        st.button(w["first_flight.take_off"], key="flight_take_off", type="primary", on_click=_take_off,
+                  **theme.button_icon(":material/flight_takeoff:"))
+        if state.get("notice"):
+            st.info(state["notice"], icon=":material/hourglass_top:")
+        result = state.get("result")
+        if result is not None:
+            values = {"thrust": f"{result.thrust:.1f}", "required": f"{result.required:.1f}"}
+            if result.took_off:
+                st.success(content.fill(w["first_flight.flying"], values), icon=":material/flight_takeoff:")
+                st.markdown(f"### {level_missions.stars_text(result.stars)}")
+                st.markdown(w["first_flight.three"] if result.stars == 3 else w["first_flight.fewer"])
+            else:
+                st.info(content.fill(w["first_flight.not_yet"], values), icon=":material/trending_up:")
+    with main:
+        engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
+                                            key="engine_flight")
+        required = models.takeoff_thrust_required() / N_PER_KN
+        thrust = steady_point(design, throttle).performance.thrust / N_PER_KN
+        full = steady_point(design, PERCENT).performance.thrust / N_PER_KN
+        with st.container(border=True):
+            st.markdown(f"**{w['first_flight.bar']}**: {thrust:.1f} kN &nbsp;&nbsp; | &nbsp;&nbsp; "
+                        f"**{w['first_flight.line']}**: {required:.1f} kN")
+            st.markdown(_thrust_bar(thrust, required, full), unsafe_allow_html=True)
+            st.caption(content.fill(w["first_flight.model"],
+                                    {"ratio": f"{data.value('airliner_thrust_to_weight'):.2f}"})
+                       + f" ({models.RULE_OF_THUMB_LABEL}; {data.citation('airliner_thrust_to_weight')})")
+        st.caption(w["first_flight.wings"])
 
 
 # --- Don't Melt It (SPEC 14.8) ------------------------------------------------------------------------------------
@@ -427,40 +444,43 @@ def render_melt():
     state = st.session_state.setdefault(MELT, {"result": None, "notice": None})
     if MELT_FIRE_KEY not in st.session_state:
         st.session_state[MELT_FIRE_KEY] = round(float(st.session_state[MISSION.control_key("T4")]) - KELVIN)
-    guide.say(content.render(w["dont_melt.guide"], LEVEL))
-    _speak(w["dont_melt.guide"] + " " + w["dont_melt.why"], "speak_melt")
-    low, high = (round(value - KELVIN) for value in explorer_missions.MELT_FIRE_RANGE)
-    st.slider(w["dont_melt.fire"], low, high, step=10, key=MELT_FIRE_KEY, on_change=_fire_changed,
-              format="%d \u00b0C", help=w["dont_melt.fire_help"])
-    design = _melt_design()
-    tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
-    throttle = controls.render_explorer_console(MISSION, design, tau)
-    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
-                                        key="engine_melt")
-    point = steady_point(design, throttle)
-    thrust = point.performance.thrust / N_PER_KN
-    full = max(steady_point(design, PERCENT).performance.thrust / N_PER_KN, explorer_missions.MELT_GOAL * 1.2)
-    with st.container(border=True):
-        st.markdown(f"**{w['dont_melt.bar']}**: {thrust:.1f} kN &nbsp;&nbsp; | &nbsp;&nbsp; "
-                    f"**{w['dont_melt.goal']}**: {explorer_missions.MELT_GOAL:.0f} kN")
-        st.markdown(_thrust_bar(thrust, explorer_missions.MELT_GOAL, full), unsafe_allow_html=True)
-        failure_view.render_blade_meter(point, LEVEL)
-    st.button(w["dont_melt.check"], key="melt_check", type="primary", on_click=_melt_check,
-              **theme.button_icon(":material/thermostat:"))
-    if state.get("notice"):
-        st.info(state["notice"], icon=":material/hourglass_top:")
-    result = state.get("result")
-    if result is not None:
-        values = {"thrust": f"{result.thrust:.1f}", "goal": f"{result.goal:.0f}"}
-        if result.melted:
-            st.warning(content.fill(w["dont_melt.too_hot"], values), icon=":material/local_fire_department:")
-        elif not result.reached:
-            st.info(content.fill(w["dont_melt.more"], values), icon=":material/trending_up:")
-        else:
-            st.success(content.fill(w["dont_melt.done"], values), icon=":material/ac_unit:")
-            st.markdown(f"### {level_missions.stars_text(result.stars)}")
-            st.markdown(w["dont_melt.three"] if result.stars == 3 else w["dont_melt.fewer"])
-    st.caption(w["dont_melt.why"])
+    main, side = shell.workspace(first=True)
+    with side:
+        guide.say(content.render(w["dont_melt.guide"], LEVEL))
+        _speak(w["dont_melt.guide"] + " " + w["dont_melt.why"], "speak_melt")
+        low, high = (round(value - KELVIN) for value in explorer_missions.MELT_FIRE_RANGE)
+        st.slider(w["dont_melt.fire"], low, high, step=10, key=MELT_FIRE_KEY, on_change=_fire_changed,
+                  format="%d \u00b0C", help=w["dont_melt.fire_help"])
+        design = _melt_design()
+        tau = levels.level_tau(MISSION.spool_tau(), LEVEL)
+        throttle = controls.render_explorer_console(MISSION, design, tau)
+        st.button(w["dont_melt.check"], key="melt_check", type="primary", on_click=_melt_check,
+                  **theme.button_icon(":material/thermostat:"))
+        if state.get("notice"):
+            st.info(state["notice"], icon=":material/hourglass_top:")
+        result = state.get("result")
+        if result is not None:
+            values = {"thrust": f"{result.thrust:.1f}", "goal": f"{result.goal:.0f}"}
+            if result.melted:
+                st.warning(content.fill(w["dont_melt.too_hot"], values), icon=":material/local_fire_department:")
+            elif not result.reached:
+                st.info(content.fill(w["dont_melt.more"], values), icon=":material/trending_up:")
+            else:
+                st.success(content.fill(w["dont_melt.done"], values), icon=":material/ac_unit:")
+                st.markdown(f"### {level_missions.stars_text(result.stars)}")
+                st.markdown(w["dont_melt.three"] if result.stars == 3 else w["dont_melt.fewer"])
+    with main:
+        engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL, tau=tau,
+                                            key="engine_melt")
+        point = steady_point(design, throttle)
+        thrust = point.performance.thrust / N_PER_KN
+        full = max(steady_point(design, PERCENT).performance.thrust / N_PER_KN, explorer_missions.MELT_GOAL * 1.2)
+        with st.container(border=True):
+            st.markdown(f"**{w['dont_melt.bar']}**: {thrust:.1f} kN &nbsp;&nbsp; | &nbsp;&nbsp; "
+                        f"**{w['dont_melt.goal']}**: {explorer_missions.MELT_GOAL:.0f} kN")
+            st.markdown(_thrust_bar(thrust, explorer_missions.MELT_GOAL, full), unsafe_allow_html=True)
+            failure_view.render_blade_meter(point, LEVEL)
+        st.caption(w["dont_melt.why"])
 
 
 # --- Pick Your Parts (SPEC 14.7.3 and 14.8) ------------------------------------------------------------------------
@@ -495,33 +515,37 @@ def render_pick():
     """Draw Pick Your Parts: three blade choices with their coins, the test and the result."""
     w = words()
     state = st.session_state.setdefault(PICK, {"choice": None, "outcome": None, "passed": None})
-    guide.say(content.render(w["pick_parts.guide"], LEVEL))
-    _speak(w["pick_parts.guide"] + " " + w["pick_parts.why"], "speak_pick")
-    for column, key in zip(st.columns(len(PICK_OPTIONS)), PICK_OPTIONS):
-        with column.container(border=True):
-            st.markdown(f"**{w[f'pick_parts.option.{key}']}**")
-            st.markdown(w[f"pick_parts.blurb.{key}"])
-            coins = budget.build_cost(_pick_choices(key))
-            st.caption(content.fill(w["pick_parts.coins"], {"coins": f"{coins:g}"}))
-            picked = state.get("choice") == key
-            st.button(w["pick_parts.picked"] if picked else w["pick_parts.pick"], key=f"pick_{key}", on_click=_pick,
-                      args=(key,), type="primary" if picked else "secondary", **theme.stretch_button())
-    st.button(w["pick_parts.test"], key="pick_test", type="primary", on_click=_test_pick,
-              **theme.button_icon(":material/rocket_launch:"))
-    if state.get("passed") == "none":
-        st.info(w["pick_parts.choose_first"], icon=":material/touch_app:")
-    elif state.get("outcome") is not None:
-        outcome = state["outcome"]
-        values = {"push": f"{outcome.thrust:.1f}", "coins": f"{outcome.cost:g}"}
-        if state["passed"]:
-            st.success(content.fill(w["pick_parts.done"], values), icon=":material/celebration:")
-            st.markdown(f"### {level_missions.stars_text(3)}")
-        elif outcome.thrust < budget_missions.TARGETS["explorer"].thrust:
-            st.info(content.fill(w["pick_parts.weak"], values), icon=":material/trending_up:")
-        else:
-            st.info(content.fill(w["pick_parts.costly"], values), icon=":material/savings:")
-    st.caption(w["pick_parts.why"])
-    st.caption(w["pick_parts.illustration"])
+    main, side = shell.workspace(first=True)
+    with side:
+        guide.say(content.render(w["pick_parts.guide"], LEVEL))
+        _speak(w["pick_parts.guide"] + " " + w["pick_parts.why"], "speak_pick")
+        st.button(w["pick_parts.test"], key="pick_test", type="primary", on_click=_test_pick,
+                  **theme.button_icon(":material/rocket_launch:"))
+        if state.get("passed") == "none":
+            st.info(w["pick_parts.choose_first"], icon=":material/touch_app:")
+        elif state.get("outcome") is not None:
+            outcome = state["outcome"]
+            values = {"push": f"{outcome.thrust:.1f}", "coins": f"{outcome.cost:g}"}
+            if state["passed"]:
+                st.success(content.fill(w["pick_parts.done"], values), icon=":material/celebration:")
+                st.markdown(f"### {level_missions.stars_text(3)}")
+            elif outcome.thrust < budget_missions.TARGETS["explorer"].thrust:
+                st.info(content.fill(w["pick_parts.weak"], values), icon=":material/trending_up:")
+            else:
+                st.info(content.fill(w["pick_parts.costly"], values), icon=":material/savings:")
+    with main:
+        cards = layout.grid("pick")
+        for key in PICK_OPTIONS:
+            with cards, layout.panel(f"pick_{key}"):
+                st.markdown(f"**{w[f'pick_parts.option.{key}']}**")
+                st.markdown(w[f"pick_parts.blurb.{key}"])
+                coins = budget.build_cost(_pick_choices(key))
+                st.caption(content.fill(w["pick_parts.coins"], {"coins": f"{coins:g}"}))
+                picked = state.get("choice") == key
+                st.button(w["pick_parts.picked"] if picked else w["pick_parts.pick"], key=f"pick_{key}", on_click=_pick,
+                          args=(key,), type="primary" if picked else "secondary", **theme.stretch_button())
+        st.caption(w["pick_parts.why"])
+        st.caption(w["pick_parts.illustration"])
 
 
 # --- Fuel for the Trip (SPEC 14.3 Flight Adventure and 14.8) ---------------------------------------------------
@@ -558,9 +582,9 @@ def _fly_phase():
 
 def _tank_bar(left):
     share = max(left, 0.0) / models.TRIP_TANK * PERCENT
-    color = "#0ca30c" if share >= 10.0 else "#fab219" if share > 0 else "#d03b3b"
+    color = theme.STATUS_GOOD if share >= 10.0 else theme.STATUS_WARNING if share > 0 else theme.STATUS_CRITICAL
     return (f'<div role="meter" aria-label="fuel tank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{share:.0f}" '
-            f'style="height:28px;border-radius:10px;background:#2c2c2a;margin:6px 0 4px;">'
+            f'style="height:28px;border-radius:10px;background:{theme.GRID};margin:6px 0 4px;">'
             f'<div style="width:{share:.1f}%;height:100%;border-radius:10px;background:{color};transition:width .5s;"></div></div>')
 
 
@@ -571,29 +595,32 @@ def render_trip():
     if state is None:
         set_up_trip()
         state = st.session_state[TRIP]
-    guide.say(content.render(w["fuel_trip.guide"], LEVEL))
-    _speak(w["fuel_trip.guide"] + " " + w["fuel_trip.model"], "speak_trip")
-    left = state["left"]
-    st.markdown(f"**{w['fuel_trip.tank']}**: {max(left, 0.0):,.0f} kg ({max(left, 0.0) / models.TRIP_TANK:.0%})")
-    st.markdown(_tank_bar(left), unsafe_allow_html=True)
-    for leg in state["legs"]:
-        values = {"thrust": f"{leg.thrust:.1f}", "needed": f"{leg.needed:.1f}", "fuel": f"{leg.fuel:,.0f}",
-                  "power": f"{leg.throttle:.0f}"}
-        st.markdown("- " + content.fill(w[f"fuel_trip.done.{leg.phase}"], values))
-    if state["done"]:
-        st.success(content.fill(w["fuel_trip.landed"], {"left": f"{state['left']:,.0f}"}), icon=":material/flight_land:")
-        st.markdown(f"### {level_missions.stars_text(state['stars'])}")
-    elif state["failed"]:
-        st.warning(w[f"fuel_trip.failed.{state['failed']}"], icon=":material/info:")
-        st.button(w["fuel_trip.again"], key="trip_again", on_click=set_up_trip, **theme.button_icon(":material/replay:"))
-    else:
-        phase = models.TRIP_PHASES[state["step"]]
-        st.markdown(f"#### {w[f'fuel_trip.step.{phase}']}")
-        st.markdown(w[f"fuel_trip.hint.{phase}"])
-        st.slider(w["fuel_trip.lever"], 0, 100, step=5, key=TRIP_LEVER, format="%d %%")
-        st.button(w[f"fuel_trip.go.{phase}"], key="trip_fly", type="primary", on_click=_fly_phase,
-                  **theme.button_icon(":material/flight:"))
-    st.caption(w["fuel_trip.model"])
+    main, side = shell.workspace(first=True)
+    with side:
+        guide.say(content.render(w["fuel_trip.guide"], LEVEL))
+        _speak(w["fuel_trip.guide"] + " " + w["fuel_trip.model"], "speak_trip")
+    with main:
+        left = state["left"]
+        st.markdown(f"**{w['fuel_trip.tank']}**: {max(left, 0.0):,.0f} kg ({max(left, 0.0) / models.TRIP_TANK:.0%})")
+        st.markdown(_tank_bar(left), unsafe_allow_html=True)
+        for leg in state["legs"]:
+            values = {"thrust": f"{leg.thrust:.1f}", "needed": f"{leg.needed:.1f}", "fuel": f"{leg.fuel:,.0f}",
+                      "power": f"{leg.throttle:.0f}"}
+            st.markdown("- " + content.fill(w[f"fuel_trip.done.{leg.phase}"], values))
+        if state["done"]:
+            st.success(content.fill(w["fuel_trip.landed"], {"left": f"{state['left']:,.0f}"}), icon=":material/flight_land:")
+            st.markdown(f"### {level_missions.stars_text(state['stars'])}")
+        elif state["failed"]:
+            st.warning(w[f"fuel_trip.failed.{state['failed']}"], icon=":material/info:")
+            st.button(w["fuel_trip.again"], key="trip_again", on_click=set_up_trip, **theme.button_icon(":material/replay:"))
+        else:
+            phase = models.TRIP_PHASES[state["step"]]
+            st.markdown(f"#### {w[f'fuel_trip.step.{phase}']}")
+            st.markdown(w[f"fuel_trip.hint.{phase}"])
+            st.slider(w["fuel_trip.lever"], 0, 100, step=5, key=TRIP_LEVER, format="%d %%")
+            st.button(w[f"fuel_trip.go.{phase}"], key="trip_fly", type="primary", on_click=_fly_phase,
+                      **theme.button_icon(":material/flight:"))
+        st.caption(w["fuel_trip.model"])
 
 
 # --- The page ----------------------------------------------------------------------------------------------------

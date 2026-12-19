@@ -9,7 +9,7 @@ that part. Previous/Next follow the air's path. The depth follows the level
 
 import streamlit as st
 
-from ui import controls, levels, part_view, parts, state
+from ui import controls, current_engine, levels, part_view, parts, state
 
 level = levels.current() or levels.ENGINEER
 part = parts.current()
@@ -17,7 +17,8 @@ parts.show(part)
 parts.write_query(part)
 
 bench = state.FREE_PLAY
-design = levels.level_design(bench.design_inputs(), level)
-tau = levels.level_tau(bench.spool_tau(), level)
+design = current_engine.design(level)
+tau = current_engine.tau()
 price = controls.fuel_price() if level == levels.PILOT else None
+current_engine.render_note(level, "part")
 part_view.render(part, level, bench, design, bench.throttle_percent(), bench.is_running(), tau, price)

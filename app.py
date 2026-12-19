@@ -9,10 +9,10 @@ game/, analysis/ and realworld/ packages import directly, with no path changes. 
 pages live in ui/pages/ and are registered here with st.navigation, because
 Streamlit only auto-discovers a pages/ folder that sits next to the entry script.
 
-Levels (SPEC 14.2): the first screen is the level picker (Explorer, Pilot,
-Engineer). The chosen level is kept in session state and in the URL (?level=...).
-Every page is registered on every run, so any link opens; the sidebar menu lists
-only the current level's pages. Switching levels in the sidebar moves to the
+Levels (SPEC 14.2): a first visit shows the hangar with the level cards (Explorer,
+Pilot, Engineer). The chosen level is kept in session state and in the URL (?level=...).
+Every page is registered on every run, so any link opens; the top bar (ui/shell.py)
+lists only the current level's pages. Switching levels there moves to the
 matching page of the new level (for example Free Play -> Fly the Engine), and the
 engine keeps running.
 
@@ -22,18 +22,24 @@ session state and in the URL (?part=...), so a part page's link can be shared. A
 link to the home page with ?part= opens that part's page.
 """
 
+from pathlib import Path
+
 import streamlit as st
 
-from ui import content, home, levels, parts, state, theme
+from ui import current_engine, home, levels, parts, shell, state, theme
 
-st.set_page_config(page_title="Jet Engine Test Cell", page_icon=":material/flight_takeoff:", layout="wide")
+ICON = Path(__file__).resolve().parent / "ui" / "frontend" / "brand" / "favicon.png"
+
+st.set_page_config(page_title="K.B. Aerospace - Jet Engine Test Cell", page_icon=str(ICON), layout="wide",
+                   initial_sidebar_state="collapsed")
 theme.apply_css()
 state.initialize()
 level = levels.sync()
+current_engine.sync(level)
 
 
 def main_menu():
-    """Draw the home page: the level picker, or the current level's menu (SPEC 8.1 and 14.2)."""
+    """Draw the home page: the hangar, with the level cards or the current level's menu (SPEC 18.5)."""
     home.render(PAGES)
 
 
@@ -53,6 +59,9 @@ if st.session_state.pop(levels.SWITCHED_KEY, False) and level is not None:
     target = levels.counterpart(page_key, level)
     if target != page_key:
         st.switch_page(PAGES[target])  # the matching page of the new level
+wanted = home.take_request()
+if wanted in PAGES and wanted != page_key:
+    st.switch_page(PAGES[wanted])  # a click in the hangar, or a button that opens a page
 requested = parts.take_page_request()
 if requested is None and page_key == "home" and level is not None:
     requested = parts.valid_part(st.query_params.get(parts.QUERY_KEY))  # a shared ?part= link
@@ -63,20 +72,7 @@ if page_key != "part":
     parts.write_query(None)
 levels.write_query(level)
 
-with st.sidebar:
-    words = content.sections("levels")
-    st.radio(
-        words["switcher.label"],
-        levels.LEVEL_KEYS,
-        format_func=lambda key: words[f"{key}.name"],
-        key=levels.WIDGET_KEY,
-        horizontal=True,
-        on_change=levels.on_switch,
-        help=words["switcher.help"],
-    )
-    if level is not None:
-        for key in levels.LEVEL_PAGES[level]:
-            st.page_link(PAGES[key], label=home.menu_label(key, level), icon=PAGES[key].icon)
-        st.divider()
-
-page.run()
+shell.splash()
+shell.top_bar(PAGES, page_key, level)
+with shell.page_frame(page_key):
+    page.run()

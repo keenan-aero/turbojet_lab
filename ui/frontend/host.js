@@ -7,6 +7,7 @@
  *  - "slots": drag-and-drop boards (slots.js), for Build the Engine and Station Detective;
  *  - "speak": a "Read to me" button that uses the browser's own speech synthesis.
  *  - "combustor": the Combustor Lab cross-section and its chart (combustor.js).
+ *  - "hangar": the 3D home screen (hangar.js and aircraft.js), and
  *  - "flight": Test Flight (flight.js), whose scripts and Three.js load only when asked for.
  *
  * The frame stays alive across Streamlit reruns. Each new payload is mounted in
@@ -93,7 +94,8 @@
   };
 
   // Scripts that only one kind needs: loaded the first time that kind is asked for.
-  var LAZY = { flight: ["flight_physics.js", "flight_world.js", "flight_hud.js", "flight.js"] };
+  var LAZY = { hangar: ["three_loader.js", "aircraft.js", "hangar.js"],
+    flight: ["three_loader.js", "aircraft.js", "flight_physics.js", "flight_world.js", "flight_hud.js", "flight.js"] };
 
   function load(files, done) {
     if (!files.length) {
@@ -139,6 +141,12 @@
     if (!box.width) return; // hidden, or being replaced: its height means nothing
     bridge.setHeight(box.top + root.scrollHeight + 2);
   }
+
+  // Streamlit can drop a height sent while it redraws the page, which would cut the content off: send it again
+  window.setInterval(function () {
+    var box = root.getBoundingClientRect(), needed = box.top + window.scrollY + root.scrollHeight;
+    if (box.width && window.innerHeight < needed - 1) bridge.setHeight(needed + 2, true);
+  }, 700);
 
   if (window.ResizeObserver) new ResizeObserver(resize).observe(root);
   window.addEventListener("resize", resize);

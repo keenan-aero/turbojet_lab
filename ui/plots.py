@@ -134,8 +134,9 @@ def _station_traces(result, x_name, y_name):
         x=[getattr(station, x_name) for _, station in stations],
         y=[getattr(station, y_name) for _, station in stations],
         mode="markers+text",
+        cliponaxis=False,  # the topmost label may stand above the plot
         text=[key for key, _ in stations],
-        textposition="top left",
+        textposition=["top right" if key in ("5", "6") else "top left" for key, _ in stations],  # off the curve
         textfont={"color": theme.INK_PRIMARY, "size": 13},
         marker={
             "size": STATION_MARKER_SIZE,
@@ -660,4 +661,3 @@ def what_if_figure(curve, field, current, chosen):
     figure.update_xaxes(title_text=f"{field} (dotted: this engine, solid: what-if)")
     figure.update_yaxes(title_text="Thrust [kN]", selector={"overlaying": None})
     return figure
-

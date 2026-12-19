@@ -44,3 +44,9 @@ When Engines Have Problems
 
 ## card.failures.text
 What happens if an engine gets too hot, runs out of fuel or meets a bird, and how engineers keep it safe.
+
+## card.engine_lab.title
+Engine Lab
+
+## card.engine_lab.text
+Your engine lives here. Turn it on, look inside each part, and build one of your own.

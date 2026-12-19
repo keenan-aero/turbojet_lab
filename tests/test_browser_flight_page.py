@@ -169,11 +169,14 @@ def test_hud_colors_and_warnings_for_heat_and_low_fuel(page):
 def test_an_aircraft_that_cannot_take_off_says_so_before_and_during_the_roll(page):
     view = Cockpit(page)
     view.open("engineer")
+    page.click_text("summary", "Engine")
+    page.settle(0.5)
     for text in ("Budget Engine", "Cast alloy", "Basic", "4 stages", "Full ("):
         page.until("Array.from(document.querySelectorAll('[data-testid=\"stRadio\"] label'))"
                    f".some(l => l.innerText.indexOf({json.dumps(text)}) >= 0)")
         page.click_text('[data-testid="stRadio"] label', text)
         page.settle(0.3)
+    page.click(".st-key-flight_install button")
     view.until("game.cover === 'start' && s.fuel > 4000", 60)
     page.until(f"({FRAME}).document.querySelector('.card').innerText.indexOf(\"can't take off\") >= 0", 60)
     assert view.js(f"({FRAME}).frameElement.offsetHeight") > 400  # the frame keeps its height when the engine changes
@@ -257,6 +260,32 @@ def test_choosing_two_engines_starts_a_new_flight(cockpit):
     cockpit.page.toggle("Two engines")
     cockpit.until(f"game.id !== {json.dumps(one)}", 60)
     assert cockpit.get("[s.on_ground, game.started, game.cover]") == [True, False, "start"]
+    cockpit.until("flight.aircraft().nozzles === 2")
+
+
+def test_the_aircraft_follows_the_flight(page):
+    """Control surfaces, landing gear and exhaust glow (SPEC 18.6); for show only, the physics has none of them."""
+    view = Cockpit(page)
+    view.open("pilot")
+    view.start()
+    view.put(h=0.0, throttle=0.0)
+    view.until("flight.aircraft().gear === 1")
+    parked = view.get("flight.aircraft()")
+    assert parked["nozzles"] == 1 and parked["aileron"] == 0
+    view.put(h=1500.0, V=150.0, power=1.0, **AIR)
+    view.until("flight.aircraft().gear === 0 && flight.aircraft().plume > 3")  # wheels up, full glow
+    view.page.key("ArrowRight", kinds=("keyDown",))
+    view.page.key("ArrowUp", kinds=("keyDown",))
+    try:
+        view.until("flight.aircraft().aileron < -0.2 && flight.aircraft().elevator < -0.2 && flight.aircraft().rudder > 0.1")
+    finally:
+        view.page.key("ArrowRight", kinds=("keyUp",))
+        view.page.key("ArrowUp", kinds=("keyUp",))
+    view.until("Math.abs(flight.aircraft().aileron) < 0.02")  # the surfaces center again
+    view.put(h=1500.0, V=150.0, power=0.0, throttle=0.0, **AIR)
+    view.until("flight.aircraft().plume < 1.5")
+    view.shot("kb_flight")
+    assert page.exceptions() == 0 and page.tools.errors == []
 
 
 @pytest.mark.parametrize("level", ["explorer", "engineer"])

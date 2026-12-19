@@ -84,6 +84,7 @@ window.TC_MODULES.charts = function () {
   var TRACE_SPEEDS = [0.5, 1, 2];
   var TRACE_DEBOUNCE_MS = 250; // ms of quiet after the last change before the pen starts
   var GHOST_ALPHA = 0.22;
+  var LABEL_ROOM = 20; // px above a cycle chart, so the label of its hottest station is not cut off
   var AXIS_PAD = 0.06; // -, span added beyond a cycle that sticks out of the axes (as ui/live_data.py LINEAR_PAD)
   var AXIS_LOG_PAD = 1.25; // -, factor beyond such a cycle on a log axis (as LOG_PAD)
   var AXIS_SPARE = 1.5; // -, current axes are kept while they fit both cycles and are at most this much too wide
@@ -375,6 +376,12 @@ window.TC_MODULES.charts = function () {
     ".chart-card { position: relative; background: " + COLORS.page + "; border: 1px solid " + COLORS.axis + ";",
     "  border-radius: 8px; padding: 6px 8px 4px; min-width: 0; }",
     ".chart-card.wide { grid-column: 1 / -1; }",
+    ".chart-tabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid " + COLORS.grid + "; }",
+    ".chart-tabs button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: " + COLORS.ink_secondary + ";",
+    "  font: 600 15px " + COLORS.font + "; cursor: pointer; border-bottom: 3px solid transparent; }",
+    ".chart-tabs button:hover { background: " + COLORS.surface_raised + "; }",
+    ".chart-tabs button[aria-selected='true'] { color: " + COLORS.ink_primary + "; border-bottom-color: " + COLORS.gold + "; }",
+    ".chart-tabs button:focus-visible { outline: 3px solid " + COLORS.gold + "; outline-offset: -3px; }",
     ".chart-title { font-size: 12px; font-weight: 600; color: " + COLORS.ink_secondary + "; margin: 0 0 2px; }",
     ".chart-card canvas { display: block; }",
     ".chart-tip { position: absolute; display: none; pointer-events: none; background: " + COLORS.surface_raised + ";",
@@ -460,9 +467,64 @@ window.TC_MODULES.charts = function () {
     return panel;
   }
 
+  // The charts in tabs: the cycle first, then the recorder, then the maps (SPEC 18.3). The numbers stay in view.
+  var GROUPS = [
+    { key: "cycle", title: "Cycle", ids: ["part", "ts", "pv", "along", "energy"] },
+    { key: "recorder", title: "Data recorder", ids: ["recorder"] },
+    { key: "maps", title: "Performance maps", ids: ["map_thrust", "map_tsfc", "operating_line"] },
+  ];
+  var groupButtons = {};
+
+  function showGroup(key) {
+    var group = GROUPS.filter(function (item) { return item.key === key; })[0];
+    window.TC_KEEP.chart_group = key;
+    Object.keys(groupButtons).forEach(function (name) {
+      groupButtons[name].setAttribute("aria-selected", name === key ? "true" : "false");
+      groupButtons[name].tabIndex = name === key ? 0 : -1;
+    });
+    panels.forEach(function (panel) {
+      panel.hidden = panel.id !== "numbers" && group.ids.indexOf(panel.id) < 0;
+      panel.card.style.display = panel.hidden ? "none" : "";
+    });
+    layout();
+  }
+
+  function createTabs(container) {
+    var present = GROUPS.filter(function (group) {
+      return DATA.panels.some(function (spec) { return group.ids.indexOf(spec.id) >= 0; });
+    });
+    if (present.length < 2 || DATA.panels.length < 5) return; // few charts: all of them stay in view
+    var list = document.createElement("div");
+    list.className = "chart-tabs";
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", "Live charts");
+    present.forEach(function (group, n) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = group.title;
+      button.setAttribute("role", "tab");
+      button.setAttribute("data-group", group.key);
+      button.addEventListener("click", function () { showGroup(group.key); });
+      button.addEventListener("keydown", function (event) {
+        var step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
+        var next = present[(n + step + present.length) % present.length].key;
+        showGroup(next);
+        groupButtons[next].focus();
+        event.preventDefault();
+      });
+      groupButtons[group.key] = button;
+      list.appendChild(button);
+    });
+    var numbers = panels.filter(function (panel) { return panel.id === "numbers"; })[0];
+    container.insertBefore(list, numbers ? numbers.card.nextSibling : container.firstChild);
+    var kept = window.TC_KEEP.chart_group;
+    showGroup(groupButtons[kept] ? kept : present[0].key);
+  }
+
   function layout() {
     panels.forEach(function (panel) {
-      if (!panel.canvas) return;
+      if (!panel.canvas || panel.hidden) return;
       var width = Math.max(panel.card.clientWidth - 16, 160);
       var ratio = window.devicePixelRatio || 1;
       panel.width = width;
@@ -696,7 +758,7 @@ window.TC_MODULES.charts = function () {
     var ts = kind === "ts";
     var x = ts ? "s" : "v";
     var y = ts ? "T" : "P";
-    var box = area(panel, { l: 56, r: 12, t: 8, b: 38 });
+    var box = area(panel, { l: 56, r: 12, t: LABEL_ROOM, b: 38 });
     var ax = axes(context, box, ts ? ranges.ts.s : ranges.pv.v, ts ? ranges.ts.T : ranges.pv.P, {
       xLog: !ts,
       yLog: !ts,
@@ -758,6 +820,7 @@ window.TC_MODULES.charts = function () {
           + TC.format(point.T, 1) + " K, P = " + TC.format(point.P, 2) + " kPa"]);
       });
     }
+    context.restore(); // labels may reach over the edge of the chart
     STATIONS.forEach(function (id) {
       if (pen < STATION_AT[id] - 1e-9) return;
       var station = target.stations[id];
@@ -768,12 +831,16 @@ window.TC_MODULES.charts = function () {
       marker(context, px, py, heat(station.T), 5);
       context.fillStyle = COLORS.ink_primary;
       context.font = "600 11px " + COLORS.font;
-      context.textAlign = "right";
-      context.fillText(id, px - 6, py - 6);
+      var falling = id === "5" || id === "6"; // the expansion comes from the upper left, so these labels go to the right
+      context.textAlign = falling ? "left" : "right";
+      context.fillText(id, px + (falling ? 7 : -6), py - 6);
+      stats.labels = stats.labels || {};
+      stats.labels[id] = py - 6 - 11; // px, the top of the label, for the checks
       hoverables.push([px, py, "<b>Station " + id + "</b> &middot; " + stationName(id) + "<br>T = "
         + TC.format(station.T, 1) + " K<br>P = " + TC.format(station.P, 2) + " kPa<br>s - s0 = "
         + TC.format(station.s, 4) + " kJ/(kg K)<br>v = " + TC.format(station.v, 4) + " m\u00b3/kg"]);
     });
+    clip(context, box);
     // live states during the spool-up: hollow dots moving toward the drawn cycle
     var live = spoolingSample(info);
     if (live) {
@@ -1285,7 +1352,7 @@ window.TC_MODULES.charts = function () {
 
   function draw(panel, info) {
     var painter = DRAW[panel.id];
-    if (painter) painter(panel, info);
+    if (painter && !panel.hidden) painter(panel, info);
   }
 
   window.LiveCharts = {
@@ -1294,6 +1361,7 @@ window.TC_MODULES.charts = function () {
       panels = DATA.panels.map(function (spec) { return createPanel(container, spec); });
       state.panels = panels.map(function (panel) { return panel.id; });
       window.addEventListener("resize", layout);
+      createTabs(container);
       layout();
     },
     frame: function (info) {

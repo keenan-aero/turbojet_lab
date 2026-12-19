@@ -26,12 +26,17 @@ window.TC_MODULES.flight = function (P) {
   var THROTTLE_RATE = 0.55; // 1/s
   var MESSAGE_SECONDS = 5;
   var STOPPED = 0.5; // m/s, slower than this the aircraft has stopped
-  var RATIO_STEPS = [2, 1.5, 1.25, 1, 0.75]; // pixel ratios the quality control may use
+  var QUALITY = [ // what the quality control gives up, in order: the shadow, the reflections, then pixels
+    { ratio: 2, shadows: true, reflections: true }, { ratio: 2, shadows: false, reflections: true },
+    { ratio: 2, shadows: false, reflections: false }, { ratio: 1.5, shadows: false, reflections: false },
+    { ratio: 1.25, shadows: false, reflections: false }, { ratio: 1, shadows: false, reflections: false },
+    { ratio: 0.75, shadows: false, reflections: false },
+  ];
   var SLOW_FPS = 45;
   var CARD_INTERVAL = 100; // ms between drawings while a card covers the view
-  var THREE_FILE = "vendor/three/three.module.min.js";
-  var INK = "#fff4e2", DUSK = "rgba(34, 22, 30, 0.72)", ORANGE = "#ff7a2f", ALERT = "#ff5a4a";
-  var TYPE = "Bahnschrift, 'DIN Alternate', 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif";
+  var C = P.colors;
+  var INK = C.ink_primary, NIGHT = C.page, GOLD = C.gold, AMBER = C.warning, ALERT = C.alert, TYPE = C.font;
+  var DUSK = NIGHT + "c2", PALE = INK + "80"; // see-through: panels over the view, thin outlines
 
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -55,43 +60,43 @@ window.TC_MODULES.flight = function (P) {
     var style = el("style");
     style.textContent = [
       "html, body { margin: 0; background: transparent; }",
-      ".stage { position: relative; height: clamp(440px, 60vw, 680px); border-radius: 10px; overflow: hidden; background: #d9b98a;",
+      ".stage { position: relative; height: clamp(440px, 60vw, 680px); border-radius: 10px; overflow: hidden; background: " + C.surface + ";",
       "  color: " + INK + "; font-family: " + TYPE + "; outline: none; user-select: none; -webkit-user-select: none; touch-action: none; }",
       ".stage:fullscreen { height: 100vh; border-radius: 0; }",
-      ".stage:focus-visible { box-shadow: inset 0 0 0 3px " + ORANGE + "; }",
+      ".stage:focus-visible { box-shadow: inset 0 0 0 3px " + GOLD + "; }",
       ".stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }",
       ".bar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }",
       ".fbtn { min-height: 44px; min-width: 44px; padding: 6px 13px; border: 0; border-radius: 6px; background: " + DUSK + "; color: " + INK + ";",
       "  font: 600 15px " + TYPE + "; cursor: pointer; }",
-      ".fbtn:hover { background: rgba(34, 22, 30, 0.92); } .fbtn[aria-pressed='true'] { background: " + ORANGE + "; color: #22161e; }",
-      ".fbtn:focus-visible { outline: 3px solid " + INK + "; outline-offset: 2px; }",
+      ".fbtn:hover { background: " + C.surface_raised + "; } .fbtn[aria-pressed='true'] { background: " + C.cardinal + "; color: #fff; }",
+      ".fbtn:focus-visible { outline: 3px solid " + GOLD + "; outline-offset: 2px; }",
       ".fps { margin-left: auto; padding: 4px 9px; border-radius: 6px; background: " + DUSK + "; font-size: 14px; font-variant-numeric: tabular-nums; }",
-      ".way { position: absolute; left: 12px; top: 64px; padding: 6px 12px; background: rgba(13, 13, 13, 0.86); color: #f0efec; font-size: 19px;",
+      ".way { position: absolute; left: 12px; top: 64px; padding: 6px 12px; background: " + DUSK + "; font-size: 19px; border-radius: 6px;",
       "  font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; display: flex; align-items: center; gap: 10px; }",
-      ".way i { width: 0; height: 0; border: 8px solid transparent; border-top: 0; border-bottom: 22px solid " + ORANGE + "; }",
+      ".way i { width: 0; height: 0; border: 8px solid transparent; border-top: 0; border-bottom: 22px solid " + GOLD + "; }",
       ".note { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); max-width: min(560px, 88%); width: max-content; text-align: center; font-size: 19px;",
       "  font-weight: 600; line-height: 1.3; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }",
       ".note span { padding: 7px 15px; border-radius: 6px; background: " + DUSK + "; }",
-      ".note .alert { background: " + ALERT + "; color: #22161e; } .note .warn { background: #fab219; color: #22161e; } .note .limit { background: " + INK + "; color: #22161e; }",
-      ".cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-start; background: rgba(34, 22, 30, 0.46); }",
+      ".note .alert { background: " + ALERT + "; color: " + NIGHT + "; } .note .warn { background: " + AMBER + "; color: " + NIGHT + "; } .note .limit { background: " + INK + "; color: " + NIGHT + "; }",
+      ".cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-start; background: linear-gradient(90deg, " + NIGHT + "eb 0, " + NIGHT + "b8 480px, " + NIGHT + "33 900px); }",
       ".card { margin: 64px 5% 24px; max-width: 470px; max-height: calc(100% - 88px); overflow: auto; }",
-      ".card h2 { margin: 0 0 8px; font-size: clamp(26px, 5vw, 40px); line-height: 1.08; font-weight: 600; }",
+      ".card h2 { margin: 0 0 8px; font-size: clamp(26px, 5vw, 40px); line-height: 1.08; font-weight: 400; font-family: " + C.display + "; font-style: italic; text-transform: uppercase; }",
       ".card p { margin: 0 0 12px; font-size: 17px; line-height: 1.4; }",
-      ".card .warned { padding: 8px 12px; background: #fab219; color: #22161e; font-weight: 600; }",
+      ".card .warned { padding: 8px 12px; background: " + AMBER + "; color: " + NIGHT + "; font-weight: 600; border-radius: 6px; }",
       ".card dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 0 16px; font-size: 16px; }",
-      ".card dt { font-weight: 600; } .card dd { margin: 0; }",
-      ".card .go { margin: 4px 0 16px; min-height: 52px; padding: 10px 30px; font-size: 19px; background: " + ORANGE + "; color: #22161e; }",
+      ".card dt { font-weight: 600; color: " + GOLD + "; } .card dd { margin: 0; }",
+      ".card .go { margin: 4px 0 16px; min-height: 52px; padding: 10px 30px; font-size: 19px; background: " + C.cardinal + "; color: #fff; } .card .go:hover { background: " + C.cardinal_bright + "; }",
       ".canopy { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }",
       ".touch { position: absolute; inset: auto 0 64px 0; height: 150px; pointer-events: none; display: none; }",
       ".brake { position: absolute; right: 92px; bottom: 0; width: 64px; height: 64px; line-height: 60px; text-align: center; pointer-events: auto; touch-action: none;",
-      "  border-radius: 14px; background: rgba(34, 22, 30, 0.38); border: 2px solid rgba(255, 244, 226, 0.5); font-size: 15px; }",
+      "  border-radius: 14px; background: " + NIGHT + "61; border: 2px solid " + PALE + "; font-size: 15px; }",
       "@media (pointer: coarse) { .touch { display: block; } }",
-      ".stick, .lever { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; background: rgba(34, 22, 30, 0.38);",
-      "  border: 2px solid rgba(255, 244, 226, 0.5); }",
+      ".stick, .lever { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; background: " + NIGHT + "61;",
+      "  border: 2px solid " + PALE + "; }",
       ".stick { left: 16px; width: 130px; height: 130px; border-radius: 50%; } .lever { right: 22px; width: 56px; height: 146px; border-radius: 28px; }",
-      ".stick i, .lever i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: " + ORANGE + "; }",
+      ".stick i, .lever i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: " + GOLD + "; }",
       "@media (max-width: 600px) { .way { top: 112px; font-size: 16px; } .fps { display: none; } .fbtn { padding: 6px 9px; font-size: 13px; } .card { margin-top: 112px; max-height: calc(100% - 124px); } }",
-    ].join("\n") + window.TC_FLIGHT_HUD.css;
+    ].join("\n") + window.TC_FLIGHT_HUD.css(C);
     document.head.appendChild(style);
   }
 
@@ -263,6 +268,7 @@ window.TC_MODULES.flight = function (P) {
       x: between("x", share), y: between("y", share), h: between("h", share), chi: between("chi", share), V: s.V,
       pitch: between("gamma", share) + alpha * Math.cos(bank), bank: bank,
       burn: full > 0 ? Physics.clamp(s.thrust / full, 0, 1) : 0, stalled: s.stalled && !game.paused,
+      roll: game.controls.roll, pull: game.controls.pitch, rest: P.flight.handling.alpha_ground,
     }, game.camera, dt, game.clock);
     parts.canopy.style.display = game.camera === "cockpit" ? "" : "none";
     parts.hud.update(s, game.controls, game.clock);
@@ -293,12 +299,13 @@ window.TC_MODULES.flight = function (P) {
   function size() {
     var box = game.stage.getBoundingClientRect();
     if (!box.width || !game.world) return;
-    var cap = Math.min(window.devicePixelRatio || 1, RATIO_STEPS[game.ratio]);
+    var cap = Math.min(window.devicePixelRatio || 1, QUALITY[game.ratio].ratio);
+    game.world.setQuality(QUALITY[game.ratio]);
     parts.touch.style.bottom = parts.hud.node.offsetHeight + 12 + "px"; // above the console, whatever its height
     game.world.resize(Math.round(box.width), Math.round(box.height), cap);
   }
 
-  // Keep the picture smooth: when frames come slowly, draw fewer pixels.
+  // Keep the picture smooth: when frames come slowly, give up the next thing on the list.
   function measure(dt) {
     game.frames += 1;
     game.span = (game.span || 0) + dt;
@@ -307,7 +314,7 @@ window.TC_MODULES.flight = function (P) {
     game.fps = game.count / game.span;
     game.span = game.count = 0;
     parts.fps.textContent = W.fps.replace("{fps}", Math.round(game.fps));
-    if (game.fps < SLOW_FPS && game.ratio < RATIO_STEPS.length - 1 && !document.hidden) {
+    if (game.fps < SLOW_FPS && game.ratio < QUALITY.length - 1 && !document.hidden) {
       game.ratio += 1;
       size();
     }
@@ -425,8 +432,8 @@ window.TC_MODULES.flight = function (P) {
     if (!game.canvas) game.canvas = el("canvas");
     stage.appendChild(game.canvas);
     stage.insertAdjacentHTML("beforeend", '<svg class="canopy" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" style="display:none">'
-      + '<path d="M0 60 V49 C18 43 34 41.5 50 41.5 S82 43 100 49 V60 Z" fill="#22161e"/>'
-      + '<path d="M0 0 H5 C11 20 15 34 21 43.6 L17.5 44.2 C10 32 4 18 0 12 Z M100 0 H95 C89 20 85 34 79 43.6 L82.5 44.2 C90 32 96 18 100 12 Z" fill="#33242c"/></svg>');
+      + '<path d="M0 60 V49 C18 43 34 41.5 50 41.5 S82 43 100 49 V60 Z" fill="' + NIGHT + '"/>'
+      + '<path d="M0 0 H5 C11 20 15 34 21 43.6 L17.5 44.2 C10 32 4 18 0 12 Z M100 0 H95 C89 20 85 34 79 43.6 L82.5 44.2 C90 32 96 18 100 12 Z" fill="' + C.surface_raised + '"/></svg>');
     parts = { canopy: stage.querySelector(".canopy"), noteKey: null };
     parts.hud = window.TC_FLIGHT_HUD.create(stage, P, Physics, el);
     var brake = el("div", "brake", W.brake);
@@ -494,6 +501,7 @@ window.TC_MODULES.flight = function (P) {
       hud: function () { return parts.hud; },
       notes: function () { return Array.from(parts.note.children).map(function (node) { return node.textContent; }); },
       info: function () { return game.world.info(); },
+      aircraft: function () { return game.world.aircraft(); },
       advance: function (seconds) { simulate(seconds); return game.state.t; }, // for the checks: no waiting
     };
     window.requestAnimationFrame(frame);
@@ -514,17 +522,18 @@ window.TC_MODULES.flight = function (P) {
     ready();
     return;
   }
-  // The file is read as text and imported from a blob, because some servers (Windows) send .js files
-  // with a type that browsers refuse for modules.
-  fetch(THREE_FILE).then(function (answer) { return answer.text(); }).then(function (text) {
-    var url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
-    return import(url).then(function (T) { URL.revokeObjectURL(url); return T; });
-  }).then(function (T) {
+  window.TC_THREE().then(function (T) {
+    var fonts = document.fonts ? document.fonts.load("italic 40px " + C.display) : null; // the aircraft is painted with it
+    return Promise.all([T, new T.TextureLoader().loadAsync("brand/mark_tail.png"), fonts]);
+  }).then(function (ready3d) {
+    var T = ready3d[0], mark = ready3d[1];
     if (mount !== window.TC_MOUNT) return; // a newer payload mounts its own
+    mark.colorSpace = T.SRGBColorSpace;
+    mark.anisotropy = 8;
     if (!game.world) {
       game.world = window.TC_FLIGHT_WORLD.create(T, game.canvas, {
         engines: P.flight.engines, runway_length: P.flight.aircraft.runway_length, runway_width: P.flight.aircraft.runway_width,
-        reduced_motion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        reduced_motion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, colors: C, mark: mark,
       });
     }
     ready();

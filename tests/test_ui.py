@@ -310,8 +310,8 @@ def test_run_time_history_plays_the_scripted_run_and_plots_it(app):
     assert app.session_state[FREE_PLAY.running_key]
     assert app.session_state[FREE_PLAY.transient_key].schedule == tuple(SCRIPTED_THROTTLE_SCHEDULE)
     assert app.slider(key=CONTROL_KEYS["throttle"]).value == 70
-    assert any("Time history" in item.value for item in app.subheader)
-    assert any("Energy flow" in item.value for item in app.subheader)
+    titles = [tab.label for tab in app.tabs]
+    assert "Time history" in titles and "Energy flow" in titles
 
 
 def test_shutdown_clears_the_spool_playback(app):

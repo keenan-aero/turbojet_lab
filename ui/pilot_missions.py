@@ -27,7 +27,7 @@ from game.missions import (
 from thermo import EngineInputs
 from thermo.constants import INPUT_RANGES
 from ui import content, controls, engine_diagram, engine_view, level_missions, levels, mission_state, mission_view
-from ui import budget_view, parts, tc_component, theme
+from ui import budget_view, current_engine, parts, shell, tc_component, theme
 from ui.state import CONTROL_DEFAULTS, FREE_PLAY, INPUT_DEFAULTS, MISSION
 
 LEVEL = levels.PILOT
@@ -105,33 +105,41 @@ def render_guided(key):
     w = words()
     mission = MISSIONS_BY_ID[key]
     state = st.session_state.setdefault(GUIDED_STATE, {"hints": 0, "debrief": None, "notice": None})
-    with st.container(border=True):
-        st.markdown(content.render(w[f"{key}.briefing"], LEVEL, briefing_values()), unsafe_allow_html=True)
-        for number in range(1, state["hints"] + 1):
-            st.info(content.render(w[f"{key}.hint.{number}"], LEVEL), icon=":material/lightbulb:")
-        if state["hints"] < HINTS:
-            st.button(w["hint.button"] if state["hints"] == 0 else w["hint.more"], key="pilot_hint",
-                      on_click=_more_hint, **theme.button_icon(":material/lightbulb:"))
     locked = frozenset(CONTROL_DEFAULTS) - mission.allowed
-    st.markdown(f"**{w['controls.title']}**")
-    for name in ("r_p", "T4"):
-        if name in mission.unlocked:
-            step, number_format = SLIDER_STEPS[name]
-            low, high = INPUT_RANGES[name]
-            st.slider(w[f"controls.{name}"], float(low), float(high), step=step, format=number_format,
-                      key=MISSION.control_key(name))
-    design, _ = mission.enforce(MISSION.design_inputs(), MISSION.throttle_percent())
-    throttle = controls.render_console(MISSION, design, locked, on_reset=lambda: _set_up_guided(key),
-                                       allow_time_history=False, level=LEVEL)
-    design, throttle = mission.enforce(MISSION.design_inputs(), throttle)
-    engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL,
-                                        key="engine_pilot_mission")
-    st.button(w["submit"], key="pilot_submit", type="primary", on_click=_submit, args=(key,),
-              **theme.button_icon(":material/fact_check:"))
-    if state["notice"]:
-        st.info(state["notice"], icon=":material/hourglass_top:")
-    if state["debrief"] is not None and state["debrief"].mission_id == key:
-        render_plain_debrief(key, state["debrief"])
+    main, side = shell.workspace(first=True)
+    with side:
+        st.markdown(content.render(w[f"{key}.briefing"], LEVEL, briefing_values()), unsafe_allow_html=True)
+        st.markdown(f"**{w['controls.title']}**")
+        for name in ("r_p", "T4"):
+            if name in mission.unlocked:
+                step, number_format = SLIDER_STEPS[name]
+                low, high = INPUT_RANGES[name]
+                st.slider(w[f"controls.{name}"], float(low), float(high), step=step, format=number_format,
+                          key=MISSION.control_key(name))
+        st.button(w["submit"], key="pilot_submit", type="primary", on_click=_submit, args=(key,),
+                  **theme.button_icon(":material/fact_check:"))
+        if state["notice"]:
+            st.info(state["notice"], icon=":material/hourglass_top:")
+        _render_hints(w, key, state["hints"], "pilot_hint", _more_hint)
+    with main:
+        with st.container():  # always there, so a debrief never makes Streamlit replace the engine's frame
+            if state["debrief"] is not None and state["debrief"].mission_id == key:
+                render_plain_debrief(key, state["debrief"])
+        design, _ = mission.enforce(MISSION.design_inputs(), MISSION.throttle_percent())
+        throttle = controls.render_console(MISSION, design, locked, on_reset=lambda: _set_up_guided(key),
+                                           allow_time_history=False, level=LEVEL)
+        design, throttle = mission.enforce(MISSION.design_inputs(), throttle)
+        engine_view.render_engine_component(MISSION, design, throttle, MISSION.is_running(), level=LEVEL,
+                                            key="engine_pilot_mission")
+
+
+def _render_hints(w, mission, shown, button_key, on_click):
+    """Draw the hints asked for so far and the button for the next one."""
+    for number in range(1, shown + 1):
+        st.info(content.render(w[f"{mission}.hint.{number}"], LEVEL), icon=":material/lightbulb:")
+    if shown < HINTS:
+        st.button(w["hint.button"] if shown == 0 else w["hint.more"], key=button_key, on_click=on_click,
+                  **theme.button_icon(":material/lightbulb:"))
 
 
 # --- Station Detective --------------------------------------------------------------------------------------
@@ -139,7 +147,7 @@ def render_guided(key):
 
 def _live_point():
     """Return (design, throttle) of the Fly the Engine bench at the Pilot level."""
-    return levels.level_design(FREE_PLAY.design_inputs(), LEVEL), FREE_PLAY.throttle_percent()
+    return current_engine.design(LEVEL), FREE_PLAY.throttle_percent()
 
 
 def set_up_detective(round_number=None):
@@ -209,24 +217,22 @@ def render_detective():
     if state is None:
         set_up_detective()
         state = st.session_state[DETECTIVE]
-    with st.container(border=True):
+    main, side = shell.workspace(first=True)
+    with side:
         st.markdown(content.render(w["station_detective.briefing"], LEVEL), unsafe_allow_html=True)
-        for number in range(1, state["hints"] + 1):
-            st.info(content.render(w[f"station_detective.hint.{number}"], LEVEL), icon=":material/lightbulb:")
-        if state["hints"] < HINTS:
-            st.button(w["hint.button"] if state["hints"] == 0 else w["hint.more"], key="detective_hint",
-                      on_click=_detective_hint, **theme.button_icon(":material/lightbulb:"))
-    tc_component.show("slots", detective_payload(state), "board_detective", on_detective_event)
-    marks = state["marks"]
-    if marks is not None:
-        if station_detective.solved(marks):
-            st.success(w["station_detective.solved"], icon=":material/task_alt:")
-        else:
-            st.info(content.fill(w["station_detective.partly"], {"right": sum(marks.values()), "total": len(marks)}),
-                    icon=":material/search:")
-    st.button(w["station_detective.new"], key="detective_new", on_click=set_up_detective,
-              **theme.button_icon(":material/autorenew:"))
-    st.caption(w["station_detective.note"])
+        marks = state["marks"]
+        if marks is not None:
+            if station_detective.solved(marks):
+                st.success(w["station_detective.solved"], icon=":material/task_alt:")
+            else:
+                st.info(content.fill(w["station_detective.partly"], {"right": sum(marks.values()), "total": len(marks)}),
+                        icon=":material/search:")
+        _render_hints(w, "station_detective", state["hints"], "detective_hint", _detective_hint)
+        st.button(w["station_detective.new"], key="detective_new", on_click=set_up_detective,
+                  **theme.button_icon(":material/autorenew:"))
+        st.caption(w["station_detective.note"])
+    with main:
+        tc_component.show("slots", detective_payload(state), "board_detective", on_detective_event)
 
 
 # --- What Went Wrong? (SPEC 14.8) -----------------------------------------------------------------------------------
@@ -270,26 +276,31 @@ def render_wrong():
         set_up_wrong()
         state = st.session_state[WRONG]
     case = state["case"]
-    st.markdown(content.render(w["what_went_wrong.briefing"], LEVEL), unsafe_allow_html=True)
     rows, thrust = readings_table(case)
-    st.dataframe(rows, hide_index=True)
-    st.caption(content.fill(w["what_went_wrong.thrust"], {"before": f"{thrust[0]:.1f}", "after": f"{thrust[1]:.1f}"}))
     labels = {key: w[f"what_went_wrong.choice.{key}"] for key in failures.WHAT_WENT_WRONG}
-    st.radio(w["what_went_wrong.question"], case.choices, format_func=labels.get, key=WRONG_PICK, index=None,
-             disabled=state["done"])
-    st.button(w["what_went_wrong.check"], key="wrong_check", type="primary", on_click=_check_wrong,
-              disabled=state["done"], **theme.button_icon(":material/search:"))
-    wrong = [answer for answer in state["answers"] if answer != case.failure]
-    for answer in wrong:
-        st.warning(content.fill(w["what_went_wrong.not_it"], {"name": labels[answer]}) + " "
-                   + w[f"what_went_wrong.hint.{case.failure}"], icon=":material/lightbulb:")
-    if state["done"]:
-        tries = len(state["answers"])
-        score = WRONG_POINTS[min(tries, len(WRONG_POINTS)) - 1]
-        st.success(content.fill(w["what_went_wrong.right"], {"name": labels[case.failure], "score": f"{score:.0f}"}),
-                   icon=":material/task_alt:")
-        st.markdown(content.render(w[f"what_went_wrong.debrief.{case.failure}"], LEVEL), unsafe_allow_html=True)
-    st.button(w["what_went_wrong.new"], key="wrong_new", on_click=set_up_wrong, **theme.button_icon(":material/autorenew:"))
+    main, side = shell.workspace(first=True)
+    with side:
+        st.markdown(content.render(w["what_went_wrong.briefing"], LEVEL), unsafe_allow_html=True)
+        st.radio(w["what_went_wrong.question"], case.choices, format_func=labels.get, key=WRONG_PICK, index=None,
+                 disabled=state["done"])
+        with theme.button_row("wrong_actions"):
+            st.button(w["what_went_wrong.check"], key="wrong_check", type="primary", on_click=_check_wrong,
+                      disabled=state["done"], **theme.button_icon(":material/search:"))
+            st.button(w["what_went_wrong.new"], key="wrong_new", on_click=set_up_wrong, **theme.button_icon(":material/autorenew:"))
+        for answer in [answer for answer in state["answers"] if answer != case.failure]:
+            st.warning(content.fill(w["what_went_wrong.not_it"], {"name": labels[answer]}) + " "
+                       + w[f"what_went_wrong.hint.{case.failure}"], icon=":material/lightbulb:")
+    with main:
+        columns = st.columns(2)
+        columns[0].metric(w["what_went_wrong.before"], f"{thrust[0]:.1f} kN")
+        columns[1].metric(w["what_went_wrong.after"], f"{thrust[1]:.1f} kN", f"{thrust[1] - thrust[0]:+.1f} kN")
+        st.dataframe(rows, hide_index=True)
+        if state["done"]:
+            tries = len(state["answers"])
+            score = WRONG_POINTS[min(tries, len(WRONG_POINTS)) - 1]
+            st.success(content.fill(w["what_went_wrong.right"], {"name": labels[case.failure], "score": f"{score:.0f}"}),
+                       icon=":material/task_alt:")
+            st.markdown(content.render(w[f"what_went_wrong.debrief.{case.failure}"], LEVEL), unsafe_allow_html=True)
 
 
 # --- The page ---------------------------------------------------------------------------------------------------

@@ -1,12 +1,17 @@
-# Dark "engine test cell control room" theme (SPEC 8). Read by `streamlit run app.py`
-# locally and by Streamlit Community Cloud.
+# K.B. Aerospace theme (SPEC 18.2). Read by `streamlit run app.py` locally and by
+# Streamlit Community Cloud. The colors repeat ui/tokens.py; tests/test_brand.py keeps them equal.
+# Streamlit writes slider values and links in the primary color, so it is gold: cardinal text
+# on a dark surface is not readable. ui/style.py makes the buttons cardinal.
 [theme]
 base = "dark"
-primaryColor = "#d95926"
-backgroundColor = "#0d0d0d"
-secondaryBackgroundColor = "#1a1a19"
-textColor = "#f0efec"
+primaryColor = "#ffcc00"
+backgroundColor = "#0b0b0d"
+secondaryBackgroundColor = "#1f1f24"
+textColor = "#f5f3ef"
 font = "sans serif"
+
+[client]
+toolbarMode = "minimal"
 
 [browser]
 gatherUsageStats = false

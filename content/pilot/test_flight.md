@@ -309,3 +309,12 @@ Fly it again
 
 ## ui.ended.button
 Fly it again
+
+## engine.install
+Install this engine
+
+## engine.installed
+This is the current engine.
+
+## engine.flying
+Flying now: {name}

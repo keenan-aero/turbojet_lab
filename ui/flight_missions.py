@@ -15,7 +15,7 @@ import streamlit as st
 from analysis import flight_table
 from game import flight_missions as missions
 from realworld import aircraft, flight_model
-from ui import content, level_missions, levels, theme, units
+from ui import content, layout, level_missions, levels, theme, units
 
 CHOICE_KEY = "flight_mission"
 START_KEY = "tc_flight_start"  # a mission chosen on a Missions page, taken over once
@@ -27,7 +27,6 @@ PERCENT = 100.0
 M_PER_KM = 1000.0
 CHART_POINTS = 25
 CHART_HEIGHT = 340  # px
-CARDS_PER_ROW = 3
 
 
 def words(level):
@@ -44,7 +43,7 @@ def render_choice(level):
     options = (missions.FREE, *missions.LEVEL_MISSIONS[level])
     chosen = st.session_state.pop(START_KEY, None) or st.session_state.get(CHOICE_KEY)
     st.session_state[CHOICE_KEY] = chosen if chosen in options else missions.FREE
-    key = st.radio(w["choice.label"], options, key=CHOICE_KEY, horizontal=True, format_func=lambda name: w[f"{name}.title"])
+    key = st.radio(w["choice.label"], options, key=CHOICE_KEY, format_func=lambda name: w[f"{name}.title"])
     st.markdown(content.render(content.fill(w[f"{key}.briefing"], goal_values(level)), level), unsafe_allow_html=True)
     return key
 
@@ -218,30 +217,27 @@ def render_cards(level):
     done = level_missions.completed(level, [PROGRESS + key for key in keys])
     st.subheader(w["cards.title"])
     st.caption(content.fill(w["cards.progress"], {"done": done, "total": len(keys)}))
-    cards = (missions.FREE, *keys)
-    for first in range(0, len(cards), CARDS_PER_ROW):
-        for column, key in zip(st.columns(CARDS_PER_ROW), cards[first:first + CARDS_PER_ROW]):
-            _card(column, level, key, w)
+    with layout.grid("flights"):
+        for key in (missions.FREE, *keys):
+            _card(level, key, w)
 
 
-def _card(column, level, key, w):
-    with column.container(border=True):
-        st.markdown(f"**{w[f'{key}.title']}**")
-        st.markdown(content.fill(w[f"{key}.tagline"], goal_values(level)))
-        entry = level_missions.progress(level, PROGRESS + key)
-        if key == missions.FREE:
-            st.caption(w["status.free"])
-        elif entry["passed"]:
-            st.success(content.fill(w["status.passed"], {"best": f"{entry['best'] or 0.0:.0f}",
-                                                         "stars": level_missions.stars_text(entry["stars"])}),
-                       icon=":material/task_alt:")
-        elif entry["attempts"]:
-            st.warning(w["status.tried"], icon=":material/pending:")
-        else:
-            st.caption(w["status.new"])
-        if st.button(w["button.fly"], key=f"fly_{level}_{key}", **theme.button_icon(":material/flight_takeoff:")):
-            st.session_state[START_KEY] = key
-            st.switch_page("ui/pages/test_flight.py")
+def _card(level, key, w):
+    entry = level_missions.progress(level, PROGRESS + key)
+    if key == missions.FREE:
+        status, kind = w["status.free"], layout.NEW
+    elif entry["passed"]:
+        status, kind = content.fill(w["status.passed"], {"best": f"{entry['best'] or 0.0:.0f}",
+                                                         "stars": level_missions.stars_text(entry["stars"])}), layout.DONE
+    elif entry["attempts"]:
+        status, kind = w["status.tried"], layout.TRIED
+    else:
+        status, kind = w["status.new"], layout.NEW
+    text = content.render(content.fill(w[f"{key}.tagline"], goal_values(level)), level)
+    if layout.mission_card(f"flight_{key}", w[f"{key}.title"], text, content.plain(status), kind, w["button.fly"],
+                           f"fly_{level}_{key}", icon=":material/flight_takeoff:"):
+        st.session_state[START_KEY] = key
+        st.switch_page("ui/pages/test_flight.py")
 
 
 def flown(table, engines):

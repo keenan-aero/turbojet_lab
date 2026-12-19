@@ -70,3 +70,15 @@ it burns too much fuel
 
 ## miss.budget
 it costs {build}, over your {budget}
+
+## install
+Install this engine
+
+## installed
+This is the current engine
+
+## install.name
+Budget Engine design
+
+## install.help
+Makes this design the current engine: on the stand, in the test cell and on the aircraft.

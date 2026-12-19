@@ -1,8 +1,8 @@
 """Colors, the temperature color scale and shared Plotly styling (SPEC 8).
 
-The look is a dark engine-test-cell control room. Colors come from a validated
-reference data-viz palette in its dark-mode steps:
- - Neutral ink and surfaces for text, axes and panels.
+The interface's own colors and fonts are design tokens (ui/tokens.py, SPEC 18.2), repeated
+here under the names the drawing code uses. The scientific colors are defined here and do not
+change with the brand. They come from a validated reference data-viz palette in its dark steps:
  - Status colors (good, warning, critical) are reserved for engine state and
    warnings, and always appear with an icon and a text label.
  - Temperature has one semantic heat scale used everywhere a temperature is colored
@@ -15,16 +15,19 @@ import math
 
 import streamlit as st
 
-# --- Surfaces and ink (dark mode) -------------------------------------------------------
-PAGE = "#0d0d0d"
-SURFACE = "#1a1a19"
-SURFACE_RAISED = "#232321"
-INK_PRIMARY = "#f0efec"
-INK_SECONDARY = "#c3c2b7"
-INK_MUTED = "#898781"
-INK_ON_LIGHT = "#0b0b0b"
-GRID = "#2c2c2a"
-AXIS = "#383835"
+from ui import style, tokens
+
+# --- Surfaces and ink: the interface's design tokens (ui/tokens.py) ------------------------
+PAGE = tokens.PAGE
+SURFACE = tokens.SURFACE
+SURFACE_RAISED = tokens.SURFACE_RAISED
+INK_PRIMARY = tokens.INK_PRIMARY
+INK_SECONDARY = tokens.INK_SECONDARY
+INK_MUTED = tokens.INK_MUTED
+INK_ON_LIGHT = tokens.INK_ON_LIGHT
+GRID = tokens.GRID
+AXIS = tokens.AXIS
+FONT_FAMILY = tokens.FONT_TEXT
 
 # --- Status (never used for data series) ---------------------------------------------------
 STATUS_GOOD = "#0ca30c"
@@ -45,7 +48,6 @@ TEMPERATURE_MIN = TEMPERATURE_STOPS[0][0]  # K
 TEMPERATURE_MAX = TEMPERATURE_STOPS[-1][0]  # K
 LIGHT_BACKGROUND_LUMINANCE = 0.45  # -, above this, text on the color switches to dark ink
 
-FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
 
 
 def _rgb(color):
@@ -186,28 +188,5 @@ def show_table(data, **kwargs):
 
 
 def apply_css():
-    """Add the small amount of styling Streamlit's theme options do not cover."""
-    st.markdown(
-        f"""
-        <style>
-        .tc-status {{ font-weight: 700; letter-spacing: 0.08em; padding: 0.2rem 0.6rem;
-                      border-radius: 0.4rem; border: 1px solid {AXIS}; display: inline-block; }}
-        .tc-running {{ color: {STATUS_GOOD}; }}
-        .tc-stopped {{ color: {INK_MUTED}; }}
-        .tc-readout {{ color: {INK_SECONDARY}; font-size: 0.9rem; }}
-        .tc-gloss {{ border-bottom: 1px dotted {INK_SECONDARY}; cursor: help; position: relative; outline: none; }}
-        .tc-gloss:hover::after, .tc-gloss:focus::after {{
-            content: attr(data-tip); position: absolute; left: 0; top: 1.5em; z-index: 1000;
-            width: max-content; max-width: min(24rem, 80vw); white-space: normal; text-align: left;
-            background: {SURFACE_RAISED}; color: {INK_PRIMARY}; border: 1px solid {AXIS}; border-radius: 6px;
-            padding: 0.45rem 0.6rem; font-size: 0.85rem; line-height: 1.35; font-weight: 400;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }}
-        .tc-gloss:focus {{ color: {INK_PRIMARY}; }}
-        div[class*="st-key-tcrow_"] {{ flex-direction: row !important; flex-wrap: wrap !important; gap: 0.5rem !important; }}
-        div[class*="st-key-tcrow_"] > div {{ width: auto !important; flex: 0 0 auto !important; }}
-        div[class*="st-key-tcrow_"] button {{ min-height: 44px; }}
-        [data-testid="stMainBlockContainer"] button:focus-visible {{ outline: 2px solid {INK_PRIMARY}; outline-offset: 2px; }}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    """Add the app's stylesheet (ui/style.py) to the page."""
+    st.markdown(f"<style>{style.sheet(STATUS_GOOD)}</style>", unsafe_allow_html=True)

@@ -317,8 +317,9 @@ def test_mission_select_lists_every_mission_with_its_status(app):
     expected = [f"{x.number}. {x.title}" for x in m.MISSIONS] + ["7. Predict Then Verify",  # SPEC 15.5
                                                                  "8. Timed Failure Diagnosis",  # 14.8
                                                                  "9. Budget Engine mission"]  # 14.7.3
-    assert [header.value for header in app.subheader] == expected + ["Test Flight missions"]  # SPEC 17.8
-    assert sum("NOT ATTEMPTED" in item.value for item in app.info) == len(expected)
+    titles = [header.value for header in app.subheader]
+    assert titles[:len(expected) + 1] == expected + ["Test Flight missions"]  # SPEC 17.8; its cards follow
+    assert sum("Not attempted" in item.value for item in app.markdown) == len(expected)
 
 
 def test_each_mission_locks_the_controls_it_does_not_allow(app):
@@ -348,7 +349,7 @@ def test_play_takeoff_to_completion(app):
     assert any("MISSION COMPLETE" in item.value for item in app.success)
     assert app.session_state[mission_state.BEST_KEY]["takeoff"] == debrief.score
     app.button(key="btn_leave").click().run()
-    assert any("COMPLETED" in item.value for item in app.success)
+    assert any("Completed: best score" in item.value for item in app.markdown)
 
 
 def test_missions_do_not_touch_the_free_play_settings(app):

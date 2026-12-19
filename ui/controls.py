@@ -40,7 +40,7 @@ def _slider(bench, container, name, label, step, number_format, locked, help_tex
 
     Inputs:
         bench: ui.state.Bench that holds the value.
-        container: Streamlit container (e.g. st.sidebar).
+        container: Streamlit container.
         name: control name in ui/state.py.
         label: widget label (Markdown, may use LaTeX).
         step: slider step.
@@ -62,8 +62,8 @@ def _slider(bench, container, name, label, step, number_format, locked, help_tex
     )
 
 
-def render_sidebar_controls(bench, locked=frozenset(), show_advanced=True):
-    """Draw the flight, design and advanced controls in the sidebar.
+def render_engine_controls(bench, locked=frozenset(), show_advanced=True):
+    """Draw the flight, design and advanced controls as three tabs (in a page's side panel).
 
     Inputs:
         bench: ui.state.Bench whose controls these are.
@@ -73,29 +73,27 @@ def render_sidebar_controls(bench, locked=frozenset(), show_advanced=True):
     Output:
         EngineInputs at the design (full-throttle) settings.
     """
-    sidebar = st.sidebar
     if locked:
-        sidebar.caption("Greyed-out controls are fixed by the mission.")
-    sidebar.subheader("Flight conditions")
-    _slider(bench, sidebar, "altitude", "Altitude [m]", 100.0, "%.0f", locked, "ISA standard atmosphere (SPEC 4.3).")
-    _slider(bench, sidebar, "V0", "Flight speed $V_0$ [m/s]", 5.0, "%.0f", locked, "0 m/s is a static test-stand run.")
+        st.caption("Greyed-out controls are fixed by the mission.")
+    flight_tab, design_tab, *advanced_tab = st.tabs(["Conditions", "Design"] + (["Advanced"] if show_advanced else []))
+    _slider(bench, flight_tab, "altitude", "Altitude [m]", 100.0, "%.0f", locked, "ISA standard atmosphere (SPEC 4.3).")
+    _slider(bench, flight_tab, "V0", "Flight speed $V_0$ [m/s]", 5.0, "%.0f", locked, "0 m/s is a static test-stand run.")
     _slider(
-        bench, sidebar, "delta_T_amb", "Hot/cold day offset $\\Delta T_{amb}$ [K]", 1.0, "%+.0f", locked,
+        bench, flight_tab, "delta_T_amb", "Hot/cold day offset $\\Delta T_{amb}$ [K]", 1.0, "%+.0f", locked,
         "Added to the ISA temperature; pressure is unchanged.",
     )
 
-    sidebar.subheader("Engine design")
-    _slider(bench, sidebar, "r_p", "Compressor pressure ratio $r_p$", 0.5, "%.1f", locked, "P3/P2.")
+    _slider(bench, design_tab, "r_p", "Compressor pressure ratio $r_p$", 0.5, "%.1f", locked, "P3/P2.")
     _slider(
-        bench, sidebar, "T4", "Maximum turbine inlet temperature $T_{4,max}$ [K]", 10.0, "%.0f", locked,
+        bench, design_tab, "T4", "Maximum turbine inlet temperature $T_{4,max}$ [K]", 10.0, "%.0f", locked,
         f"T4 at 100 % throttle. Idle is {T4_IDLE:.0f} K.",
     )
-    _slider(bench, sidebar, "m_dot_a", "Design air mass flow $\\dot m_a$ [kg/s]", 1.0, "%.0f", locked, "Air flow at 100 % throttle.")
+    _slider(bench, design_tab, "m_dot_a", "Design air mass flow $\\dot m_a$ [kg/s]", 1.0, "%.0f", locked, "Air flow at 100 % throttle.")
 
     if not show_advanced:
-        sidebar.caption("Advanced settings are hidden in this mission.")
+        design_tab.caption("Advanced settings are hidden in this mission.")
         return bench.design_inputs()
-    with sidebar.expander("Advanced", expanded=False):
+    with advanced_tab[0]:
         _slider(bench, st, "eta_d", "Diffuser efficiency $\\eta_d$", 0.01, "%.2f", locked, "Isentropic efficiency of the inlet.")
         _slider(bench, st, "eta_c", "Compressor efficiency $\\eta_c$", 0.01, "%.2f", locked, "Isentropic efficiency.")
         _slider(bench, st, "eta_b", "Combustion efficiency $\\eta_b$", 0.01, "%.2f", locked, "Fraction of the fuel LHV released.")
@@ -175,25 +173,41 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
     # Bring the spool-up playback up to date before drawing PAUSE, so it is enabled as
     # soon as a spool-up starts (the throttle's value is already in session state).
     bench.current_transient(design, bench.throttle_percent(), tau, time.time())
-    with st.container(border=True):
-        start_column, stop_column, reset_column, status_column = st.columns([1.3, 1.1, 1.0, 1.4], vertical_alignment="center")
-        start_column.button(
-            "START ENGINE", key="btn_start", type="primary", on_click=bench.start_engine, disabled=running,
-            **theme.button_icon(":material/play_arrow:"),
-        )
-        stop_column.button(
-            "SHUTDOWN", key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
-            **theme.button_icon(":material/stop:"),
-        )
-        reset_column.button(
-            "RESET", key="btn_reset", on_click=on_reset or bench.reset,
-            **theme.button_icon(":material/restart_alt:"),
-            help="Engine off and every control back to its starting value.",
-        )
-        status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
-        status_column.markdown(
-            f'<span class="tc-status {status_class}">ENGINE {status_text}</span>', unsafe_allow_html=True
-        )
+    with st.container(border=True, key=f"kb_console_{bench.prefix}"):
+        with theme.button_row("console"):
+            st.button(
+                "START ENGINE", key="btn_start", type="primary", on_click=bench.start_engine, disabled=running,
+                **theme.button_icon(":material/play_arrow:"),
+            )
+            st.button(
+                "SHUTDOWN", key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
+                **theme.button_icon(":material/stop:"),
+            )
+            st.button(
+                "RESET", key="btn_reset", on_click=on_reset or bench.reset,
+                **theme.button_icon(":material/restart_alt:"),
+                help="Engine off and every control back to its starting value.",
+            )
+            paused = bench.spool_paused()
+            st.button(
+                "RESUME SPOOL" if paused else "PAUSE SPOOL",
+                key="btn_pause",
+                on_click=bench.toggle_pause,
+                disabled=not (running and bench.spool_in_progress()),
+                help="Freeze or continue the spool-up playback (SPEC 8.3).",
+                **theme.button_icon(":material/play_circle:" if paused else ":material/pause_circle:"),
+            )
+            if allow_time_history:
+                st.button(
+                    "RUN TIME HISTORY",
+                    key="btn_time_history",
+                    on_click=bench.run_time_history,
+                    disabled="throttle" in locked,
+                    help="Scripted idle -> max -> cruise throttle run (SPEC 8.4); plays on the engine and opens its plot below.",
+                    **theme.button_icon(":material/timeline:"),
+                )
+            status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
+            st.markdown(f'<span class="tc-status {status_class}">ENGINE {status_text}</span>', unsafe_allow_html=True)
 
         st.slider(
             "Throttle [%]",
@@ -222,27 +236,8 @@ def render_console(bench, design, locked=frozenset(), on_reset=None, allow_time_
             unsafe_allow_html=True,
         )
 
-        pause_column, history_column, note_column = st.columns([1.2, 1.6, 3.2], vertical_alignment="center")
-        paused = bench.spool_paused()
-        pause_column.button(
-            "RESUME SPOOL" if paused else "PAUSE SPOOL",
-            key="btn_pause",
-            on_click=bench.toggle_pause,
-            disabled=not (running and bench.spool_in_progress()),
-            help="Freeze or continue the spool-up playback (SPEC 8.3).",
-            **theme.button_icon(":material/play_circle:" if paused else ":material/pause_circle:"),
-        )
-        if allow_time_history:
-            history_column.button(
-                "RUN TIME HISTORY",
-                key="btn_time_history",
-                on_click=bench.run_time_history,
-                disabled="throttle" in locked,
-                help="Scripted idle -> max -> cruise throttle run (SPEC 8.4); plays on the engine and plots below.",
-                **theme.button_icon(":material/timeline:"),
-            )
         where = "set tau under Advanced" if level == "engineer" else "fixed at this level"
-        note_column.caption(
+        st.caption(
             f"Spool-up: T4 follows the throttle with a first-order lag, tau = {tau:g} s (quasi-steady; {where})."
         )
     return throttle
@@ -325,21 +320,20 @@ def render_explorer_console(bench, design, tau):
     running = bench.is_running()
     bench.current_transient(design, bench.throttle_percent(), tau, time.time())
     with st.container(border=True):
-        start_column, stop_column, status_column = st.columns([1.2, 1.2, 2.6], vertical_alignment="center")
-        start_column.button(words["start"], key="btn_start", type="primary", on_click=bench.start_engine,
-                            disabled=running, **theme.button_icon(":material/play_arrow:"))
-        stop_column.button(words["stop"], key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
-                           **theme.button_icon(":material/stop:"))
-        status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
-        status_column.markdown(f'<span class="tc-status {status_class}">ENGINE {status_text}</span>',
-                               unsafe_allow_html=True)
+        with theme.button_row("console"):
+            st.button(words["start"], key="btn_start", type="primary", on_click=bench.start_engine, disabled=running,
+                      **theme.button_icon(":material/play_arrow:"))
+            st.button(words["stop"], key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
+                      **theme.button_icon(":material/stop:"))
+            status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
+            st.markdown(f'<span class="tc-status {status_class}">ENGINE {status_text}</span>', unsafe_allow_html=True)
         st.slider(words["lever"], min_value=0, max_value=100, step=1, format="%d%%",
                   key=bench.control_key("throttle"), help=words["lever_help"])
     return bench.throttle_percent()
 
 
 def render_pilot_controls(bench):
-    """Draw the Pilot sidebar: flight conditions, pressure ratio and fuel price.
+    """Draw the Pilot side panel: flight conditions, pressure ratio and fuel price.
 
     The sliders are the Free Play bench's own controls, so the values carry over to
     the other levels. Everything else is held at its standard value (ui.levels).
@@ -350,17 +344,17 @@ def render_pilot_controls(bench):
         Fuel price [US$/US gal].
     """
     words = content.sections("engine", "pilot")
-    sidebar = st.sidebar
-    sidebar.subheader(words["sidebar.flight"])
-    _slider(bench, sidebar, "altitude", words["altitude.label"], 100.0, "%.0f", frozenset(), words["altitude.help"])
-    _slider(bench, sidebar, "V0", words["speed.label"], 5.0, "%.0f", frozenset(), words["speed.help"])
-    _slider(bench, sidebar, "delta_T_amb", words["day.label"], 1.0, "%+.0f", frozenset(), words["day.help"])
-    sidebar.subheader(words["sidebar.engine"])
-    _slider(bench, sidebar, "r_p", words["r_p.label"], 0.5, "%.1f", frozenset(), words["r_p.help"])
-    sidebar.subheader(words["sidebar.cost"])
+    panel = st.container()
+    panel.subheader(words["sidebar.flight"])
+    _slider(bench, panel, "altitude", words["altitude.label"], 100.0, "%.0f", frozenset(), words["altitude.help"])
+    _slider(bench, panel, "V0", words["speed.label"], 5.0, "%.0f", frozenset(), words["speed.help"])
+    _slider(bench, panel, "delta_T_amb", words["day.label"], 1.0, "%+.0f", frozenset(), words["day.help"])
+    panel.subheader(words["sidebar.engine"])
+    _slider(bench, panel, "r_p", words["r_p.label"], 0.5, "%.1f", frozenset(), words["r_p.help"])
+    panel.subheader(words["sidebar.cost"])
     fuel_price()
     source = data.citation("jet_fuel_price")
-    sidebar.number_input(
+    panel.number_input(
         words["fuel_price.label"],
         min_value=FUEL_PRICE_RANGE[0],
         max_value=FUEL_PRICE_RANGE[1],

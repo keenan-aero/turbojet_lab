@@ -86,3 +86,15 @@ fuel cost US$ {cost_h}/h is above US$ {fuel_cost}/h
 
 ## miss.budget
 build cost {build} is above the budget of {budget}
+
+## install
+Install this engine
+
+## installed
+This is the current engine
+
+## install.name
+Budget Engine design
+
+## install.help
+Makes this design the current engine: on the stand, in the test cell and on the aircraft.

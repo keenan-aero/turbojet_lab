@@ -45,6 +45,15 @@ Jet fuel price [US$ per gallon]
 ## fuel_price.help
 Default: {source}. Change it if you have a newer price.
 
+## tab.why
+Why?
+
+## tab.cycle
+The cycle in four steps
+
+## tab.trip
+Plan a trip
+
 ## quality.title
 Engine quality (fixed at this level)
 
@@ -67,7 +76,7 @@ The forward push of the engine.
 Fuel burned each hour, as a volume.
 
 ## metrics.cost
-What that fuel costs each hour at the price in the sidebar.
+What that fuel costs each hour at the price in the side panel.
 
 ## metrics.co2
 Carbon dioxide made each hour, about 3.16 kg for every kg of fuel.
@@ -82,7 +91,7 @@ The mass of air going through the engine each second right now. It is less than 
 Design: {air_design} kg/s at full power at sea level.
 
 ## stopped
-The engine is stopped. Set the flight conditions in the sidebar, then press START ENGINE.
+The engine is stopped. Set the flight conditions in the side panel, then press START ENGINE.
 
 ## trip.label
 Trip length at this setting [hours]

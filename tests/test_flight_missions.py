@@ -267,6 +267,8 @@ def test_the_missions_pages_show_the_flights_and_their_status(level, page):
     words = flight_missions.words(level)
     for key in (missions.FREE, *missions.LEVEL_MISSIONS[level]):
         assert app.button(key=f"fly_{level}_{key}")
+    assert not [item.value for item in app.markdown if "[[" in item.value]  # glossary marks are drawn as tooltips
     total = len(missions.LEVEL_MISSIONS[level])
     assert content.fill(words["cards.progress"], {"done": 1, "total": total}) in [item.value for item in app.caption]
-    assert any(("91" in item.value) or (level == "explorer" and level_missions.stars_text(2) in item.value) for item in app.success)
+    assert any(("91" in item.value) or (level == "explorer" and level_missions.stars_text(2) in item.value)
+               for item in app.markdown if "kb-chip-done" in item.value)

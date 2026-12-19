@@ -12,7 +12,8 @@ import streamlit as st
 from game import budget_missions
 from realworld import budget
 from thermo import EngineInputs
-from ui import content, failure_view, theme, units
+from thermo.constants import SPOOL_TAU_DEFAULT
+from ui import content, current_engine, failure_view, layout, shell, theme, units
 from ui.state import INPUT_DEFAULTS
 
 MISSION_ID = "budget"
@@ -94,15 +95,23 @@ def render_page(level):
     w = words(level)
     st.title(w["title"])
     st.markdown(content.render(w["intro"], level), unsafe_allow_html=True)
-    st.caption(w["label"])
     price = units.default_fuel_price()
-    choices = render_choices(level, f"budget_{level}", start=PAGE_START)
-    outcome = budget_missions.evaluate(base_design(), choices, price)
-    render_outcome(level, outcome)
-    if level == "engineer":
-        st.subheader(w["chart_title"])
-        theme.show_plotly(tradeoff_figure(level, outcome, price), key="budget_tradeoff")
-        st.caption(w["chart_caption"])
+    main, side = shell.workspace(first=True)
+    with side:
+        choices = render_choices(level, f"budget_{level}", start=PAGE_START)
+        design = budget.design_for(base_design(), choices)
+        installed = current_engine.holds(design, SPOOL_TAU_DEFAULT)
+        st.button(w["installed" if installed else "install"], key="budget_install", type="primary", disabled=installed,
+                  on_click=current_engine.install, args=(design, SPOOL_TAU_DEFAULT, "budget", w["install.name"]),
+                  help=w["install.help"], **theme.button_icon(":material/build:"))
+    with main:
+        outcome = budget_missions.evaluate(base_design(), choices, price)
+        render_outcome(level, outcome)
+        if level == "engineer":
+            st.subheader(w["chart_title"])
+            theme.show_plotly(tradeoff_figure(level, outcome, price), key="budget_tradeoff")
+            st.caption(w["chart_caption"])
+        st.caption(w["label"])
 
 
 # --- Missions -----------------------------------------------------------------------------------------
@@ -139,15 +148,20 @@ def _check(level, on_result):
 def render_mission(level, on_result, last=None):
     """The mission: briefing, choices, numbers and the check (Pilot and Engineer)."""
     w = words(level)
-    st.markdown(content.fill(w["mission.briefing"], mission_values(level)))
-    st.caption(w["label"])
-    choices = render_choices(level, f"mission_budget_{level}")
-    render_outcome(level, budget_missions.evaluate(base_design(), choices, units.default_fuel_price()))
-    st.button(w["mission.check"], key=f"budget_check_{level}", type="primary", on_click=_check, args=(level, on_result),
-              **theme.button_icon(":material/fact_check:"))
-    if last is not None:
-        passed, message = last
-        (st.success if passed else st.warning)(message, icon=":material/task_alt:" if passed else ":material/info:")
+    main, side = shell.workspace("budget", first=True)
+    with side:
+        st.markdown(content.fill(w["mission.briefing"], mission_values(level)))
+        st.button(w["mission.check"], key=f"budget_check_{level}", type="primary", on_click=_check, args=(level, on_result),
+                  **theme.button_icon(":material/fact_check:"))
+        if last is not None:
+            passed, message = last
+            (st.success if passed else st.warning)(message, icon=":material/task_alt:" if passed else ":material/info:")
+    with main:
+        numbers = st.container()
+        choices = render_choices(level, f"mission_budget_{level}")
+        with numbers:
+            render_outcome(level, budget_missions.evaluate(base_design(), choices, units.default_fuel_price()))
+        st.caption(w["label"])
 
 
 # --- The Engineer mission card --------------------------------------------------------------------------
@@ -190,17 +204,14 @@ def render_card():
     """Draw this mission's card (number 9) on the Engineer mission-select screen."""
     w = words("engineer")
     attempts, passed = progress()
-    with st.container(border=True):
-        st.subheader(f"{CARD_NUMBER}. {w['mission.title']}")
-        st.write(w["mission.tagline"])
-        if passed:
-            st.success("**COMPLETED**", icon=":material/task_alt:")
-        elif attempts:
-            st.warning(f"**NOT PASSED YET** after {attempts} check(s)", icon=":material/pending:")
-        else:
-            st.info("**NOT ATTEMPTED**", icon=":material/radio_button_unchecked:")
-        st.button("Play again" if attempts else "Start mission", key="start_budget", on_click=start,
-                  **theme.button_icon(":material/savings:"))
+    if passed:
+        status, kind = "Completed", layout.DONE
+    elif attempts:
+        status, kind = f"Not passed yet after {attempts} check(s)", layout.TRIED
+    else:
+        status, kind = "Not attempted", layout.NEW
+    layout.mission_card("budget", f"{CARD_NUMBER}. {w['mission.title']}", w["mission.tagline"], status, kind,
+                        "Play again" if attempts else "Start mission", "start_budget", start, icon=":material/savings:")
 
 
 def render_engineer_mission():

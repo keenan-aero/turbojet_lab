@@ -11,7 +11,7 @@ import random
 import streamlit as st
 
 from game import predict
-from ui import content, theme
+from ui import content, layout, shell, theme
 
 MISSION_ID = "predict"
 STATE = "tc_predict"  # {"question", "number", "checked", "ok", "error", "right", "kind"}
@@ -61,17 +61,14 @@ def render_card():
     """Draw this mission's card on the Engineer mission-select screen."""
     w = words()
     right, passed = progress()
-    with st.container(border=True):
-        st.subheader(f"7. {w['title']}")
-        st.write(w["tagline"])
-        if passed:
-            st.success(f"**COMPLETED**: {right} right answers", icon=":material/task_alt:")
-        elif right:
-            st.warning(f"**IN PROGRESS**: {right} of {predict.PASS_COUNT} right", icon=":material/pending:")
-        else:
-            st.info("**NOT ATTEMPTED**", icon=":material/radio_button_unchecked:")
-        st.button("Play again" if right else "Start mission", key="start_predict", on_click=start,
-                  **theme.button_icon(":material/calculate:"))
+    if passed:
+        status, kind = f"Completed: {right} right answers", layout.DONE
+    elif right:
+        status, kind = f"In progress: {right} of {predict.PASS_COUNT} right", layout.TRIED
+    else:
+        status, kind = "Not attempted", layout.NEW
+    layout.mission_card("predict", f"7. {w['title']}", w["tagline"], status, kind, "Play again" if right else "Start mission",
+                        "start_predict", start, icon=":material/calculate:")
 
 
 def render():
@@ -86,28 +83,31 @@ def render():
     st.button("Back to mission select", key="btn_leave", on_click=mission_state.leave,
               **theme.button_icon(":material/arrow_back:"))
     st.title(f"Mission 7: {w['title']}")
-    st.markdown(content.fill(w["intro"], {"count": predict.PASS_COUNT}))
-    right, _ = progress()
-    st.caption(content.fill(w["progress"], {"right": right, "count": predict.PASS_COUNT}))
-    st.radio(w["kind_label"], ("any",) + predict.KINDS, key="predict_kind", horizontal=True, on_change=new_question,
-             format_func=lambda kind: w["kind.any"] if kind == "any" else kind)
-    with st.container(border=True):
-        st.markdown(f"**{w['asked.' + question.kind]}**")
-        st.markdown(f"**{w['givens']}**")
-        st.latex(r",\quad ".join(f"{symbol} = {value:g}\\ \\mathrm{{{units}}}" if units != "-" else f"{symbol} = {value:g}"
-                                 for symbol, value, units in question.givens))
-        st.number_input(f"{w['answer']} [{question.units}]", value=None, format="%.3f",
-                        key=f"predict_answer_{state['number']}")
-        left, right_column = st.columns(2)
-        left.button(w["check"], key="predict_check", type="primary", on_click=_check, **theme.stretch_button())
-        right_column.button(w["new"], key="predict_new", on_click=new_question, **theme.stretch_button())
-    if state.get("checked"):
-        values = {"error": f"{100.0 * state['error']:.2f}", "answer": f"{question.answer:.3f} {question.units}"}
-        if state["ok"]:
-            st.success(content.fill(w["right"], values), icon=":material/task_alt:")
-        else:
-            st.warning(content.fill(w["wrong"], values), icon=":material/calculate:")
-        with st.expander(w["solution"], expanded=True):
-            for latex, meaning in question.steps:
-                st.latex(latex)
-                st.caption(meaning)
+    main, side = shell.workspace(first=True)
+    with side:
+        st.markdown(content.fill(w["intro"], {"count": predict.PASS_COUNT}))
+        right, _ = progress()
+        st.progress(min(right / predict.PASS_COUNT, 1.0), text=content.fill(w["progress"], {"right": right, "count": predict.PASS_COUNT}))
+        st.radio(w["kind_label"], ("any",) + predict.KINDS, key="predict_kind", on_change=new_question,
+                 format_func=lambda kind: w["kind.any"] if kind == "any" else kind)
+    with main:
+        with st.container(border=True):
+            st.markdown(f"**{w['asked.' + question.kind]}**")
+            st.markdown(f"**{w['givens']}**")
+            st.latex(r",\quad ".join(f"{symbol} = {value:g}\\ \\mathrm{{{units}}}" if units != "-" else f"{symbol} = {value:g}"
+                                     for symbol, value, units in question.givens))
+            st.number_input(f"{w['answer']} [{question.units}]", value=None, format="%.3f",
+                            key=f"predict_answer_{state['number']}")
+            left, right_column = st.columns(2)
+            left.button(w["check"], key="predict_check", type="primary", on_click=_check, **theme.stretch_button())
+            right_column.button(w["new"], key="predict_new", on_click=new_question, **theme.stretch_button())
+        if state.get("checked"):
+            values = {"error": f"{100.0 * state['error']:.2f}", "answer": f"{question.answer:.3f} {question.units}"}
+            if state["ok"]:
+                st.success(content.fill(w["right"], values), icon=":material/task_alt:")
+            else:
+                st.warning(content.fill(w["wrong"], values), icon=":material/calculate:")
+            with st.expander(w["solution"], expanded=True):
+                for latex, meaning in question.steps:
+                    st.latex(latex)
+                    st.caption(meaning)

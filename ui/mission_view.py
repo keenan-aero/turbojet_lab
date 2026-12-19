@@ -11,10 +11,10 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import budget_view, controls, engine_diagram, engine_view, flight_missions, mission_state, predict_view, theme, timed_diagnosis
+from ui import (budget_view, controls, engine_diagram, engine_view, flight_missions, layout, mission_state, predict_view, shell, theme,
+                timed_diagnosis)
 from ui.state import CONTROL_DEFAULTS, MISSION
 
-CARDS_PER_ROW = 3
 CONTROL_LABELS = {
     "r_p": "compressor pressure ratio",
     "T4": "maximum turbine inlet temperature",
@@ -34,45 +34,35 @@ def render_select():
     )
     done = mission_state.completed_count()
     st.progress(done / len(MISSIONS), text=f"{done} of {len(MISSIONS)} missions completed")
-    for start in range(0, len(MISSIONS), CARDS_PER_ROW):
-        for column, mission in zip(st.columns(CARDS_PER_ROW), MISSIONS[start : start + CARDS_PER_ROW]):
+    with layout.grid("missions"):
+        for mission in MISSIONS:
             attempts, best, passed = mission_state.progress(mission.id)
-            with column.container(border=True):
-                st.subheader(f"{mission.number}. {mission.title}")
-                st.write(mission.tagline)
-                if passed:
-                    st.success(f"**COMPLETED**: best score {best:.0f} / 100", icon=":material/task_alt:")
-                elif attempts:
-                    st.warning(f"**NOT PASSED YET**: best score {best:.0f} / 100 in {attempts} attempt(s)",
-                               icon=":material/pending:")
-                else:
-                    st.info("**NOT ATTEMPTED**", icon=":material/radio_button_unchecked:")
-                st.button(
-                    "Play again" if attempts else "Start mission",
-                    key=f"start_{mission.id}",
-                    on_click=mission_state.start,
-                    args=(mission.id,),
-                    **theme.button_icon(":material/flag:"),
-                )
-    columns = st.columns(CARDS_PER_ROW)
-    with columns[0]:
+            if passed:
+                status, kind = f"Completed: best score {best:.0f} / 100", layout.DONE
+            elif attempts:
+                status, kind = f"Not passed yet: best score {best:.0f} / 100", layout.TRIED
+            else:
+                status, kind = "Not attempted", layout.NEW
+            layout.mission_card(mission.id, f"{mission.number}. {mission.title}", mission.tagline, status, kind,
+                                "Play again" if attempts else "Start mission", f"start_{mission.id}",
+                                mission_state.start, (mission.id,), ":material/flag:")
         predict_view.render_card()
-    with columns[1]:
         timed_diagnosis.render_card()
-    with columns[2]:
         budget_view.render_card()
     flight_missions.render_cards("engineer")
 
 
 def _render_briefing(mission):
     """Draw the briefing: task, objectives, completion rule, unlocked controls and the physics hint."""
-    with st.container(border=True):
+    left, right = st.columns([3, 2], gap="medium")
+    with left:
         st.markdown(mission.briefing)
         st.markdown("**Objectives**\n" + "\n".join(f"- {line}" for line in mission.objectives))
+    with right:
         st.markdown(f"**To complete the mission:** {mission.pass_rule}")
         unlocked = sorted(mission.allowed, key=list(CONTROL_LABELS).index)
         st.caption("You can change: " + ", ".join(CONTROL_LABELS[name] for name in unlocked) + ". Everything else is locked.")
-        with st.expander("Physics hint"):
+        with st.popover("Physics hint"):
             st.markdown(mission.hint)
         attempts, best, passed = mission_state.progress(mission.id)
         if attempts:
@@ -106,7 +96,7 @@ def render_debrief(debrief):
 
 
 def _render_operate_scoring():
-    """Draw the submit button, any notice, and the debrief of the latest attempt."""
+    """Draw the submit button and any notice (the debrief goes above the engine)."""
     st.button(
         "SUBMIT FOR SCORING",
         key="btn_submit",
@@ -117,18 +107,15 @@ def _render_operate_scoring():
     )
     if mission_state.notice():
         st.info(mission_state.notice(), icon=":material/hourglass_top:")
-    if mission_state.debrief():
-        render_debrief(mission_state.debrief())
 
 
 def _render_diagnosis_scoring():
-    """Draw the component picker, hints after wrong guesses, and the debrief once solved."""
+    """Draw the component picker, hints after wrong guesses, and the button for a new engine once solved."""
     solved = mission_state.debrief() is not None
     st.radio(
         "Which component is degraded?",
         diagnosis.COMPONENTS,
         key=mission_state.GUESS_WIDGET_KEY,
-        horizontal=True,
         index=None,
         disabled=solved,
     )
@@ -145,7 +132,6 @@ def _render_diagnosis_scoring():
     for number, hint in enumerate(mission_state.diagnosis_hints(), start=1):
         st.warning(f"**WRONG GUESS {number}**: {hint}", icon=":material/lightbulb:")
     if solved:
-        render_debrief(mission_state.debrief())
         st.button("NEW TEST ENGINE", key="btn_new_engine", on_click=mission_state.restart,
                   help="Draws a new random fault.", **theme.button_icon(":material/autorenew:"))
 
@@ -158,23 +144,26 @@ def render_mission(mission):
     _render_briefing(mission)
 
     locked = frozenset(CONTROL_DEFAULTS) - mission.allowed
-    design = controls.render_sidebar_controls(MISSION, locked, show_advanced=mission.show_advanced)
-    throttle = controls.render_console(MISSION, design, locked, on_reset=mission_state.restart,
-                                       allow_time_history=False)
-    running = MISSION.is_running()
     show_everything = mission.kind != "diagnose"
-    hidden = () if show_everything else ("energy",)  # the energy split would hint at the fault, like the Sankey
-    engine_view.render_engine_component(MISSION, design, throttle, running,
-                                        panels=engine_diagram.panel_list("engineer", hide=hidden))
-
-    st.subheader("Scoring")
-    if mission.kind == "diagnose":
-        _render_diagnosis_scoring()
-    else:
-        _render_operate_scoring()
-
-    engine_view.render_operating_point(design, throttle, running, show_components=show_everything,
-                                       show_energy=show_everything)
+    main, side = shell.workspace()
+    with side:
+        if show_everything:
+            _render_operate_scoring()
+        else:
+            _render_diagnosis_scoring()
+        design = controls.render_engine_controls(MISSION, locked, show_advanced=mission.show_advanced)
+    with main:
+        with st.container():  # always there, so a debrief never makes Streamlit replace the engine's frame
+            if mission_state.debrief():
+                render_debrief(mission_state.debrief())
+        throttle = controls.render_console(MISSION, design, locked, on_reset=mission_state.restart,
+                                           allow_time_history=False)
+        running = MISSION.is_running()
+        hidden = () if show_everything else ("energy",)  # the energy split would hint at the fault, like the Sankey
+        engine_view.render_engine_component(MISSION, design, throttle, running,
+                                            panels=engine_diagram.panel_list("engineer", hide=hidden))
+        engine_view.render_operating_point(design, throttle, running, show_components=show_everything,
+                                           show_energy=show_everything)
 
 
 def render():

@@ -184,8 +184,8 @@ def test_glossary_page_lists_every_term_for_the_level(level):
     from ui import content
 
     app = open_page(fresh(level), "ui/pages/glossary.py")
-    shown = [item.value for item in app.markdown if item.value.startswith("**")]
+    shown = [item.value for item in app.markdown if item.value.startswith("**") and "**: " in item.value]
     assert len(shown) == len(content.glossary())
     assert any(content.glossary()["compressor"][level] in value for value in shown)
     app.text_input(key="glossary_filter").input("turbine").run()
-    assert 1 <= len([item for item in app.markdown if item.value.startswith("**")]) < len(content.glossary())
+    assert 1 <= len([item for item in app.markdown if item.value.startswith("**") and "**: " in item.value]) < len(content.glossary())

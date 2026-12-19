@@ -15,7 +15,7 @@ from game import failures
 from game.missions import steady_point
 from realworld import blade_life
 from thermo.constants import T_BLADE_CAUTION_MARGIN
-from ui import content, theme, units
+from ui import content, layout, theme, units
 
 MODES = {
     "explorer": ("overtemperature", "flameout", "fuel_starvation", "bird_strike"),
@@ -96,8 +96,9 @@ def render(level, design, throttle):
     values = page_values(design, throttle)
     st.title(words["title"])
     st.markdown(content.render(words["intro"], level, values), unsafe_allow_html=True)
+    cards = layout.grid("failures", wide=True)
     for mode in MODES[level]:
-        with st.container(border=True):
+        with cards, layout.panel(f"failure_{mode}"):
             st.subheader(words[f"mode.{mode}.title"])
             if level == "explorer":
                 st.markdown(content.render(words[f"mode.{mode}.text"], level, values), unsafe_allow_html=True)

@@ -165,11 +165,12 @@ def render_warning_list(warnings):
 
 
 def _render_metrics(result):
-    """Draw the headline performance numbers."""
+    """Draw the headline performance numbers; the first row is the key one."""
     rows = plots.performance_summary(result)
     for start in range(0, len(rows), METRICS_PER_ROW):
-        for column, (label, value, help_text) in zip(st.columns(METRICS_PER_ROW), rows[start : start + METRICS_PER_ROW]):
-            column.metric(label, value, help=help_text)
+        with st.container(key=f"kb_{'key' if start == 0 else 'more'}_performance_{start}"):
+            for column, (label, value, help_text) in zip(st.columns(METRICS_PER_ROW), rows[start : start + METRICS_PER_ROW]):
+                column.metric(label, value, help=help_text)
 
 
 def _render_station_tables(result):
@@ -350,8 +351,25 @@ def render_time_history(bench, design):
     )
 
 
-def render_operating_point(design, throttle, running, show_components=True, show_energy=True):
-    """Draw warnings, performance, diagrams, energy flow and tables for the steady operating point.
+def _render_diagrams(result):
+    """Draw the zoomable T-s and P-v diagrams of the steady operating point."""
+    st.caption(
+        "The live T-s and P-v diagrams above follow the spool-up. These are the same diagrams for the steady "
+        "operating point, with zoom and hover for every process point."
+    )
+    ts_column, pv_column = st.columns(2)
+    with ts_column:
+        theme.show_plotly(plots.ts_diagram(result), key="ts_diagram")
+    with pv_column:
+        theme.show_plotly(plots.pv_diagram(result), key="pv_diagram")
+    st.caption(
+        "Points along each process are colored by temperature (blue = cold, orange, white-hot). "
+        "Hover for state properties. Dotted lines on the T-s diagram are the isentropes to 3s, 5s and 6s."
+    )
+
+
+def render_operating_point(design, throttle, running, show_components=True, show_energy=True, first=(), last=()):
+    """Draw the steady operating point: warnings in view, then performance, diagrams, energy flow and tables in tabs.
 
     Inputs:
         design: EngineInputs at the design (full-throttle) settings.
@@ -360,52 +378,35 @@ def render_operating_point(design, throttle, running, show_components=True, show
         show_components: False hides the component table (its efficiencies and s_gen
             would give away the Engine Diagnosis answer).
         show_energy: False hides the energy-flow Sankey diagram.
+        first, last: more tabs before and after, as (label, function(result)) pairs.
     Output:
         CycleResult of the steady operating point, or None when the engine is stopped.
     """
     if not running:
         st.info(
-            "**ENGINE STOPPED**: set up the flight conditions and engine in the sidebar, then press START ENGINE.",
+            "**ENGINE STOPPED**: set up the flight conditions and the engine in the side panel, then press START ENGINE.",
             icon=":material/power_settings_new:",
         )
         return None
 
     result = run_cycle(operating_inputs(design, throttle))
-    computable = plots.finite_result(result)
+    render_warnings(result)
+    tabs = list(first)
+    if plots.finite_result(result):
+        failure_view.render_blade_meter(result, "engineer")
+        tabs += [("Performance", _render_metrics), ("Diagrams", _render_diagrams)]
+        if show_energy:
+            tabs.append(("Energy flow", _render_energy_flow))
+        tabs.append(("Stations and components" if show_components else "Station properties",
+                     lambda point: _render_tables(point, show_components)))
+    tabs += last
+    if not tabs:
+        return result
     st.caption(
         "The engine view and gauges play the spool-up in real time (quasi-steady model). Everything below is the "
         "steady operating point at the current throttle, where the spool-up ends."
     )
-
-    st.subheader("Warnings")
-    render_warnings(result)
-    if not computable:
-        return result
-    failure_view.render_blade_meter(result, "engineer")
-
-    st.subheader("Performance")
-    _render_metrics(result)
-
-    st.subheader("Thermodynamic diagrams")
-    st.caption(
-        "The live T-s and P-v diagrams above follow the spool-up. These are the same diagrams for the steady "
-        "operating point, with zoom and hover for every process point."
-    )
-    with st.expander("Zoomable steady-point T-s and P-v diagrams", expanded=False):
-        ts_column, pv_column = st.columns(2)
-        with ts_column:
-            theme.show_plotly(plots.ts_diagram(result), key="ts_diagram")
-        with pv_column:
-            theme.show_plotly(plots.pv_diagram(result), key="pv_diagram")
-        st.caption(
-            "Points along each process are colored by temperature (blue = cold, orange, white-hot). "
-            "Hover for state properties. Dotted lines on the T-s diagram are the isentropes to 3s, 5s and 6s."
-        )
-
-    if show_energy:
-        st.subheader("Energy flow")
-        _render_energy_flow(result)
-
-    st.subheader("Stations and components" if show_components else "Station properties")
-    _render_tables(result, show_components)
+    for tab, (_, draw) in zip(st.tabs([label for label, _ in tabs]), tabs):
+        with tab:
+            draw(result)
     return result

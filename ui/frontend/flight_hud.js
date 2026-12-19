@@ -10,34 +10,35 @@
 window.TC_FLIGHT_HUD = (function () {
   "use strict";
 
-  var INK = "#f0efec", QUIET = "#c3c2b7", PANEL = "rgba(13, 13, 13, 0.86)", TRACK = "#383835";
-  var ORANGE = "#ff7a2f", AMBER = "#fab219", RED = "#ff5a4a";
   var COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var DIAGRAM_EVERY = 0.1; // s between T-s drawings
   var PATH_POINTS = 14;
 
-  var CSS = [
-    ".hud { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1.1fr 1.15fr 0.85fr 1fr 1.1fr 1.15fr 1.2fr;",
-    "  background: " + PANEL + "; color: " + INK + "; pointer-events: none; padding: 8px 6px 10px; }",
-    ".cell { padding: 0 10px; min-width: 0; } .cell + .cell { border-left: 1px solid " + TRACK + "; }",
-    ".cell .name { display: block; font-size: 14px; color: " + QUIET + "; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".cell .big { display: block; white-space: nowrap; font-size: 14px; } .cell b { font-weight: 600; font-variant-numeric: tabular-nums; }",
-    ".cell .big b { font-size: 29px; line-height: 1.1; margin-right: 4px; }",
-    ".cell .small { display: block; font-size: 14px; color: " + QUIET + "; line-height: 1.25; margin-top: 4px; } .cell .small b { color: " + INK + "; }",
-    ".meter { position: relative; height: 7px; margin: 4px 0 1px; background: " + TRACK + "; }",
-    ".meter i { position: absolute; left: 0; top: 0; bottom: 0; background: " + INK + "; }",
-    ".meter u { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: " + ORANGE + "; }",
-    ".meter em { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(255, 90, 74, 0.42); }",
-    ".cell.amber .big b { color: " + AMBER + "; } .cell.amber .meter i { background: " + AMBER + "; }",
-    ".cell.red .big, .cell.red .big b { color: " + RED + "; } .cell.red .meter i { background: " + RED + "; }",
-    ".hud.engineer { grid-template-columns: 1fr 1.05fr 0.75fr 0.95fr 1.55fr 1fr 1.2fr; } .hud.large { grid-template-columns: 1.05fr 1.1fr 0.65fr 0.95fr 1.05fr 1.9fr 1.3fr; }",
-    ".hud.large .name, .hud.large .small, .hud.large .big { font-size: 16px; } .hud.large .big b { font-size: 34px; }",
-    ".stage.charted .note { max-width: 410px; } .stage .diagram { position: absolute; left: auto; bottom: auto; right: 10px; top: 64px; width: 216px; height: 168px; background: " + PANEL + "; pointer-events: none; }",
-    "@media (max-width: 760px) { .stage .hud { grid-template-columns: repeat(4, 1fr); row-gap: 6px; padding: 6px 2px; } .cell { padding: 0 6px; }",
-    "  .cell .phrase { display: none; } .stage:not(:fullscreen) { height: 600px; }",
-    "  .cell:nth-child(5) { border-left: 0; } .cell .name, .cell .small, .cell .big { font-size: 12px !important; }",
-    "  .cell .big b { font-size: 20px !important; } .stage .diagram { display: none; } }",
-  ].join("\n");
+  function css(C) { // C: the interface colors (ui/tokens.py, ui/theme.py)
+    var INK = C.ink_primary, QUIET = C.ink_secondary, PANEL = C.page + "e0", TRACK = C.axis;
+    return [
+      ".hud { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1.1fr 1.15fr 0.85fr 1fr 1.1fr 1.15fr 1.2fr;",
+      "  background: " + PANEL + "; color: " + INK + "; pointer-events: none; padding: 8px 6px 10px; }",
+      ".cell { padding: 0 10px; min-width: 0; } .cell + .cell { border-left: 1px solid " + TRACK + "; }",
+      ".cell .name { display: block; font-size: 14px; color: " + QUIET + "; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+      ".cell .big { display: block; white-space: nowrap; font-size: 14px; } .cell b { font-weight: 600; font-variant-numeric: tabular-nums; }",
+      ".cell .big b { font-size: 29px; line-height: 1.1; margin-right: 4px; }",
+      ".cell .small { display: block; font-size: 14px; color: " + QUIET + "; line-height: 1.25; margin-top: 4px; } .cell .small b { color: " + INK + "; }",
+      ".meter { position: relative; height: 7px; margin: 4px 0 1px; background: " + TRACK + "; }",
+      ".meter i { position: absolute; left: 0; top: 0; bottom: 0; background: " + INK + "; }",
+      ".meter u { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: " + C.gold + "; }",
+      ".meter em { position: absolute; top: 0; bottom: 0; right: 0; background: " + C.alert + "6b; }",
+      ".cell.amber .big b { color: " + C.warning + "; } .cell.amber .meter i { background: " + C.warning + "; }",
+      ".cell.red .big, .cell.red .big b { color: " + C.alert + "; } .cell.red .meter i { background: " + C.alert + "; }",
+      ".hud.engineer { grid-template-columns: 1fr 1.05fr 0.75fr 0.95fr 1.55fr 1fr 1.2fr; } .hud.large { grid-template-columns: 1.05fr 1.1fr 0.65fr 0.95fr 1.05fr 1.9fr 1.3fr; }",
+      ".hud.large .name, .hud.large .small, .hud.large .big { font-size: 16px; } .hud.large .big b { font-size: 34px; }",
+      ".stage.charted .note { max-width: 410px; } .stage .diagram { position: absolute; left: auto; bottom: auto; right: 10px; top: 64px; width: 216px; height: 168px; background: " + PANEL + "; pointer-events: none; }",
+      "@media (max-width: 760px) { .stage .hud { grid-template-columns: repeat(4, 1fr); row-gap: 6px; padding: 6px 2px; } .cell { padding: 0 6px; }",
+      "  .cell .phrase { display: none; } .stage:not(:fullscreen) { height: 600px; }",
+      "  .cell:nth-child(5) { border-left: 0; } .cell .name, .cell .small, .cell .big { font-size: 12px !important; }",
+      "  .cell .big b { font-size: 20px !important; } .stage .diagram { display: none; } }",
+    ].join("\n");
+  }
 
   function text(value, item) {
     return (value * item.scale + item.offset).toLocaleString("en-US",
@@ -46,6 +47,7 @@ window.TC_FLIGHT_HUD = (function () {
 
   function create(stage, P, Physics, el) {
     var engine = P.flight.engine, atm = P.flight.atmosphere;
+    var INK = P.colors.ink_primary, QUIET = P.colors.ink_secondary, TRACK = P.colors.axis;
     var simple = P.level === "explorer";
     var panel = el("div", "hud " + (simple ? "large" : P.level));
     var numbers = {}, cells = {}, bars = {}, setting = null, phrase = null, canvas = null, drawn = -1, live = null;
@@ -224,5 +226,5 @@ window.TC_FLIGHT_HUD = (function () {
     };
   }
 
-  return { create: create, css: CSS };
+  return { create: create, css: css };
 })();

@@ -616,8 +616,8 @@ window.TC_MODULES.combustor = function (P) {
       ctx.beginPath(); ctx.moveTo(peakX, CY - 92); ctx.lineTo(peakX - 6, CY - 102); ctx.lineTo(peakX + 6, CY - 102); ctx.closePath(); ctx.fill();
       label(Wd.hottest + " " + Math.round(shown.Tpk) + " K", peakX, CY - 112, { align: "center", bold: true });
     }
-    leader(INLET_X0 + 30, CY - INLET_HALF - 6, INLET_X0 + 40, ROW2);
-    label(Wd.inlet + ":\n" + t3, INLET_X0 - 20, ROW2 - 8, { bold: true });
+    leader(INLET_X0 + 30, CY - INLET_HALF - 6, INLET_X0 + 40, ROW2 + 16);
+    label(Wd.inlet + ":\n" + t3, INLET_X0 - 20, ROW2 + 8, { bold: true });
     label(exit, W - 4, EXIT_BOT + 44, { align: "right", bold: true });
     if (compact) return;
     var callouts = [ // [text, from x, from y, label x, label y, align]
