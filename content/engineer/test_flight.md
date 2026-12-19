@@ -139,8 +139,11 @@ Landed
 ## ui.hard_landing
 Hard landing: sink rate over 3.05 m/s (10 ft/s)
 
+## ui.cannot
+T/W too low: this runway is too short for lift-off
+
 ## ui.flameout
-Flameout: the tank is empty. You are gliding.
+Flameout: the tank is empty. The engine spools down and you are gliding.
 
 ## ui.limiter
 Mach 0.85: the model's validity limit. Power is held back; this is not an engine fault.
@@ -179,4 +182,124 @@ Thrust | kN
 Fuel | kg
 
 ## read.mach
-Mach | 
+Mach |
+
+## engine.label
+Engine
+
+## engine.standard
+Standard engine
+
+## engine.budget
+Budget Engine design
+
+## engine.budget.note
+Starts from the design you last set in the Budget Engine. You can change it here.
+
+## read.T4
+T4 | K
+
+## read.fuel_flow
+Flow | kg/s
+
+## spec.thrust.label
+Static thrust
+
+## spec.thrust.value
+{thrust} kN
+
+## spec.air.label
+Design air flow
+
+## spec.air.value
+{air} kg/s
+
+## spec.r_p.label
+Pressure ratio r_p
+
+## spec.r_p.value
+{r_p}
+
+## spec.T4.label
+Max T4
+
+## spec.T4.value
+{T4} K
+
+## spec.more
+Blade limit {limit} K. Efficiencies: eta_d {eta_d} %, eta_c {eta_c} %, eta_b {eta_b} %, eta_t {eta_t} %, eta_m {eta_m} %, eta_n {eta_n} %. Thrust and air flow are per engine, sea level static.
+
+## spec.hot
+At full throttle this engine runs hotter than its blade limit, so the flight will warn of overtemperature.
+
+## takeoff.ok
+Takeoff check (same equations as the flight): lift-off after {distance} m of the {runway} m runway at {speed} m/s; T/W = {share} %.
+
+## takeoff.tight
+Takeoff check: it just fits. Lift-off after {distance} m of the {runway} m runway at {speed} m/s; T/W = {share} %.
+
+## takeoff.long
+This aircraft can't take off from this runway: T/W is only {share} % ({thrust} kN on {weight} kN), so it accelerates slowly and needs {distance} m to reach lift-off at {speed} m/s. The runway is {runway} m long.
+
+## takeoff.stuck
+This aircraft can't take off: T/W is only {share} % ({thrust} kN on {weight} kN). Drag plus rolling friction balances the thrust at {top} m/s, below the {speed} m/s needed for lift-off.
+
+## takeoff.no_climb
+This aircraft lifts off but can't climb: in the air, thrust is smaller than drag (no excess power).
+
+## takeoff.no_thrust
+This engine makes no static thrust: after the turbine has driven the compressor, P5 is at or below P0, so there is no jet. The aircraft can't move.
+
+## remedy.two
+Two engines would do it.
+
+## remedy.light
+A light fuel load would do it.
+
+## remedy.both
+Two engines and a light fuel load would do it.
+
+## remedy.none
+Choose an engine with more thrust (more air flow, a higher T4 or better components).
+
+## ui.overtemperature
+Overtemperature: T4 is above this engine's blade limit. Reduce throttle.
+
+## ui.low_fuel
+Low fuel: less than 5 minutes left at this fuel flow
+
+## ui.diagram
+T-s diagram
+
+## ui.diagram_T
+T
+
+## ui.diagram_s
+s
+
+## ui.diagram_out
+Engine out
+
+## engine.free_play
+Free Play setup
+
+## engine.saved
+Saved Comparison case
+
+## engine.saved.missing
+To fly a saved Comparison Lab case, save an operating point in Free Play first.
+
+## engine.free_play.note
+Design values and spool time constant as set in Free Play. The flight replaces its altitude, speed, hot-day offset, throttle and density option.
+
+## engine.saved.note
+The case's design values. The flight replaces its altitude, speed, hot-day offset, throttle and density option.
+
+## saved.label
+Saved case
+
+## read.T3
+T3 | K
+
+## read.tsfc
+TSFC | g/(kN s)

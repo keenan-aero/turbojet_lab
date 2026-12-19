@@ -18,6 +18,8 @@ from ui.state import INPUT_DEFAULTS
 MISSION_ID = "budget"
 STATE = "tc_budget_mission"  # Engineer: {"best", "passed", "attempts", "outcome", "met"}
 CARD_NUMBER = 9
+LAST = "tc_budget_last_"  # + level: the design last set, for Test Flight
+PAGE_START = {"blades": "single_crystal", "quality": "standard", "stages": "8"}
 CHART_HEIGHT = 420  # px
 
 
@@ -37,7 +39,7 @@ def base_design():
 
 
 def render_choices(level, prefix, start=None):
-    """Draw one radio row per category; return the chosen {category: key}."""
+    """Draw one radio row per category; return the chosen {category: key} (also kept as last_choices)."""
     w = words(level)
     choices = {}
     for category, keys in _allowed(level).items():
@@ -46,7 +48,13 @@ def render_choices(level, prefix, start=None):
             st.session_state[key] = (start or budget_missions.start_choices(level))[category]
         choices[category] = st.radio(w[f"category.{category}"], keys, key=key, horizontal=True,
                                      format_func=lambda option_key: w[f"option.{option_key}"])
+    st.session_state[LAST + level] = choices
     return choices
+
+
+def last_choices(level):
+    """Return the design last set anywhere at a level ({category: key}), or the standard one."""
+    return st.session_state.get(LAST + level, PAGE_START)
 
 
 def render_outcome(level, outcome):
@@ -88,8 +96,7 @@ def render_page(level):
     st.markdown(content.render(w["intro"], level), unsafe_allow_html=True)
     st.caption(w["label"])
     price = units.default_fuel_price()
-    start = {"blades": "single_crystal", "quality": "standard", "stages": "8"}
-    choices = render_choices(level, f"budget_{level}", start=start)
+    choices = render_choices(level, f"budget_{level}", start=PAGE_START)
     outcome = budget_missions.evaluate(base_design(), choices, price)
     render_outcome(level, outcome)
     if level == "engineer":

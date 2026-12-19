@@ -72,7 +72,10 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   compressor, combustor, turbine, nozzle, shaft or fuel line) for its live readings;
   click it to zoom in, dim the rest and open a summary with an *Explore* button. The
   same parts are buttons beside the drawing, for the keyboard and screen readers.
-- **Test Flight (every level):** fly the engine on an illustrative jet in 3D. W and S move
+- **Test Flight (every level):** choose an engine (standard, the one you built, a Budget
+  Engine design, your Free Play setup or a saved case, depending on the level), one or two
+  engines and a fuel load, and fly it on an illustrative jet in 3D. A takeoff check says
+  beforehand whether it can take off, and why not. W and S move
   the throttle, the arrow keys steer, Space brakes, C changes the view, T speeds up time,
   P pauses and R goes back to the runway; phones and tablets get touch controls. The
   engine numbers are `run_cycle`'s, and the page lists what is real and what is

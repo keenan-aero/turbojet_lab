@@ -133,8 +133,11 @@ Landed
 ## ui.hard_landing
 Hard landing: you sank faster than 3 m/s
 
+## ui.cannot
+Not enough thrust for this weight: the runway is too short
+
 ## ui.flameout
-Flameout: the tank is empty. You are gliding.
+Flameout: the tank is empty. The engine spools down and you are gliding.
 
 ## ui.limiter
 Mach 0.85: the limit of this model. Power is held back; nothing is broken.
@@ -171,3 +174,99 @@ Thrust | kN
 
 ## read.fuel
 Fuel | kg
+
+## engine.label
+Engine
+
+## engine.standard
+Standard engine
+
+## engine.budget
+Budget Engine design
+
+## engine.budget.note
+Starts from the design you last set in the Budget Engine. You can change it here.
+
+## read.T4
+Turbine inlet | °C
+
+## read.fuel_flow
+Flow | kg/s
+
+## spec.thrust.label
+Static thrust
+
+## spec.thrust.value
+{thrust} kN
+
+## spec.air.label
+Design air flow
+
+## spec.air.value
+{air} kg/s
+
+## spec.r_p.label
+Pressure ratio
+
+## spec.r_p.value
+{r_p}
+
+## spec.T4.label
+Max turbine inlet
+
+## spec.T4.value
+{T4} °C
+
+## spec.more
+Blade limit {limit} °C. Efficiencies: intake {eta_d} %, compressor {eta_c} %, combustor {eta_b} %, turbine {eta_t} %, shaft {eta_m} %, nozzle {eta_n} %. Thrust and air flow are per engine, at sea level and standing still.
+
+## spec.hot
+At full throttle this engine runs hotter than its blade limit, so the flight will warn of overtemperature.
+
+## takeoff.ok
+Takeoff check: full throttle lifts off after about {distance} m of the {runway} m runway, at {speed_kmh} km/h.
+
+## takeoff.tight
+Takeoff check: it just fits. Lift-off takes about {distance} m of the {runway} m runway, so use full throttle and do not wait to pull up.
+
+## takeoff.long
+This aircraft can't take off from this runway. The engine pushes with {share} % of the aircraft's weight, so it gains speed slowly: it needs about {distance} m to reach lift-off speed, and the runway is {runway} m long.
+
+## takeoff.stuck
+This aircraft can't take off. The engine pushes with only {share} % of the aircraft's weight. Drag and wheel friction use all of it up at {top_kmh} km/h, before the {speed_kmh} km/h the wings need.
+
+## takeoff.no_climb
+This aircraft lifts off but can't climb: in the air the thrust is smaller than the drag.
+
+## takeoff.no_thrust
+This engine makes no thrust standing still: driving the compressor takes so much energy that no push is left for the jet. The aircraft can't move.
+
+## remedy.two
+Two engines would do it.
+
+## remedy.light
+A light fuel load would do it.
+
+## remedy.both
+Two engines and a light fuel load would do it.
+
+## remedy.none
+Choose a stronger engine.
+
+## ui.overtemperature
+Overtemperature: the gas is hotter than the blade limit. Reduce throttle.
+
+## ui.low_fuel
+Low fuel: less than 5 minutes left at this fuel flow
+
+## ui.diagram
+T-s diagram
+
+## ui.diagram_T
+T
+
+## ui.diagram_s
+s
+
+## ui.diagram_out
+Engine out

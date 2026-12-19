@@ -55,6 +55,7 @@ DETAIL_GRID = (11, 12, 5)  # coarser grid for the values that are only displayed
 ACCURACY = 0.005  # -, required agreement with run_cycle (SPEC 17.4)
 ACCURACY_TARGET = 0.8 * ACCURACY  # a grid is accepted with some margin
 MEANINGFUL_THRUST = 0.1  # -, share of static thrust above which the error is relative to the thrust itself
+TYPICAL_F = 0.01  # -, order of a fuel-air ratio: the fuel error scale of an engine that barely burns
 CHECK_POINTS = 120  # random points checked when a table is built
 CHECK_SEED = 310
 JET_TERM_MIN = -4.0e5  # m^2/s^2, floor of X (a deeply negative jet term only means "no jet")
@@ -231,12 +232,13 @@ def measured_error(table, count=CHECK_POINTS, seed=CHECK_SEED):
 
     Thrust and fuel flow errors are relative to run_cycle where the thrust is at least
     MEANINGFUL_THRUST of the static thrust. Below that thrust passes through zero, where a
-    relative error means nothing, so they are relative to the static full-throttle values.
+    relative error means nothing, so they are relative to the static full-throttle values
+    (for an engine with no static thrust: to the ram drag m_dot*V at the top speed).
     """
     draw = random.Random(seed)
     static = run_at(table.design, 1.0, 0.0, 0.0)
-    thrust_scale = max(table.static_thrust, 1.0)
-    fuel_scale = max(static.m_dot_f, 1e-6)
+    thrust_scale = table.static_thrust or table.design.m_dot_a * SPEED_MAX
+    fuel_scale = max(static.m_dot_f, TYPICAL_F * table.design.m_dot_a)
     worst = 0.0
     for _ in range(count):
         node = (draw.random(), draw.uniform(0.0, ALTITUDE_MAX), draw.uniform(0.0, SPEED_MAX))
@@ -244,7 +246,7 @@ def measured_error(table, count=CHECK_POINTS, seed=CHECK_SEED):
         thrust = exact.performance.thrust
         if not math.isfinite(thrust):
             continue
-        meaningful = thrust >= MEANINGFUL_THRUST * table.static_thrust
+        meaningful = thrust >= MEANINGFUL_THRUST * thrust_scale
         worst = max(worst, abs(point.thrust - thrust) / (thrust if meaningful else thrust_scale),
                     abs(point.m_dot_f - exact.m_dot_f) / (exact.m_dot_f if meaningful else fuel_scale))
     return worst
@@ -258,11 +260,12 @@ def build_table(design, tau, detail=True, grids=GRIDS):
         tau: spool time constant [s].
         detail: also tabulate the display values (the T-s diagram).
     Output:
-        FlightTable; `error` is its measured error. Engines that barely run may stay above
-        the target on the finest grid, and the page then shows the measured value.
+        FlightTable; `error` is its measured error. An engine without any static thrust can
+        never start its takeoff roll, so its table is not refined.
     """
     static_thrust = run_at(design, 1.0, 0.0, 0.0).performance.thrust
     static_thrust = static_thrust if math.isfinite(static_thrust) else 0.0
+    grids = grids if static_thrust > 0.0 else grids[:1]
     details = _build_detail(design, DETAIL_GRID) if detail else {}
     table = None
     for shape in grids:
