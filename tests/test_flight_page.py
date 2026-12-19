@@ -137,6 +137,8 @@ def test_each_level_is_offered_its_own_engines(level):
 def test_explorer_flies_the_engine_they_built():
     built = {"attempts": 1, "stars": 3, "best": None, "passed": True, "levels": {1: 3}}
     app = open_page(levels.EXPLORER, **{level_missions.PROGRESS_KEY: {"explorer": {"build_engine": built}}})
+    app.radio(key=flight_engines.SOURCE_KEY).set_value("built").run()
+    app.button(key="flight_install").click().run()
     assert app.session_state[flight_engines.SOURCE_KEY] == "built"
     assert sent(app)["flight"]["engine"]["T4_max"] == DESIGN.T4
 
@@ -144,6 +146,8 @@ def test_explorer_flies_the_engine_they_built():
 def test_explorer_flies_the_parts_picked_in_the_mission():
     app = open_page(levels.EXPLORER, **{explorer_missions.PICK: {"choice": "cast_uncooled", "outcome": None, "passed": None}})
     app.radio(key=flight_engines.SOURCE_KEY).set_value("parts").run()
+    assert sent(app)["flight"]["engine"]["T4_max"] == DESIGN.T4  # nothing changes before it is installed
+    app.button(key="flight_install").click().run()
     assert not app.exception
     expected = budget.design_for(DESIGN, {"blades": "cast_uncooled", "quality": "standard", "stages": "6"})
     assert sent(app)["flight"]["engine"]["T4_max"] == expected.T4
@@ -154,6 +158,7 @@ def test_a_budget_design_starts_from_the_last_one_set(level):
     last = {"blades": "single_crystal_tbc", "quality": "advanced", "stages": "4"}
     app = open_page(level, **{budget_view.LAST + level: last})
     app.radio(key=flight_engines.SOURCE_KEY).set_value("budget").run()
+    app.button(key="flight_install").click().run()
     assert not app.exception
     table = flight.engine_table(budget.design_for(DESIGN, last), SPOOL_TAU_DEFAULT)
     assert sent(app)["flight"]["engine"]["static_thrust"] == pytest.approx(table.static_thrust)
@@ -161,13 +166,13 @@ def test_a_budget_design_starts_from_the_last_one_set(level):
 
 def test_engineer_flies_the_free_play_setup_and_a_saved_case():
     case = {"label": "Small", "inputs": inputs_to_dict(EngineInputs(**{**INPUT_DEFAULTS, "m_dot_a": 30.0})), "throttle": 70}
-    app = open_page(levels.ENGINEER, ctl_T4=1700.0, ctl_tau=3.0, **{SAVED_CASES_KEY: [case]})
-    app.radio(key=flight_engines.SOURCE_KEY).set_value("free_play").run()
+    app = open_page(levels.ENGINEER, ctl_T4=1700.0, ctl_tau=3.0, **{SAVED_CASES_KEY: [case]})  # the Free Play setup is the current engine
     assert not app.exception
     engine = sent(app)["flight"]["engine"]
     assert (engine["T4_max"], engine["tau"]) == (1700.0, 3.0)
     assert any("hotter than its blade limit" in item.value for item in app.warning)
     app.radio(key=flight_engines.SOURCE_KEY).set_value("saved").run()
+    app.button(key="flight_install").click().run()
     assert sent(app)["flight"]["engine"]["m_dot_design"] == 30.0
 
 
@@ -193,7 +198,6 @@ def test_an_aircraft_that_cannot_take_off_says_why(level, changes, engines, verd
 
 def test_the_page_warns_about_an_engine_that_is_too_weak():
     app = open_page(levels.ENGINEER, ctl_m_dot_a=18.0)
-    app.radio(key=flight_engines.SOURCE_KEY).set_value("free_play").run()
     assert not app.exception
     assert len(app.error) == 1 and "can't take off" in app.error[0].value
     assert sent(app)["notice"] == app.error[0].value

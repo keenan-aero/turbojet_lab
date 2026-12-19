@@ -33,9 +33,9 @@ window.TCBridge = (function () {
     onRender: function (listener) { listeners.push(listener); },
     ready: function () { post("streamlit:componentReady", { apiVersion: 1 }); },
     send: function (value) { post("streamlit:setComponentValue", { value: value, dataType: "json" }); },
-    setHeight: function (height) {
+    setHeight: function (height, again) { // again: send it even if it was sent before
       var rounded = Math.ceil(height);
-      if (rounded === lastHeight) return;
+      if (rounded === lastHeight && !again) return;
       lastHeight = rounded;
       post("streamlit:setFrameHeight", { height: rounded });
     },

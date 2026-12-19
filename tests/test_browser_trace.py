@@ -57,6 +57,11 @@ class Bench(Page):
         self.tools.call("Page.navigate", url=self.base + path)
         self.wait_for_engine()
 
+    def show_design(self):
+        """Open the Design tab of the side panel, where the pressure ratio is."""
+        self.click_text('[role="tab"]', "Design")
+        self.settle(0.3)
+
     def wait_for_engine(self):
         """Wait until the engine frame is there and stays there (a page or level switch replaces it)."""
         deadline = time.time() + 60
@@ -98,6 +103,7 @@ def bench():
         app.goto("/free_play?level=engineer")
         app.click(".st-key-btn_start button")
         app.settle(3.5)  # the first drawing finishes
+        app.show_design()
         yield app
 
 
@@ -242,9 +248,9 @@ def test_a_rerun_with_the_same_cycle_leaves_the_drawing_alone(bench):
 
 def test_a_page_switch_and_back_keeps_the_drawing(bench):
     before = bench.trace()
-    bench.click_text("[data-testid=\"stSidebar\"] a", "Theory")
+    bench.go("Theory")
     bench.settle(1.0)
-    bench.click_text("[data-testid=\"stSidebar\"] a", "Free Play")
+    bench.go("Free Play")
     bench.wait_for_engine()
     frames = bench.record(lambda: None, 2.0)
     check_untouched(frames, before)
@@ -281,6 +287,7 @@ def test_reduced_motion_draws_at_once_unless_animate_drawing_is_on(bench):
         bench.goto("/free_play?level=engineer")  # a reload is a new Streamlit session: start the engine again
         bench.click(".st-key-btn_start button")
         bench.settle(1.5)
+        bench.show_design()
         state = bench.trace()
         assert state["reduced"] and not state["animate"]
         before = bench.trace()

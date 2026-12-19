@@ -280,17 +280,14 @@ s
 ## ui.diagram_out
 Engine out
 
-## engine.free_play
-Free Play setup
-
 ## engine.saved
 Saved Comparison case
 
 ## engine.saved.missing
 To fly a saved Comparison Lab case, save an operating point in Free Play first.
 
-## engine.free_play.note
-Design values and spool time constant as set in Free Play. The flight replaces its altitude, speed, hot-day offset, throttle and density option.
+## engine.note
+Design values and spool time constant of the current engine, as set in Free Play. The flight replaces its altitude, speed, hot-day offset, throttle and density option.
 
 ## engine.saved.note
 The case's design values. The flight replaces its altitude, speed, hot-day offset, throttle and density option.
@@ -342,3 +339,12 @@ Fly it again
 
 ## ui.ended.button
 Fly it again
+
+## engine.install
+Install this engine
+
+## engine.installed
+This is the current engine.
+
+## engine.flying
+Flying now: {name}

@@ -56,3 +56,9 @@ Budget Engine
 
 ## card.budget.text
 Better parts cost more. Choose blades, quality and stages, and see the thrust, fuel cost and build cost.
+
+## card.engine_lab.title
+Engine Lab
+
+## card.engine_lab.text
+Everything about your engine in one place: run it, look inside each part, and see what better parts would cost.

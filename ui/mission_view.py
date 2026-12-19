@@ -11,7 +11,8 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import budget_view, controls, engine_diagram, engine_view, flight_missions, mission_state, predict_view, theme, timed_diagnosis
+from ui import (budget_view, controls, engine_diagram, engine_view, flight_missions, mission_state, predict_view, shell, theme,
+                timed_diagnosis)
 from ui.state import CONTROL_DEFAULTS, MISSION
 
 CARDS_PER_ROW = 3
@@ -158,23 +159,26 @@ def render_mission(mission):
     _render_briefing(mission)
 
     locked = frozenset(CONTROL_DEFAULTS) - mission.allowed
-    design = controls.render_sidebar_controls(MISSION, locked, show_advanced=mission.show_advanced)
-    throttle = controls.render_console(MISSION, design, locked, on_reset=mission_state.restart,
-                                       allow_time_history=False)
-    running = MISSION.is_running()
-    show_everything = mission.kind != "diagnose"
-    hidden = () if show_everything else ("energy",)  # the energy split would hint at the fault, like the Sankey
-    engine_view.render_engine_component(MISSION, design, throttle, running,
-                                        panels=engine_diagram.panel_list("engineer", hide=hidden))
+    main, side = shell.workspace()
+    with side:
+        design = controls.render_engine_controls(MISSION, locked, show_advanced=mission.show_advanced)
+    with main:
+        throttle = controls.render_console(MISSION, design, locked, on_reset=mission_state.restart,
+                                           allow_time_history=False)
+        running = MISSION.is_running()
+        show_everything = mission.kind != "diagnose"
+        hidden = () if show_everything else ("energy",)  # the energy split would hint at the fault, like the Sankey
+        engine_view.render_engine_component(MISSION, design, throttle, running,
+                                            panels=engine_diagram.panel_list("engineer", hide=hidden))
 
-    st.subheader("Scoring")
-    if mission.kind == "diagnose":
-        _render_diagnosis_scoring()
-    else:
-        _render_operate_scoring()
+        st.subheader("Scoring")
+        if mission.kind == "diagnose":
+            _render_diagnosis_scoring()
+        else:
+            _render_operate_scoring()
 
-    engine_view.render_operating_point(design, throttle, running, show_components=show_everything,
-                                       show_energy=show_everything)
+        engine_view.render_operating_point(design, throttle, running, show_components=show_everything,
+                                           show_energy=show_everything)
 
 
 def render():

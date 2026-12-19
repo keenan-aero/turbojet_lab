@@ -169,11 +169,14 @@ def test_hud_colors_and_warnings_for_heat_and_low_fuel(page):
 def test_an_aircraft_that_cannot_take_off_says_so_before_and_during_the_roll(page):
     view = Cockpit(page)
     view.open("engineer")
+    page.click_text("summary", "Engine")
+    page.settle(0.5)
     for text in ("Budget Engine", "Cast alloy", "Basic", "4 stages", "Full ("):
         page.until("Array.from(document.querySelectorAll('[data-testid=\"stRadio\"] label'))"
                    f".some(l => l.innerText.indexOf({json.dumps(text)}) >= 0)")
         page.click_text('[data-testid="stRadio"] label', text)
         page.settle(0.3)
+    page.click(".st-key-flight_install button")
     view.until("game.cover === 'start' && s.fuel > 4000", 60)
     page.until(f"({FRAME}).document.querySelector('.card').innerText.indexOf(\"can't take off\") >= 0", 60)
     assert view.js(f"({FRAME}).frameElement.offsetHeight") > 400  # the frame keeps its height when the engine changes

@@ -15,7 +15,8 @@ import streamlit as st
 from game import budget_missions, build_engine, explorer_missions
 from game.missions import steady_point
 from realworld import budget, data, models
-from ui import (badges, budget_view, content, controls, engine_diagram, engine_view, failure_view, guide, level_missions,
+from thermo import EngineInputs
+from ui import (badges, budget_view, content, controls, current_engine, engine_diagram, engine_view, failure_view, guide, level_missions,
                 levels, mission_state, pictures, tc_component, theme, units)
 from ui.state import MISSION
 
@@ -158,6 +159,8 @@ def on_build_event(event):
         state["celebrate"] = True
         level_missions.record(LEVEL, "build_engine", True, state["stars"], sublevel=state["level"])
         badges.award("engine_builder")
+        if current_engine.is_standard():  # the child's own engine now stands in the hangar and flies
+            current_engine.install(EngineInputs(), current_engine.tau(), "built", content.section("test_flight", "engine.built", LEVEL))
     st.session_state[BUILD] = state
 
 

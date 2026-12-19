@@ -17,7 +17,9 @@ st.markdown(content.render(words["intro"], LEVEL), unsafe_allow_html=True)
 
 with st.container():  # one fixed place above the 3D view, so changes here never make Streamlit replace its frame
     mission = flight_missions.render_choice(LEVEL)
-    engine = flight_engines.render_choice(LEVEL, words)
+    engine = flight_engines.render_current(LEVEL, words)
+    with st.expander(words["engine.label"]):
+        flight_engines.render_choice(LEVEL, words)
     engines, fuel = flight_engines.render_load(words, one_engine=mission == LANDING)
     with st.spinner(words["loading"]):
         table = flight.engine_table(engine.design, engine.tau)

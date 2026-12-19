@@ -12,7 +12,8 @@ import streamlit as st
 from game import budget_missions
 from realworld import budget
 from thermo import EngineInputs
-from ui import content, failure_view, theme, units
+from thermo.constants import SPOOL_TAU_DEFAULT
+from ui import content, current_engine, failure_view, theme, units
 from ui.state import INPUT_DEFAULTS
 
 MISSION_ID = "budget"
@@ -99,6 +100,11 @@ def render_page(level):
     choices = render_choices(level, f"budget_{level}", start=PAGE_START)
     outcome = budget_missions.evaluate(base_design(), choices, price)
     render_outcome(level, outcome)
+    design = budget.design_for(base_design(), choices)
+    installed = current_engine.holds(design, SPOOL_TAU_DEFAULT)
+    st.button(w["installed" if installed else "install"], key="budget_install", type="primary", disabled=installed,
+              on_click=current_engine.install, args=(design, SPOOL_TAU_DEFAULT, "budget", w["install.name"]),
+              help=w["install.help"], **theme.button_icon(":material/build:"))
     if level == "engineer":
         st.subheader(w["chart_title"])
         theme.show_plotly(tradeoff_figure(level, outcome, price), key="budget_tradeoff")

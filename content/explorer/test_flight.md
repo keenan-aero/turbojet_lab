@@ -321,3 +321,12 @@ Fly again
 
 ## ui.ended.button
 Fly again
+
+## engine.install
+Use this engine
+
+## engine.installed
+This engine is on your plane now.
+
+## engine.flying
+On your plane now: {name}

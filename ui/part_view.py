@@ -42,8 +42,8 @@ DEMO_LEVER_DEFAULT = 50  # %, starting position of the demos' power levers
 BAR_HEIGHT = 18  # px, the demos' bars
 
 EXPLORER_CSS = """<style>
-[data-testid="stMainBlockContainer"] p, [data-testid="stMainBlockContainer"] li { font-size: 1.12rem; line-height: 1.6; }
-[data-testid="stMainBlockContainer"] .stButton button { min-height: 2.9rem; padding: 0.3rem 1.2rem; }
+div[class*="st-key-kb_page_"] p, div[class*="st-key-kb_page_"] li { font-size: 1.12rem; line-height: 1.6; }
+div[class*="st-key-kb_page_"] .stButton button { min-height: 2.9rem; padding: 0.3rem 1.2rem; }
 .tc-big { font-size: 1.3rem; font-weight: 600; line-height: 1.4; }
 .tc-bar { position: relative; height: %(bar)dpx; border-radius: 9px; background: %(grid)s; overflow: hidden; margin: 4px 0 10px; }
 .tc-bar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9px; transition: width 0.4s ease; }

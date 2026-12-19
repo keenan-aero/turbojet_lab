@@ -4,10 +4,9 @@ One physics model serves every level; a level only changes the pages, the
 controls, the vocabulary and the units. This module holds:
  - the level keys and which controls each level shows (LEVEL_CONTROLS),
  - every page of the app, and which pages each level's menu lists (LEVEL_PAGES),
- - level_design(): the engine a level runs. Explorer and Pilot share the Free Play
-   bench with Engineer, so throttle, running state and the flight conditions they
-   show carry over when the level changes; controls a level hides run at their
-   SPEC 4.2 defaults there, and the Engineer's own values stay in session state.
+ - level_design(): a mission's or the simulator's engine at a level: controls the level
+   hides run at their SPEC 4.2 defaults. The current engine, which all levels share,
+   keeps its own values instead (ui/current_engine.py, SPEC 18.4).
  - small session-state helpers: the level lives in st.session_state and in the
    URL query string (?level=...), so a link opens the right level.
 """
@@ -26,7 +25,7 @@ LEVEL_KEYS = (EXPLORER, PILOT, ENGINEER)
 LEVEL_ICONS = {EXPLORER: ":material/explore:", PILOT: ":material/flight:", ENGINEER: ":material/engineering:"}
 
 STATE_KEY = "tc_level"  # canonical level in session state (None until one is picked)
-WIDGET_KEY = "level_choice"  # the sidebar switcher widget
+WIDGET_KEY = "level_choice"  # the level selector in the top bar
 SWITCHED_KEY = "tc_level_switched"  # set by the switcher; app.py then moves to the matching page
 QUERY_KEY = "level"  # URL query parameter
 
@@ -45,7 +44,7 @@ class PageSpec:
     Fields:
         key: page key used in LEVEL_PAGES.
         path: page script (None for the home page, which app.py draws itself).
-        title: page title (sidebar and browser tab).
+        title: page title (top bar and browser tab).
         icon: Material icon.
         role: pages with the same role replace each other when the level changes
             (for example the three engine pages).
@@ -62,6 +61,7 @@ PAGES = {
     spec.key: spec
     for spec in (
         PageSpec("home", None, "Main menu", ":material/home:", "home"),
+        PageSpec("engine_lab", "ui/pages/engine_lab.py", "Engine Lab", ":material/precision_manufacturing:", "engine_lab"),
         PageSpec("explorer_engine", "ui/pages/explorer_engine.py", "Explore the Engine", ":material/rocket_launch:",
                  "engine"),
         PageSpec("pilot_engine", "ui/pages/pilot_engine.py", "Fly the Engine", ":material/flight:", "engine"),
@@ -82,14 +82,14 @@ PAGES = {
     )
 }
 LEVEL_PAGES = {
-    EXPLORER: ("home", "explorer_engine", "part", "explorer_missions", "test_flight", "failures", "glossary"),
-    PILOT: ("home", "pilot_engine", "part", "pilot_missions", "test_flight", "failures", "failure_simulator", "budget",
+    EXPLORER: ("home", "engine_lab", "explorer_engine", "part", "explorer_missions", "test_flight", "failures", "glossary"),
+    PILOT: ("home", "engine_lab", "pilot_engine", "part", "pilot_missions", "test_flight", "failures", "failure_simulator", "budget",
             "glossary"),
-    ENGINEER: ("home", "free_play", "part", "missions", "test_flight", "failures", "failure_simulator", "budget", "comparison",
+    ENGINEER: ("home", "engine_lab", "free_play", "part", "missions", "test_flight", "failures", "failure_simulator", "budget", "comparison",
                "theory", "validation", "glossary"),
 }
-ENGINEER_MENU_CARDS = ("free_play", "missions", "test_flight", "failures", "failure_simulator", "budget", "comparison",
-                       "theory", "validation")  # SPEC 8.1 plus Phase 10 and Test Flight (SPEC 17)
+ENGINEER_MENU_CARDS = ("engine_lab", "free_play", "missions", "test_flight", "failures", "failure_simulator", "budget", "comparison",
+                       "theory", "validation")  # SPEC 8.1 plus Phase 10, Test Flight (SPEC 17) and the Engine Lab (SPEC 18)
 
 
 # --- Pure helpers -------------------------------------------------------------------------------
@@ -125,10 +125,10 @@ def shown_controls(level):
 
 
 def level_design(design, level):
-    """Return the engine a level runs.
+    """Return a mission's engine as a level runs it (for the current engine: ui.current_engine.design).
 
     Inputs:
-        design: EngineInputs set by the shared Free Play bench.
+        design: EngineInputs set by the mission's or the simulator's bench.
         level: level key (None counts as Engineer).
     Output:
         EngineInputs with every input the level hides set to its SPEC 4.2 default;
@@ -140,7 +140,7 @@ def level_design(design, level):
 
 
 def level_tau(tau, level):
-    """Return the spool time constant a level runs [s]: the bench's value only where tau is shown."""
+    """Return the spool time constant a mission runs [s]: the bench's value only where tau is shown."""
     return tau if "tau" in shown_controls(level) else SPOOL_TAU_DEFAULT
 
 

@@ -16,7 +16,7 @@ from game import failures
 from game.missions import steady_point
 from realworld import blade_life
 from thermo import EngineInputs
-from ui import content, controls, engine_view, failure_view, levels, plots, state
+from ui import content, controls, engine_view, failure_view, levels, plots, shell, state
 
 STATE_KEY = "sim_failure"  # {"failure": key, "before": {...numbers}} or None
 PICK_KEY = "sim_pick"
@@ -94,8 +94,18 @@ def render(level):
     bench = state.SIMULATOR
     st.title(words["title"])
     st.markdown(content.render(words["intro"], level), unsafe_allow_html=True)
-    if level == "engineer":
-        controls.render_sidebar_controls(bench)
+    if level != "engineer":
+        _render_bench(level, words, bench)
+        return
+    main, side = shell.workspace()
+    with side:
+        controls.render_engine_controls(bench)
+    with main:
+        _render_bench(level, words, bench)
+
+
+def _render_bench(level, words, bench):
+    """Draw the simulator itself: console, engine, the failure picker and what happened."""
     design = running_design(level)
     tau = levels.level_tau(bench.spool_tau(), level)
     throttle = controls.render_console(bench, design, allow_time_history=False, level=level, tau=tau)

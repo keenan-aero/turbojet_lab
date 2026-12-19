@@ -191,6 +191,15 @@ class Page:
                   " if (!e) return false; e.click(); return true; })()") % (json.dumps(selector), json.dumps(text))
         assert self.tools.js(script), (selector, text)
 
+    def go(self, title):
+        """Open a page from the top bar, looking under More if it is not in the bar itself."""
+        here = ".st-key-kb_wide [data-testid=\"stPageLink-NavLink\"]"
+        if not self.tools.js(f"Array.from(document.querySelectorAll({json.dumps(here)})).some(a => a.innerText.indexOf({json.dumps(title)}) >= 0)"):
+            self.click(".st-key-kb_wide [data-testid=\"stPopover\"] button")
+            here = "[data-testid=\"stPopoverBody\"] a"
+            self.until(f"document.querySelectorAll({json.dumps(here)}).length > 0")
+        self.click_text(here, title)
+
     def toggle(self, text):
         """Flip the toggle or checkbox whose label contains `text` (through its input)."""
         script = ("(() => { const l = Array.from(document.querySelectorAll('label')).find(x => x.innerText.indexOf(%s) >= 0);"

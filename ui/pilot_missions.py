@@ -27,7 +27,7 @@ from game.missions import (
 from thermo import EngineInputs
 from thermo.constants import INPUT_RANGES
 from ui import content, controls, engine_diagram, engine_view, level_missions, levels, mission_state, mission_view
-from ui import budget_view, parts, tc_component, theme
+from ui import budget_view, current_engine, parts, tc_component, theme
 from ui.state import CONTROL_DEFAULTS, FREE_PLAY, INPUT_DEFAULTS, MISSION
 
 LEVEL = levels.PILOT
@@ -139,7 +139,7 @@ def render_guided(key):
 
 def _live_point():
     """Return (design, throttle) of the Fly the Engine bench at the Pilot level."""
-    return levels.level_design(FREE_PLAY.design_inputs(), LEVEL), FREE_PLAY.throttle_percent()
+    return current_engine.design(LEVEL), FREE_PLAY.throttle_percent()
 
 
 def set_up_detective(round_number=None):

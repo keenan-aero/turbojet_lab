@@ -3,7 +3,8 @@
 The same engine model as every other level, shown with friendly part names, big
 buttons, a power lever and everyday comparisons computed from the model's output
 and sourced reference values (ui/units.py, realworld/data.py). Only the throttle is
-shown; every other input runs at its standard value (ui/levels.py). The words come
+shown; the engine is the app's current one (ui/current_engine.py) and the flight
+conditions run at their standard values. The words come
 from content/explorer/.
 """
 
@@ -11,15 +12,15 @@ import streamlit as st
 
 from thermo import run_cycle
 from realworld import data
-from ui import content, controls, engine_view, failure_view, levels, plots, state, units
+from ui import content, controls, current_engine, engine_view, failure_view, levels, plots, state, units
 from ui.operating import operating_inputs
 
 LEVEL = levels.EXPLORER
 EXPLORER_CSS = """
 <style>
-[data-testid="stMainBlockContainer"] p, [data-testid="stMainBlockContainer"] li { font-size: 1.15rem; line-height: 1.6; }
-[data-testid="stMainBlockContainer"] .stButton button { min-height: 3.2rem; padding: 0.4rem 1.6rem; }
-[data-testid="stMainBlockContainer"] .stButton button p { font-size: 1.25rem; font-weight: 700; }
+div[class*="st-key-kb_page_"] p, div[class*="st-key-kb_page_"] li { font-size: 1.15rem; line-height: 1.6; }
+div[class*="st-key-kb_page_"] .stButton button { min-height: 3.2rem; padding: 0.4rem 1.6rem; }
+div[class*="st-key-kb_page_"] .stButton button p { font-size: 1.25rem; font-weight: 700; }
 .tc-big { font-size: 1.35rem; font-weight: 600; line-height: 1.4; }
 </style>
 """
@@ -30,8 +31,9 @@ st.title(words["title"])
 st.markdown(content.render(words["guide"], LEVEL), unsafe_allow_html=True)
 
 bench = state.FREE_PLAY
-design = levels.level_design(bench.design_inputs(), LEVEL)
-tau = levels.level_tau(bench.spool_tau(), LEVEL)
+design = current_engine.design(LEVEL)
+tau = current_engine.tau()
+current_engine.render_note(LEVEL, "explorer")
 throttle = controls.render_explorer_console(bench, design, tau)
 running = bench.is_running()
 engine_view.render_exploded_toggle(LEVEL)

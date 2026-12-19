@@ -30,7 +30,7 @@ from thermo import run_cycle
 from thermo.constants import INPUT_RANGES, T4_IDLE
 from thermo.dynamics import commanded_T4, quasi_steady_inputs, simulate_rk45, spool_fraction
 from thermo.engine import COMPONENT_NAMES, IDEAL_POINT_IDS, STATION_IDS
-from ui import content, parts, spool, tc_component, theme, units
+from ui import content, parts, spool, tc_component, theme, tokens, units
 from ui.operating import ambient_state
 from ui.plots import energy_flows
 
@@ -465,6 +465,10 @@ def theme_colors():
         "critical": theme.STATUS_CRITICAL,
         "series": list(theme.SERIES),
         "font": theme.FONT_FAMILY,
+        "display": tokens.FONT_DISPLAY,
+        "cardinal": tokens.CARDINAL,
+        "gold": tokens.GOLD,
+        "radius": tokens.RADIUS,
     }
 
 

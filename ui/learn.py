@@ -10,7 +10,7 @@ import streamlit as st
 
 from game.missions import steady_point
 from thermo.atmosphere import ambient_conditions
-from ui import content, levels, units
+from ui import content, units
 
 LEVEL = "pilot"
 SEA_LEVEL_DENSITY_ALTITUDE = 0.0  # m
@@ -20,14 +20,14 @@ def fly_design(design):
     """Return the engine Fly the Engine runs.
 
     Inputs:
-        design: EngineInputs set by the shared Free Play bench.
+        design: EngineInputs of the current engine (ui.current_engine).
     Output:
-        The Pilot level's engine (levels.level_design) with the air flow following the
+        The same engine with the air flow following the
         ambient density, as in the Cruise mission: m_dot_a is the design (sea-level)
         flow and run_cycle scales it by rho0/rho_SL (thermo.atmosphere.
         density_scaled_mass_flow), so thrust falls with altitude.
     """
-    return replace(levels.level_design(design, LEVEL), scale_mass_flow_with_density=True)
+    return replace(design, scale_mass_flow_with_density=True)
 
 
 def density_ratio(design):
