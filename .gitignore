@@ -20,5 +20,8 @@ submission/
 # Review screenshots (taken from the running app; not part of the submission)
 screenshots/
 
+# Local report and presentation files (not part of the app)
+deliverables/
+
 # Reference material from the course textbook (copyrighted; never commit)
 reference/

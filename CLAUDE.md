@@ -343,3 +343,14 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Fix (`ui/frontend/live_charts.js`):** phases idle/tracing/done with a 250 ms pending target; axes fixed at pen start by `fitAxes` (envelope widened to the ghost and new cycle; `axesStillFit` keeps them across throttle changes); `processShares` + arc-length `drawPath`; FNV-1a hash of the path data; finished drawing in sessionStorage (`tc_trace_v1`), adopted only when the first cycle in a new frame matches; `spoolingSample` uses `info.recorded` while t < t_end; "Animate drawing" (`tc_trace_animate`).
 - **Tests:** `tests/test_browser_trace.py` (10 scenarios; own Streamlit server and headless Edge/Chrome over a stdlib websocket; skips without a browser or with TC_SKIP_BROWSER) and a contract test in `test_live_charts.py`.
 - **Driver notes:** a page reload is a new Streamlit session (engine stopped); 1.67 toggles are react-aria labels, so click their input; Streamlit coalesces fast slider key presses and may send a payload twice.
+
+### SPEC Rev 22: instructor's third review, Section 17 (2026-12-19)
+- **What changed:** two requests: Build the Engine fixes (F0) and "Test Flight", a 3D flight sandbox (F1-F4), then 2-3 rounds of the user's feedback on how the flying feels. Departures from the request are in SPEC 17.9.
+- **User's rulings:** F0 and F1 back to back; **pause after F2** (frame rate and feel on the user's laptop) and **after F3**; the Mach 0.85 limiter message must say it is the model's validity limit; helper agents run on Sonnet or Haiku only. The tag `final-submission` never moves.
+
+### Step F0: Build the Engine fixes (2026-12-19, branch `build-engine-fixes`; SPEC Rev 23)
+- **Built:** `spots()`, `fits()`, `fitting()` in `game/build_engine.py`; level 1 silhouettes and outlines in `ui/pictures.py` (`SHAPES`, `SHAPE_COLORS`, `shape()`); `_board_slot` in `ui/explorer_missions.py`; `slots.js` gained the glide back, the nudge, `auto` (no action button, sends itself when full) and the `dedicated` level 2 layout. Guide text is per level (`build_engine.guide.1` to `.3`).
+- **Export tool:** `EXCLUDED_DIRECTORIES` now has `deliverables`, `reference`, `screenshots` and `vendor`; `deliverables/` is also in `.gitignore`. The export test had failed on this PC because it counted the local `deliverables/` scripts.
+- **Tests:** 1156 pass on current and minimum versions. `tests/browser.py` is the shared browser driver (moved out of `test_browser_trace.py`; real mouse, touch and keyboard input, `webgl=True` option, screenshots); new `tests/test_browser_build.py`. Set `TC_SHOTS=<folder>` to save review screenshots.
+- **Speed:** the unit files run safely in parallel (8 pytest processes per version); run the browser files after them, because the drawing checks are timing-sensitive. Both versions finish in under 2 minutes.
+- **Screenshots:** `screenshots/flight/f0_*` (git-ignored).

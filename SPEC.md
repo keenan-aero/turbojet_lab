@@ -1,7 +1,7 @@
 # SPEC: Jet Engine Test Cell — AME 310 Thermodynamics Virtual Laboratory
 
 > This file is the single source of truth for the project. Read it fully before writing any code.
-> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Section 16 (Rev 9) is built next, before the remaining Phase 9 and 10 work; Phase 11 stays last. Do not start a phase until the previous phase's tests pass.
+> Build in the phases listed in Section 10 and Section 14.10 (Rev 5); Phase 8 also includes Section 15 (Rev 7). Section 16 (Rev 9) is built next, before the remaining Phase 9 and 10 work; Phase 11 stays last. Section 17 (Rev 22) is built after the submission, in the order of 17.11. Do not start a phase until the previous phase's tests pass.
 
 ## Revision history
 
@@ -29,6 +29,8 @@
 | 19 | 2026-12-06 | Final round, task 1: the textbook case (Section 6 item 7) is entered. The source is Borgnakke & Sonntag, *Fundamentals of Thermodynamics*, 10th ed., Example 10.5: the ideal static jet-propulsion cycle (compressor inlet 100 kPa and 288.2 K, r_p 10, T4 1373.2 K, nozzle back to 100 kPa; cp 1.004, k 1.4, no fuel mass). Book states 1-5 are model stations 2-6 (state 1 is also station 0). `TextbookCase` gained optional `expected_P`, `expected_w_c` and `book_states` fields and the `NOT_APPLICABLE` propulsive-efficiency marker, which this example uses because it gives no propulsive efficiency. T3, T5, T6, P5, w_c and V6 agree within 0.13 % (largest P5); the tolerance is 0.5 % because the book carries rounded values from state to state (its T2 = 556.8 K against 556.4 K for k = 1.4) and uses cp = 1.004 against the model's 1.005. No physics changed. The test is no longer skipped, the report is regenerated, and the Validation page opens the comparison by default. |
 | 20 | 2026-12-06 | Final round, task 2: Fly the Engine (Pilot) now scales its air flow with the ambient density, so thrust falls with altitude, as in the Cruise mission and in Free Play with its density option on. It reuses the cycle's existing `scale_mass_flow_with_density` input (`thermo.atmosphere.density_scaled_mass_flow`, m_dot = m_dot_design * rho0/rho_SL with the ambient static density) through `ui.learn.fly_design`; thermo/ is unchanged. The page shows the actual air flow next to the design value, and the "thin air" panel says thrust falls as you climb. Only this page changed: the other Pilot pages and missions keep their engines. This replaces the fixed-flow statement of Rev 17. |
 | 21 | 2026-12-06 | Final round, task 3: the point-to-point drawing of the T-s and P-v diagrams (Section 16.5), frontend only. Causes found in headless Edge on Streamlit 1.67 and 1.44: (a) after a design change the T-s, P-v and through-the-engine axes were blended from the old envelope to the new one over 0.6 s while the pen drew, so the ghost and the new path stretched (11-13 rescales per drawing) and the ghost was clipped; (b) the hollow live dots were blended from the previous payload, so they glided to the new states before the pen reached them; (c) each process had a fifth of the time whatever its length, so on a test stand the zero-length diffuser left the first 0.5 s blank; (d) the drawing lived only in the component frame, so a page or level switch redrew an unchanged cycle from zero; (e) no wait after rapid changes; (f) reduced-motion settings always drew at once. Now (`ui/frontend/live_charts.js`): the axes are fixed when the pen starts to fit the last finished cycle and the new one (kept across throttle changes while both fit), never animated; each process's time share follows its on-screen length (T-s and P-v together), and the pen advances by arc length; the pen starts 250 ms after the last new cycle; the cycle signature is a hash of the path data, and a finished drawing is kept in sessionStorage so an unchanged cycle is not redrawn after a page or level switch; live dots use the unblended playback state and show only while it moves toward the target; an "Animate drawing" toggle beside Replay overrides reduced motion. `tests/test_browser_trace.py` drives every scenario in headless Edge or Chrome and checks the four drawing rules (progress rises steadily to 1, drawn length only grows, axes fixed during a drawing, no complete new cycle before progress 1). |
+| 22 | 2026-12-19 | Added Section 17 after the instructor's review of the submitted app: (a) Build the Engine fixes (Level 1 becomes a shape sorter that cannot be got wrong; in Level 2 the fuel line and the shaft each get one dedicated spot); (b) Test Flight, a 3D flight sandbox that flies an engine the user built, using `run_cycle` performance tables, a sourced illustrative aircraft model and a vendored Three.js. Departures from the request are in 17.9. Sections 13 (item 4) and 15.4 are annotated. The `final-submission` tag does not move. |
+| 23 | 2026-12-19 | Step F0, Build the Engine fixes (17.2). `game/build_engine.py` holds the rule: `spots(level)`, `fits(level, spot, piece)` and `fitting()`, sent to the board as each slot's `accepts` and applied again to what comes back. Level 1: five silhouettes with matching outlines (`ui/pictures.py`, Okabe-Ito colors plus the names), a glide back and a nudge for a wrong spot, an automatic start with the fifth part, always three stars. Level 2: one fuel spot over the combustor slot and one shaft spot on the center line from compressor to turbine, each taking only its own connector. Level 3 is unchanged. The code PDF and its test leave out git-ignored local folders and `vendor/`. |
 
 ---
 
@@ -430,7 +432,7 @@ The instructor runs the app with `streamlit run app.py`, and it is deployed on S
    - No secrets in the repo (`.streamlit/secrets.toml` is git-ignored).
    - The app must not rely on writing files at runtime. Session state lives in `st.session_state` and figures are rendered in memory. Only the offline scripts (`analysis/`, `tools/`) write files, and their `results/` outputs are committed.
    - The README records the Python version used for development, so the same version can be selected on Streamlit Community Cloud.
-4. **Source-code PDF.** `tools/export_code_pdf.py` builds `submission/source_code.pdf`. It contains every source file (all `.py` and `.js` files, `requirements.txt`, `requirements-dev.txt` and `README.md`), each under a file-name heading and with line numbers. The student submits this PDF.
+4. **Source-code PDF.** `tools/export_code_pdf.py` builds `submission/source_code.pdf`. It contains every source file (all `.py` and `.js` files, `requirements.txt`, `requirements-dev.txt` and `README.md`), each under a file-name heading and with line numbers. The student submits this PDF. (Rev 22: third-party code in `vendor/` folders is left out.)
 5. **README.** The README must explain how to run the app locally and must state the Python version. It must also hold placeholders for the live app link and the GitHub repository link.
 6. **Enforcement.** `tests/test_submission.py` checks rules 1 to 5 automatically.
 
@@ -666,7 +668,7 @@ Every number comes from `run_cycle()` or the sourced `realworld/` module; `therm
 ### 15.4 Build the Engine mission (Explorer's first mission) [must]
 
 - A parts tray with shuffled pieces and empty slots along the engine axis. Drag and drop with mouse and touch, plus a tap-to-pick, tap-to-place alternative for phones and keyboard users.
-- **Level 1:** place the five main parts in order, with labels. **Level 2:** pictures only, and also connect the shaft and the fuel line. **Level 3:** add one or two parts that don't belong (silly ones that are clearly not engine parts), and earn stars for finishing quickly.
+- **Level 1:** place the five main parts in order, with labels. **Level 2:** pictures only, and also connect the shaft and the fuel line. **Level 3:** add one or two parts that don't belong (silly ones that are clearly not engine parts), and earn stars for finishing quickly. (Rev 22: 17.2 replaces how Level 1 and the Level 2 connector spots work.)
 - A "Test Run" button. A correct engine starts with a celebration animation and real model numbers. A wrong one shows what goes wrong, with a short kid-friendly explanation for each mistake. Use the actual model wherever it can compute the case: for example, no compressor is r_p = 1, which the model shows gives no thrust. Use correct qualitative explanations where it can't (no turbine: nothing turns the compressor; no shaft: the turbine spins but the compressor doesn't; no fuel: no fire; no nozzle: the gas leaves slowly, so the push is weak; parts out of order: say which part is in the wrong place and why).
 - Stars, not failure: encourage retries, and give a hint after two wrong tries.
 
@@ -814,3 +816,136 @@ Facts about the model that decide how some requests are met:
 ### 16.8 Build order
 
 Section 16 is built after Phase 8, before every remaining should/could item of Sections 14 and 15 and before the remaining Phase 9 and 10 work. Phase 11 (documentation) is last and finishes by the night of 2026-12-03. Cuts are recorded in the revision history when they are decided.
+
+---
+
+## 17. Build the Engine fixes and the Test Flight sandbox (Rev 22)
+
+The instructor's review of the submitted app, as relayed by the student on 2026-12-19. Where this section differs from the request, 17.9 says what changed and why.
+
+### 17.0 Goal
+
+1. **Build the Engine (Explorer):** Level 1 cannot be got wrong, and the Level 2 fuel line and shaft each have one obvious spot.
+2. **Test Flight (new page, all levels):** pick an engine you built, put it on an aircraft and fly it. The handling is arcade-style; the engine performance is real.
+
+### 17.1 Rules
+
+- The rest of the app is approved. No existing feature, page, physics or mission changes except where this section says so. `thermo/` is unchanged.
+- The tag `final-submission` (565f825) never moves.
+- Aircraft aerodynamics are empirical: they live in labeled modules under `realworld/`, apart from the cycle (14.1 rules 3 and 4). Every number is sourced, or is a range or illustrative value labeled as such. Prefer textbooks (Raymer; Anderson), NASA and manufacturers over Wikipedia.
+- One branch per step, merged to main only after the full suite (exit code 0, current and minimum versions) and the headless browser checks on current Streamlit and 1.44.
+- No new Python dependency, no CDN and no npm build step.
+
+### 17.2 Build the Engine fixes [must]
+
+**Level 1, a shape sorter:**
+- Each part has its own silhouette: inlet = funnel, compressor = stepped cone, combustor = rounded can with a flame mark, turbine = fan wheel, nozzle = narrowing cone. Its slot shows the matching outline.
+- Shape is never the only cue: part and slot also share a color and the part's name.
+- A part fits only its own slot. On any other slot it glides back to where it came from, with a friendly nudge ("That shape doesn't fit here, try another spot"). A bounce is never a mistake, never counts as a try and never costs a star.
+- Tap and keyboard: with a part picked up, only the matching slot is highlighted and accepts it.
+- The engine runs by itself when the fifth part is placed. Level 1 always earns three stars.
+
+**Level 2, dedicated connector spots:**
+- The fuel line has one spot, directly above the combustor slot. The shaft has one spot, on the engine centerline, spanning compressor to turbine.
+- Each connector spot accepts only its own connector, and connectors do not go in the row; a wrong drop bounces back as in Level 1.
+- The five main parts can still go in any row slot and are judged at Test Run, so Level 2 still teaches the order.
+
+**Level 3** keeps its current challenge: five possible fuel spots, a middle spot that takes anything, silly pieces, stars for speed.
+
+The fit rules are one pure function in `game/build_engine.py`. Python sends the allowed slots with the payload and checks them again when the arrangement comes back. `check()` still judges every level.
+
+### 17.3 Which engine flies [must]
+
+- **Choices by level:**
+  - Explorer: the engine from Build the Engine once it has been completed, or the standard engine until then.
+  - Pilot: the standard engine or a Budget Engine design.
+  - Engineer: those two, plus the current Free Play setup and any saved Comparison Lab case.
+- **What is taken from a setup:** the design values (air flow, r_p, maximum T4, efficiencies, losses, gas model, blade limit) and the spool time constant. The flight replaces its altitude, speed, hot-day offset, throttle and density option; the page says so.
+- **Shown before takeoff:** static thrust, design air flow, r_p, maximum T4 and its blade limit, and the component efficiencies.
+
+### 17.4 Engine performance in flight [must]
+
+- **Air flow:** m_dot = m_dot_design * spool * rho_02/rho_SL, with rho_02 = P_02/(R*T_02) from `run_cycle`'s own station 2. At V0 = 0 this equals the ambient-density scaling of Fly the Engine (Rev 20); ram compression adds to it at speed. The result is passed to `run_cycle` as `m_dot_a` with `scale_mass_flow_with_density` off, so density is never counted twice.
+- **Table axes:** power level (0-100 %), altitude (0-15 km) and flight speed (0 to Mach 0.85). Power level p = (T4 - T4_idle)/(T4_max - T4_idle) is the throttle in steady running and the spool state during a transient, so the Section 5 lag moves along the same axis.
+- **Table contents:** smooth quantities, not thrust itself: the fuel-air ratio, V6^2 (continued below zero where P5 < P0), T3, P3 and whatever else the T-s diagram needs. The browser rebuilds thrust = m_dot*((1 + f)*V6 - V0), fuel flow = f*m_dot and TSFC. Above 11 km T0 is constant, so every per-kilogram quantity is constant too.
+- **Accuracy:** at random points, for every engine the page can offer, thrust and fuel flow are within 0.5 % of `run_cycle` wherever thrust is at least 10 % of that engine's static thrust; below that, thrust is within 0.5 % of the static thrust. The grid is refined until this holds.
+- **Transients:** the exact solution of the Section 5 lag (`step_T4`), with the engine's own time constant.
+- **Fuel:** burns from the tank at the table's fuel flow. An empty tank is a flameout: no fuel, no thrust, and the spool runs down with the same time constant. The cycle cannot compute an unlit engine, so this is labeled a simplification and windmilling drag is left out.
+- **Warnings** use `run_cycle`'s own flags and the engine's own blade limit.
+- **Limits, stated on the page:** subsonic, no inlet shocks, fixed pressure ratio and efficiencies at every condition, and no compressor map, so no engine stall or surge.
+
+### 17.5 Aircraft and flight model [must]
+
+- **`realworld/aircraft.py`:** one original illustrative jet, sized for this engine class and labeled illustrative. Mass, wing area, aspect ratio, C_D0, Oswald efficiency, C_L,max, lift slope and rolling friction are each a sourced typical value or a value chosen from a sourced range. The user chooses the fuel load and one or two engines.
+- **Point-mass equations:**
+  - Lift: C_L = C_L_alpha*(alpha - alpha_0) up to C_L,max; past the stall angle lift falls and the stall warning shows.
+  - Drag: C_D = C_D0 + k*C_L^2, k = 1/(pi*e*AR).
+  - Along the path: m*dV/dt = T*cos(alpha) - D - W*sin(gamma). Across it: lift, bank angle and weight turn the velocity vector.
+  - Mass falls as fuel burns. The atmosphere is `thermo/atmosphere.py`.
+- **Ground:** rolling friction, brakes, lift-off, touchdown, and hard-landing and crash detection by sink rate, bank and terrain.
+- **Weak engines must be able to fail.** The runway length is fixed and labeled illustrative, so a weak engine with a heavy fuel load on one engine runs out of runway. The tests prove one failing and one succeeding setup.
+- **Speed limit:** the engine table and the drag polar end at Mach 0.85, so a limiter reduces power as the aircraft approaches it. The HUD then says clearly that this is the model's validity limit, so it does not look like a fault. [should] A sourced transonic drag rise.
+- **Two implementations, one set of equations:** `realworld/aircraft.py` is the reference and `ui/frontend/flight_physics.js` is its twin, at a fixed time step with interpolated rendering. The physics file has no drawing code, so the tests can run it alone.
+
+### 17.6 The 3D world [must]
+
+- **Three.js:** one pinned release in `ui/frontend/vendor/three/` with its license file, loaded only by this page. Vendored code is listed in the README and left out of `source_code.pdf` and the source-text checks.
+- **In the browser:** the whole game loop. Python sends the table and settings once, and hears back only when a mission ends, so a Streamlit rerun never resets a flight in progress.
+- **World:** sky and sun, gently rolling procedural terrain around a flat runway, distance fog, and a few landmarks that give a sense of speed.
+- **Aircraft:** an original low-poly jet made of simple shapes, with no real aircraft or brand. One or two engines are shown as chosen, and the exhaust glow scales with thrust.
+- **Cameras:** chase and cockpit.
+- **Keyboard:** pitch, roll, throttle, brakes, camera, pause and reset, with the keys listed on the page. The page must not scroll while flying. [should] Touch controls.
+- **Time speed-up** 1x to 8x, by running more fixed steps per frame: at real speed the default engine needs roughly 10 minutes to reach 11 km.
+- **Speed target:** 60 fps on a typical laptop. Headless checks cannot measure this; the student confirms it on their own machine.
+- **No WebGL:** a clear message instead of a blank frame.
+
+### 17.7 HUD and levels [must]
+
+- **All levels:** speed, altitude, climb rate, heading, throttle, thrust, T4 (red above the blade limit), fuel flow and fuel remaining. Warnings: stall, overtemperature, low fuel, flameout.
+- **Explorer:** simple words, large indicators, and auto-leveling that gently returns the aircraft to level flight when the keys are released. The Explorer reading-level test covers the new text.
+- **Pilot:** real units.
+- **Engineer:** adds TSFC, T3 and a small live T-s diagram of the current operating point.
+
+### 17.8 Missions [must unless marked]
+
+| Mission | Levels | Scored on |
+|---|---|---|
+| Free flight | all | not scored |
+| Climb to 3,000 m | all | reaching the height; time and fuel used |
+| The thin air (climb to 11 km) | Pilot, Engineer | reaching the height; the engine staying within its limits |
+| Cruise to a waypoint | Pilot, Engineer | fuel used, against the best the reference model finds |
+| Land on the runway [should] | all | sink rate, speed and position at touchdown |
+
+- **Debrief:** explains why the engine behaved as it did, with the flight's own numbers, for example "41 kN at sea level but 14 kN at 11 km, because the air is thinner".
+- **Trust:** the browser sends a once-per-second flight log. Python recomputes the debrief's engine numbers with `run_cycle` and does the scoring.
+- **Achievable:** the tests fly each mission in the Python reference with a scripted pilot and pass it, and show that doing nothing does not pass.
+
+### 17.9 Notes and departures from the request
+
+1. **A thrust table cannot meet 0.5 %.** Probed on 2026-12-19: interpolating thrust directly is about 5 % off between altitudes, and up to 70 % off where a weak or high-r_p engine stops making thrust. Interpolating V6^2 and the fuel-air ratio brings the default engine to 0.06 % on a 21 x 12 x 16 grid. Relative error has no meaning where thrust passes through zero, so 17.4 switches to a share of static thrust there.
+2. **Every correct Build the Engine result is the same engine,** because the mission is about order, not design. Explorer therefore flies the standard engine under the child's own achievement. [should] Pick Your Parts designs can also be flown, which gives Explorer engines that really differ.
+3. **Level 1 runs by itself** when complete. With no wrong answer possible, a Test Run button would have nothing to test.
+4. **Level 2's fuel spot shows where the combustor goes,** because it sits above that slot. This is accepted: the request puts clarity first.
+5. **The pressure ratio is fixed in flight.** A real engine's changes with speed and altitude along its compressor map.
+
+### 17.10 Tests
+
+- **Build the Engine:** the fit rule for every part and slot at each level; the nudge never adds a try; Level 1 completes and runs by itself; the Level 2 connector spots; Level 3 unchanged. Browser: drag, touch, tap and keyboard.
+- **Tables:** the 17.4 accuracy at random points; V0 = 0 equals the Fly the Engine scaling.
+- **Flight physics, Python against closed forms:** level flight (lift = weight, thrust = drag at the trim speed), stall speed, and steady climb rate = excess power/weight.
+- **JavaScript against Python:** the same cases within 2 %, run in a headless browser on the physics file alone.
+- **Missions:** achievable and not passed by default, as in 17.8.
+- **Browser, on current Streamlit and 1.44:** frames advance, each control changes the aircraft state, the HUD matches the physics, each warning can be made to appear, a rerun does not reset a flight, the other pages still work at 390 px, and there are no exceptions or JS errors.
+
+### 17.11 Build order
+
+| Step | Content |
+|---|---|
+| F0 | Build the Engine fixes (17.2), merged on their own first |
+| F1 | Engine tables, aircraft and flight model, Python reference, JS twin, tests (17.4, 17.5) |
+| F2 | 3D world, aircraft, cameras, controls (17.6) |
+| F3 | Engine selection, engine coupling, HUD, per-level variants (17.3, 17.7) |
+| F4 | Missions, debriefs, polish (17.8) |
+| Feel | Two or three rounds of the student's feedback on how the flying feels |
+
+After each step: update SPEC, CLAUDE.md and THEORY.md (the new models with sources and limits), save screenshots to `screenshots/flight/`, commit, push, say what to click, and remind the student to reboot the Streamlit Community Cloud app.

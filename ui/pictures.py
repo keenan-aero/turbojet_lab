@@ -3,7 +3,14 @@
 Inline SVG on a 44 x 32 grid, drawn here so the pieces need no image files. The
 parts echo the cutaway: a funnel-shaped intake, stacked compressor blades, a flame,
 a pinwheel, a narrowing nozzle, a rod and a fuel pipe with a drop.
+
+Level 1 is a shape sorter (SPEC 17.2): each part has a bolder silhouette in its own
+color, and its spot shows the same silhouette as an outline. The colors are from the
+Okabe-Ito palette, which stays distinct for color-blind readers; the shape and the name
+always go with the color.
 """
+
+import math
 
 STROKE = "#c3c2b7"
 BLUE = "#7fb2e5"
@@ -44,3 +51,50 @@ PICTURES = {
                   '<circle cx="16" cy="12" r="2.5" fill="#d03b3b"/><circle cx="27" cy="11" r="2.5" fill="#d03b3b"/>'
                   '<circle cx="22" cy="19" r="2.5" fill="#d03b3b"/>', "pizza slice"),
 }
+
+
+# --- Level 1 shape sorter ---------------------------------------------------------------------------
+SHAPE_COLORS = {"inlet": "#56b4e9", "compressor": "#2bb58a", "combustor": "#e8703a", "turbine": "#f0e442",
+                "nozzle": "#cc79a7"}
+DETAIL = "#1a1a19"  # markings on a colored piece
+FAN_BLADES = 8
+FAN_CENTER = (32.0, 24.0)
+FAN_RADII = (21.0, 13.0)  # blade tip and blade root
+
+
+def _fan_path():
+    """Return the outline of a fan wheel: slanted blades around a round middle."""
+    points = []
+    for blade in range(FAN_BLADES):
+        for share, radius in ((0.0, FAN_RADII[1]), (0.18, FAN_RADII[0]), (0.68, FAN_RADII[0]), (0.62, FAN_RADII[1])):
+            angle = 2.0 * math.pi * (blade + share) / FAN_BLADES
+            points.append(f"{FAN_CENTER[0] + radius * math.cos(angle):.1f} {FAN_CENTER[1] + radius * math.sin(angle):.1f}")
+    return "M" + " L".join(points) + " Z"
+
+
+FLAME = "M32 12 C42 20 40 34 32 35 C24 34 22 20 32 12 Z"
+SHAPES = {  # silhouette path and the markings drawn on it, on a 64 x 48 grid
+    "inlet": ("M4 3 L30 16 H60 V32 H30 L4 45 Z", "M38 20 H54 M38 28 H54"),  # a funnel
+    "compressor": ("M4 3 H18 V9 H32 V14 H46 V18 H60 V30 H46 V34 H32 V39 H18 V45 H4 Z",  # a stepped cone
+                   "M18 13 V35 M32 17 V31 M46 20 V28"),
+    "combustor": ("M18 5 H46 A14 14 0 0 1 60 19 V29 A14 14 0 0 1 46 43 H18 A14 14 0 0 1 4 29 V19 A14 14 0 0 1 18 5 Z",
+                  FLAME),  # a rounded can with a flame
+    "turbine": (_fan_path(), "M32 20 A4 4 0 1 0 32 28 A4 4 0 1 0 32 20 Z"),  # a fan wheel
+    "nozzle": ("M6 3 C22 5 40 14 58 18 V30 C40 34 22 43 6 45 Z", "M16 14 V34 M28 17 V31"),  # a narrowing cone
+}
+
+
+def shape(key, outline=False):
+    """Return a part's level 1 silhouette as inline SVG: the colored piece, or its spot's outline."""
+    path, marks = SHAPES[key]
+    color = SHAPE_COLORS[key]
+    if outline:
+        body = (f'<path d="{path}" fill="{color}" fill-opacity="0.12" stroke="{color}" stroke-width="2" '
+                f'stroke-dasharray="4 3" stroke-linejoin="round"/>')
+        if key == "combustor":
+            body += f'<path d="{marks}" fill="none" stroke="{color}" stroke-width="1.5" stroke-dasharray="3 3"/>'
+    else:
+        fill = HOT if key == "combustor" else "none"
+        body = (f'<path d="{path}" fill="{color}" stroke="{color}" stroke-width="2" stroke-linejoin="round"/>'
+                f'<path d="{marks}" fill="{fill}" stroke="{DETAIL}" stroke-width="2" stroke-linecap="round"/>')
+    return f'<svg viewBox="0 0 64 48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">{body}</svg>'
