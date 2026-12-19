@@ -2,7 +2,8 @@
 
 One custom component, declared with streamlit.components.v1.declare_component and
 served from ui/frontend/ (plain HTML and JavaScript, no build step). It draws the
-animated engine, the drag-and-drop boards and the "Read to me" button, and it
+animated engine, the Combustor Lab, the drag-and-drop boards, the "Read to me" button
+and the 3D Test Flight (loaded only on its own page, with the vendored Three.js), and it
 sends clicks back to Python without reloading the page, so the Streamlit session
 and its state survive.
 

@@ -7,6 +7,7 @@
  *  - "slots": drag-and-drop boards (slots.js), for Build the Engine and Station Detective;
  *  - "speak": a "Read to me" button that uses the browser's own speech synthesis.
  *  - "combustor": the Combustor Lab cross-section and its chart (combustor.js).
+ *  - "flight": Test Flight (flight.js), whose scripts and Three.js load only when asked for.
  *
  * The frame stays alive across Streamlit reruns. Each new payload is mounted in
  * place: the previous mount's styles, window listeners and animation loop are
@@ -91,7 +92,25 @@
     root.appendChild(button);
   };
 
+  // Scripts that only one kind needs: loaded the first time that kind is asked for.
+  var LAZY = { flight: ["flight_physics.js", "flight_world.js", "flight.js"] };
+
+  function load(files, done) {
+    if (!files.length) {
+      done();
+      return;
+    }
+    var script = document.createElement("script");
+    script.src = files[0];
+    script.onload = function () { load(files.slice(1), done); };
+    document.body.appendChild(script);
+  }
+
   function mount(kind, payload) {
+    if (LAZY[kind] && !window.TC_MODULES[kind]) {
+      load(LAZY[kind], function () { if (lastKind === kind) mount(kind, JSON.parse(lastRaw)); });
+      return;
+    }
     window.TC_MOUNT += 1;
     teardown();
     var add = window.addEventListener;

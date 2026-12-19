@@ -362,3 +362,11 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Sources:** the research agent misread Anderson's friction table (hard turf is 0.05/0.4, not 0.02); the table was checked against the book's text. Anderson is cited by ISBN, not by a scan's link.
 - **Tests:** `test_flight_table.py`, `test_flight_model.py`, `test_browser_flight.py`.
 - **Drawing checks on a slow machine:** `test_browser_trace.py` failed on main too when the laptop ran on battery in the "Silent" power plan (a Streamlit rerun then takes about 1.5 s). Its recorder now waits for the drawing to finish instead of a fixed time; the assertions are unchanged. 1247 tests pass on both versions.
+
+### Step F2: Test Flight world (2026-12-19, branch `flight-world`; SPEC Rev 25; paused here for the user's check)
+- **Built:** `ui/flight.py` (payload; tables cached), `ui/pages/test_flight.py` (all levels; standard engine, 1 or 2 engines, fuel load), `content/<level>/test_flight.md` ("ui." sections go to the 3D view), `ui/frontend/flight_world.js` (scene, aircraft, cameras) and `ui/frontend/flight.js` (loop, keys, touch, cards, messages). `host.js` loads the three flight scripts only for the kind "flight".
+- **Three.js r170** is in `ui/frontend/vendor/three/`. It is fetched as text and imported from a Blob, because Windows may serve .js with a type that browsers refuse for modules. `.gitattributes` keeps its bytes; `test_flight_page.py` pins the hashes. It is excluded from the code PDF and the ASCII check.
+- **Flights and reruns:** the payload's `id` (engine, engines, fuel, level) decides whether a flight restarts; anything else is rebuilt around the same flight (`TC_KEEP.flight`). Leaving the page ends the flight.
+- **For checks:** `window.__flight` {game, state, read(), notes(), info(), advance(seconds)}. Headless 3D is software-rendered at about 5-10 fps, so frame rate can only be judged on a real screen.
+- **Tests:** `test_flight_page.py` and `test_browser_flight_page.py` (keys, readout against the physics, messages, rerun, phone). Run the latter in groups with `-k` in parallel; each group takes about 40 s (over a minute inside the full suite). 1277 tests pass on both versions.
+- **Next, only after the user's feedback:** F3 (engine picker, HUD), then pause again.

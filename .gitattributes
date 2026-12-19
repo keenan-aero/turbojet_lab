@@ -1,0 +1,2 @@
+# Third-party files keep their exact bytes (tests/test_flight_page.py checks the hash)
+ui/frontend/vendor/** -text

@@ -27,6 +27,9 @@ Live mass, energy and second-law checks against analytical results.
 ## footer
 The sidebar also lists every page, and the Glossary defines every term.
 
+## card.test_flight
+Fly the engine on an illustrative jet in 3D: run_cycle performance at every altitude and speed, with sourced aerodynamics.
+
 ## card.failures
 Seven failure modes at full depth: causes, signatures in the data, prevention, and the blade creep-life rule.
 

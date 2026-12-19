@@ -33,6 +33,12 @@ Every term in plain language, with the engineer's version one click away.
 ## more
 Coming next at this level: "Why?" explanations for every result and an introduction to the [[Brayton cycle]].
 
+## card.test_flight.title
+Test Flight
+
+## card.test_flight.text
+Fly the engine on an aircraft in 3D, and feel the [[thrust]] fall as the air gets thinner.
+
 ## card.failures.title
 Failure Modes
 
