@@ -86,16 +86,16 @@ def render_choice(level, words):
     return Engine(source, base, tau)
 
 
-def render_load(words):
-    """Draw the engine count and the fuel load; return (engines, fuel [kg])."""
+def render_load(words, one_engine=False):
+    """Draw the engine count and the fuel load; return (engines, fuel [kg]). one_engine: the mission allows only one."""
     left, right = st.columns(2)
     engines = left.radio(words["engines.label"], aircraft.ENGINE_CHOICES, horizontal=True, key="flight_engines",
-                         format_func=lambda count: words[f"engines.{count}"], help=words["engines.help"])
+                         format_func=lambda count: words[f"engines.{count}"], help=words["engines.help"], disabled=one_engine)
     load = right.radio(words["fuel.label"], list(FUEL_SHARES), index=1, horizontal=True, key="flight_fuel",
                        format_func=lambda name: content.fill(words[f"fuel.{name}"], {
                            "kg": f"{FUEL_SHARES[name] * aircraft.JET.fuel_max:,.0f}"}),
                        help=words["fuel.help"])
-    return engines, FUEL_SHARES[load] * aircraft.JET.fuel_max
+    return 1 if one_engine else engines, FUEL_SHARES[load] * aircraft.JET.fuel_max
 
 
 def spec_values(design, table, level):

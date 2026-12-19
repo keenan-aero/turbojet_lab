@@ -6,7 +6,8 @@ illustrative jet with arcade handling (realworld/aircraft.py).
 
 import streamlit as st
 
-from ui import content, flight, flight_engines, levels
+from game.flight_missions import LANDING
+from ui import content, flight, flight_engines, flight_missions, levels
 
 LEVEL = levels.current() or levels.ENGINEER
 
@@ -15,8 +16,9 @@ st.title(words["title"])
 st.markdown(content.render(words["intro"], LEVEL), unsafe_allow_html=True)
 
 with st.container():  # one fixed place above the 3D view, so changes here never make Streamlit replace its frame
+    mission = flight_missions.render_choice(LEVEL)
     engine = flight_engines.render_choice(LEVEL, words)
-    engines, fuel = flight_engines.render_load(words)
+    engines, fuel = flight_engines.render_load(words, one_engine=mission == LANDING)
     with st.spinner(words["loading"]):
         table = flight.engine_table(engine.design, engine.tau)
         check = flight.takeoff(engine.design, engine.tau, engines, fuel)
@@ -28,7 +30,12 @@ with st.container():  # one fixed place above the 3D view, so changes here never
         st.warning(text, icon=":material/warning:")
     else:
         st.caption(text)
-flight.show(flight.flight_payload(engine.design, engine.tau, engines, fuel, LEVEL, notice=text if kind == "fails" else ""))
+payload = flight.flight_payload(engine.design, engine.tau, engines, fuel, LEVEL, notice=text if kind == "fails" else "",
+                                mission=flight_missions.payload(mission, fuel))
+flight.show(payload, on_event=flight_missions.on_event)
+with st.spinner(words["loading"]):
+    flight_missions.judge_pending(LEVEL, mission, payload["id"], flight_missions.flown(table, engines))
+flight_missions.render_debrief(LEVEL, payload["id"])
 
 with st.expander(words["limits.title"]):
     st.markdown(content.render(words["limits"], LEVEL), unsafe_allow_html=True)

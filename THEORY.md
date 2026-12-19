@@ -441,3 +441,17 @@ Before the flight, Python flies one full-throttle takeoff with the same equation
 - **No static thrust:** the turbine takes so much from the gas to drive the compressor that P5 <= P0.
 
 An empty tank is a flameout: no fuel, no thrust, and the power level decays with the spool time constant. Windmilling drag is left out, so the glide is slightly optimistic.
+
+### 13.4 Missions and their debriefs (`game/flight_missions.py`, `game/flight_pilots.py`)
+
+**Who computes what.** The browser flies and sends one row a second: position, speed, path angle, power, fuel and the exact touchdown. Python decides from that log whether the goal was met and computes every engine number in the debrief again with `run_cycle`. The time speed-up runs more of the same fixed steps per frame, so it changes nothing in the result.
+
+**The reference flights.** A scripted pilot flies the same equations with the same engine and load at several steady speeds, and the flight that burns least is the "best". It is the best of those flights, not a proven optimum.
+
+**Why thrust falls in the climb.** F = m_dot * (specific thrust), and m_dot follows the density at the compressor face. With the default engine at full throttle, thrust goes from 40.8 kN at rest at sea level to about 13.7 kN at 11 km and 190 m/s, where the density is 30 % of the sea-level value. The step at the start of the debrief's chart is ram drag: the engine loses m_dot*V0 while the aircraft speeds up on the runway.
+
+**Why there is a best climb speed.** The climb rate is (T - D)*V/W. Too slow, and V is small; too fast, and parasite drag (proportional to V^2) eats T - D.
+
+**Why there is a best cruise speed.** The fuel per distance in level flight is TSFC*D/V. Induced drag dominates at low speed and parasite drag at high speed. Extra kinetic energy also costs fuel, about TSFC*(m*(V^2 - V_best^2)/2)/V, so the debrief of a fast cruise states that part separately. It is an estimate: the two parts explain most of the extra fuel, not exactly all of it.
+
+**Why landing is hard.** At idle (T4 = 700 K) the engine still makes thrust. A path steeper than (D - T_idle)/W speeds the aircraft up, and the braking distance grows with V^2.

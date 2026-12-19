@@ -19,7 +19,8 @@ DEV_SIDE_DIRECTORIES = ["tools", "tests"]
 NO_WRITE_FILES = ["app.py"]
 NO_WRITE_DIRECTORIES = ["thermo", "ui", "game", "realworld"]
 
-LOCAL_MODULES = {"app", "thermo", "ui", "game", "analysis", "realworld", "tools", "tests", "helpers", "browser"}
+LOCAL_MODULES = {"app", "thermo", "ui", "game", "analysis", "realworld", "tools", "tests", "helpers", "browser",
+                 "test_browser_flight_page"}
 DEV_ONLY_PACKAGES = {"pytest", "reportlab", "pypdf"}
 # Import name -> pip distribution name, for packages whose names differ.
 DISTRIBUTION_NAMES = {"PIL": "pillow", "yaml": "pyyaml"}
@@ -195,7 +196,7 @@ def test_local_imports_match_file_name_case():
     """Linux file names are case-sensitive, so a case mismatch would only fail there."""
     for path in python_files(["app.py"], APP_SIDE_DIRECTORIES + DEV_SIDE_DIRECTORIES):
         for module in imported_modules(path):
-            if module.split(".")[0] in LOCAL_MODULES - {"helpers", "browser"}:  # tests/helpers.py, tests/browser.py
+            if module.split(".")[0] in LOCAL_MODULES - {"helpers", "browser", "test_browser_flight_page"}:  # files in tests/
                 assert module_exists_with_exact_case(module), f"{path.name}: import {module}"
 
 

@@ -50,7 +50,7 @@ Space or B | wheel brakes
 C | cockpit or chase view
 T | time speed, 1x to 8x
 P | pause
-R | back to the runway
+R | start again
 
 ## touch
 Round pad up / down | nose up / nose down
@@ -104,7 +104,7 @@ Back to the runway
 Pause
 
 ## ui.reset
-Back to runway
+Start again
 
 ## ui.cockpit
 Cockpit view
@@ -270,3 +270,42 @@ s
 
 ## ui.diagram_out
 Engine out
+
+## ui.end
+End flight
+
+## ui.goal_height
+{left} m to go
+
+## ui.goal_waypoint
+Waypoint {km} km
+
+## ui.goal_left
+turn left {deg}°
+
+## ui.goal_right
+turn right {deg}°
+
+## ui.goal_land
+Runway {km} km ahead
+
+## ui.goal_down
+Brake and stop
+
+## ui.reached.title
+Goal reached
+
+## ui.ended.title
+Flight ended
+
+## ui.reached.text
+Your debrief is below this view.
+
+## ui.ended.text
+Your debrief is below this view.
+
+## ui.reached.button
+Fly it again
+
+## ui.ended.button
+Fly it again

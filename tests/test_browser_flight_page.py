@@ -175,7 +175,7 @@ def test_an_aircraft_that_cannot_take_off_says_so_before_and_during_the_roll(pag
         page.click_text('[data-testid="stRadio"] label', text)
         page.settle(0.3)
     view.until("game.cover === 'start' && s.fuel > 4000", 60)
-    assert "can't take off" in view.js(f"({FRAME}).document.querySelector('.card').innerText")
+    page.until(f"({FRAME}).document.querySelector('.card').innerText.indexOf(\"can't take off\") >= 0", 60)
     assert view.js(f"({FRAME}).frameElement.offsetHeight") > 400  # the frame keeps its height when the engine changes
     view.start()
     view.put(10.0, throttle=1.0)

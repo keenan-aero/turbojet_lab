@@ -44,10 +44,11 @@ def texts(app):
 def test_each_level_has_its_own_mission_select_screen():
     explorer = open_missions("explorer", "ui/pages/explorer_missions.py")
     assert [h.value for h in explorer.subheader] == ["Build the Engine", "Follow the Air", "First Flight",
-                                                   "Don't Melt It", "Pick Your Parts", "Fuel for the Trip"]
+                                                   "Don't Melt It", "Pick Your Parts", "Fuel for the Trip",
+                                                   "Test Flight missions"]  # SPEC 17.8
     pilot = open_missions("pilot", "ui/pages/pilot_missions.py")
     assert [h.value for h in pilot.subheader] == ["Takeoff", "Hot Day", "Cruise", "Station Detective",
-                                                "What Went Wrong?", "Budget Engine"]
+                                                "What Went Wrong?", "Budget Engine", "Test Flight missions"]
 
 
 def test_follow_the_air_with_the_part_buttons_earns_stars():
