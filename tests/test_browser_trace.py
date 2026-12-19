@@ -1,9 +1,8 @@
 """Browser checks of the point-to-point T-s and P-v drawing (SPEC 16.5; final round, Rev 21).
 
 The app runs under `streamlit run` and is driven in headless Edge or Chrome over the
-DevTools protocol, through the small standard-library websocket client below (no extra
-package). A sampler inside the engine frame copies window.__charts every 30 ms. For every drawing
-("run") a scenario starts, the checks are:
+DevTools protocol (tests/browser.py). A sampler inside the engine frame copies
+window.__charts every 30 ms. For every drawing ("run") a scenario starts, the checks are:
   - progress rises steadily from 0 to 1 (a run cut short by a newer change only rises);
   - the drawn path length only increases, on T-s, P-v and the through-the-engine lanes;
   - the axes do not change during the drawing;
@@ -11,31 +10,16 @@ package). A sampler inside the engine frame copies window.__charts every 30 ms. 
 Scenarios: a single change, rapid changes, a change mid-drawing, a change during a
 spool-up, a rerun with the same cycle, a page switch and back, a level switch, Replay
 drawing, and reduced motion with the "Animate drawing" toggle.
-
-Skipped when no Chromium-based browser is found or TC_SKIP_BROWSER is set. Set
-TC_BROWSER to a browser executable to choose one.
 """
 
-import base64
 import json
-import os
 import re
-import shutil
-import socket
-import struct
-import subprocess
-import sys
 import time
-import urllib.parse
-import urllib.request
-from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parent.parent
-APP = REPO / "app.py"
-SERVER_TIMEOUT = 90  # s, for the app to answer its health check
-CALL_TIMEOUT = 60  # s, for one DevTools call
+from browser import Page, open_app
+
 SAMPLE_MS = 30  # ms between sampler copies
 DEBOUNCE_MS = 250  # ms, a drawing starts no sooner than this after the newest target arrives
 FIRST_PROGRESS_MAX = 0.3  # -, a drawing seen from its start begins near 0
@@ -62,160 +46,10 @@ SAMPLER = """(() => {
   w.__tclog.length = 0;
   return true;
 })()""" % (FRAME, SAMPLE_MS)
-IDLE = ("(() => { const s = document.querySelector('[data-testid=\"stStatusWidget\"]');"
-        " return !(s && /Running|Stop/.test(s.innerText)); })()")
-KEY_CODES = {"ArrowRight": 39, "ArrowLeft": 37, "PageDown": 34, "PageUp": 33}
 
 
-def find_browser():
-    """Return a Chromium-based browser executable, or None."""
-    chosen = os.environ.get("TC_BROWSER")
-    if chosen:
-        return chosen if Path(chosen).exists() else None
-    for name in ("msedge", "microsoft-edge", "microsoft-edge-stable", "google-chrome", "chromium", "chromium-browser", "chrome"):
-        found = shutil.which(name)
-        if found:
-            return found
-    for variable, parts in (("PROGRAMFILES(X86)", ("Microsoft", "Edge", "Application", "msedge.exe")),
-                            ("PROGRAMFILES", ("Microsoft", "Edge", "Application", "msedge.exe")),
-                            ("PROGRAMFILES", ("Google", "Chrome", "Application", "chrome.exe")),
-                            ("LOCALAPPDATA", ("Google", "Chrome", "Application", "chrome.exe"))):
-        base = os.environ.get(variable)
-        if base and Path(base, *parts).exists():
-            return str(Path(base, *parts))
-    return None
-
-
-def free_port():
-    """Return a TCP port that is free right now."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
-def wait_for(url, timeout):
-    """Poll a URL until it answers; return its body."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=2) as response:
-                return response.read()
-        except OSError:
-            time.sleep(0.25)
-    raise RuntimeError(f"no answer from {url}")
-
-
-class WebSocket:
-    """A minimal RFC 6455 client (text frames, client-side masking), enough for DevTools."""
-
-    def __init__(self, url):
-        parts = urllib.parse.urlsplit(url)
-        self.sock = socket.create_connection((parts.hostname, parts.port), timeout=CALL_TIMEOUT)
-        key = base64.b64encode(os.urandom(16)).decode("ascii")
-        request = (f"GET {parts.path} HTTP/1.1\r\nHost: {parts.hostname}:{parts.port}\r\nUpgrade: websocket\r\n"
-                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
-        self.sock.sendall(request.encode("ascii"))
-        response = b""
-        while b"\r\n\r\n" not in response:
-            chunk = self.sock.recv(4096)
-            if not chunk:
-                raise RuntimeError("websocket handshake failed")
-            response += chunk
-        head, self.buffer = response.split(b"\r\n\r\n", 1)
-        if b" 101 " not in head.split(b"\r\n")[0]:
-            raise RuntimeError(head.decode("latin-1"))
-
-    def _read(self, count):
-        while len(self.buffer) < count:
-            chunk = self.sock.recv(1 << 16)
-            if not chunk:
-                raise RuntimeError("DevTools connection closed")
-            self.buffer += chunk
-        data, self.buffer = self.buffer[:count], self.buffer[count:]
-        return data
-
-    def send(self, text):
-        payload = text.encode("utf-8")
-        header = bytes([0x81])  # final frame, text
-        if len(payload) < 126:
-            header += bytes([0x80 | len(payload)])
-        elif len(payload) < 1 << 16:
-            header += bytes([0x80 | 126]) + struct.pack(">H", len(payload))
-        else:
-            header += bytes([0x80 | 127]) + struct.pack(">Q", len(payload))
-        mask = os.urandom(4)
-        self.sock.sendall(header + mask + bytes(byte ^ mask[i % 4] for i, byte in enumerate(payload)))
-
-    def receive(self):
-        message = b""
-        while True:
-            first, second = self._read(2)
-            length = second & 0x7F
-            if length == 126:
-                length = struct.unpack(">H", self._read(2))[0]
-            elif length == 127:
-                length = struct.unpack(">Q", self._read(8))[0]
-            data = self._read(length)
-            opcode = first & 0x0F
-            if opcode == 0x8:
-                raise RuntimeError("DevTools connection closed")
-            if opcode in (0x9, 0xA):  # ping / pong: not used by DevTools
-                continue
-            message += data
-            if first & 0x80:
-                return message.decode("utf-8")
-
-    def close(self):
-        self.sock.close()
-
-
-class DevTools:
-    """A minimal synchronous DevTools-protocol client for one page."""
-
-    def __init__(self, websocket_url):
-        self.connection = WebSocket(websocket_url)
-        self.counter = 0
-        self.errors = []
-
-    def call(self, method, **params):
-        self.counter += 1
-        number = self.counter
-        self.connection.send(json.dumps({"id": number, "method": method, "params": params}))
-        while True:
-            message = json.loads(self.connection.receive())
-            if message.get("method") == "Runtime.exceptionThrown":
-                details = message["params"]["exceptionDetails"]
-                self.errors.append(str(details.get("exception", {}).get("description") or details.get("text"))[:300])
-            elif message.get("method") == "Runtime.consoleAPICalled" and message["params"]["type"] == "error":
-                self.errors.append(str([arg.get("value", arg.get("description")) for arg in message["params"]["args"]])[:300])
-            if message.get("id") == number:
-                if "error" in message:
-                    raise RuntimeError(f"{method}: {message['error']}")
-                return message.get("result", {})
-
-    def js(self, expression):
-        result = self.call("Runtime.evaluate", expression=expression, returnByValue=True)
-        if "exceptionDetails" in result:
-            raise RuntimeError(f"page script failed: {result['exceptionDetails'].get('text')} in {expression[:120]}")
-        return result["result"].get("value")
-
-    def close(self):
-        self.connection.close()
-
-
-class Bench:
-    """The running app in one browser page, with the scenario steps."""
-
-    def __init__(self, tools, base):
-        self.tools = tools
-        self.base = base
-
-    def settle(self, extra=0.8):
-        time.sleep(0.4)
-        deadline = time.time() + 60
-        while time.time() < deadline and not self.tools.js(IDLE):
-            time.sleep(0.15)
-        time.sleep(extra)
+class Bench(Page):
+    """The running app in one browser page, with the scenario steps of the drawing checks."""
 
     def goto(self, path):
         self.tools.call("Page.navigate", url=self.base + path)
@@ -229,36 +63,9 @@ class Bench:
             time.sleep(0.2)
         self.settle()
 
-    def click(self, selector):
-        assert self.tools.js(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); if (!e) return false; e.click(); return true; }})()"), selector
-
-    def click_text(self, selector, text):
-        script = ("(() => { const e = Array.from(document.querySelectorAll(%s)).find(x => x.innerText.trim().indexOf(%s) >= 0);"
-                  " if (!e) return false; e.click(); return true; })()") % (json.dumps(selector), json.dumps(text))
-        assert self.tools.js(script), (selector, text)
-
-    def toggle(self, text):
-        """Flip the toggle or checkbox whose label contains `text` (through its input)."""
-        script = ("(() => { const l = Array.from(document.querySelectorAll('label')).find(x => x.innerText.indexOf(%s) >= 0);"
-                  " const i = l && l.querySelector('input'); if (!i) return false; i.click(); return true; })()") % json.dumps(text)
-        assert self.tools.js(script), text
-
     def frame_click(self, selector):
         assert self.tools.js(f"(() => {{ const w = {FRAME}; const b = w && w.document.querySelector({json.dumps(selector)});"
                              " if (!b) return false; b.click(); return true; })()"), selector
-
-    def press(self, label, key, times=1, gap=0.0):
-        """Focus the slider whose label contains `label` and press a key."""
-        focus = ("(() => { const s = Array.from(document.querySelectorAll('[data-testid=\"stSlider\"]'))"
-                 ".find(e => e.innerText.indexOf(%s) >= 0); if (!s) return false;"
-                 " const h = s.querySelector('input[type=\"range\"]') || s.querySelector('[role=\"slider\"]');"
-                 " h.focus(); return true; })()") % json.dumps(label)
-        assert self.tools.js(focus), label
-        for count in range(times):
-            for kind in ("keyDown", "keyUp"):
-                self.tools.call("Input.dispatchKeyEvent", type=kind, key=key, code=key, windowsVirtualKeyCode=KEY_CODES[key])
-            if gap and count < times - 1:
-                time.sleep(gap)
 
     def trace(self):
         return self.tools.js(f"(() => {{ const w = {FRAME}; return w && w.__charts.trace ? JSON.parse(JSON.stringify(w.__charts.trace)) : null; }})()")
@@ -272,46 +79,15 @@ class Bench:
         assert frames, "no frames recorded"
         return frames
 
-    def exceptions(self):
-        return self.tools.js("document.querySelectorAll('[data-testid=\"stException\"]').length")
-
 
 @pytest.fixture(scope="module")
-def bench(tmp_path_factory):
-    if os.environ.get("TC_SKIP_BROWSER"):
-        pytest.skip("TC_SKIP_BROWSER is set")
-    browser = find_browser()
-    if not browser:
-        pytest.skip("no Chromium-based browser found (set TC_BROWSER)")
-    port, debug_port = free_port(), free_port()
-    server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(APP), "--server.port", str(port),
-                               "--server.headless", "true", "--browser.gatherUsageStats", "false"],
-                              cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    profile = tmp_path_factory.mktemp("browser-profile")
-    window = None
-    tools = None
-    try:
-        wait_for(f"http://127.0.0.1:{port}/_stcore/health", SERVER_TIMEOUT)
-        window = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}",
-                                   f"--remote-debugging-port={debug_port}", "--window-size=1500,2400", "about:blank"],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        targets = json.loads(wait_for(f"http://127.0.0.1:{debug_port}/json", SERVER_TIMEOUT))
-        page = next(target for target in targets if target["type"] == "page")
-        tools = DevTools(page["webSocketDebuggerUrl"])
-        tools.call("Page.enable")
-        tools.call("Runtime.enable")
-        app = Bench(tools, f"http://127.0.0.1:{port}")
+def bench():
+    with open_app() as page:
+        app = Bench(page.tools, page.base)
         app.goto("/free_play?level=engineer")
         app.click(".st-key-btn_start button")
         app.settle(3.5)  # the first drawing finishes
         yield app
-    finally:
-        if tools:
-            tools.close()
-        if window:
-            window.terminate()
-        server.terminate()
-        server.wait(timeout=30)
 
 
 # --- Checks on the recorded frames -------------------------------------------------------------------------------

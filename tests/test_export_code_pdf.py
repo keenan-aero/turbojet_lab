@@ -1,6 +1,7 @@
 """Tests for tools/export_code_pdf.py, the submission PDF builder (SPEC 13.4)."""
 
 import re
+import subprocess
 
 import pytest
 from pypdf import PdfReader
@@ -17,13 +18,24 @@ def built_pdf(tmp_path_factory):
     return output, documents, PdfReader(str(output))
 
 
+def git_ignored(names):
+    """Return the names git ignores (none if git is unavailable)."""
+    try:
+        done = subprocess.run(["git", "-C", str(REPO_ROOT), "check-ignore", "--stdin"], input="\n".join(names),
+                              capture_output=True, text=True)
+    except OSError:
+        return set()
+    return set(done.stdout.splitlines())
+
+
 def test_collects_every_python_file_requirements_and_readme():
     collected = exporter.collect_source_files()
     expected_python = {
         path.relative_to(REPO_ROOT).as_posix()
         for path in REPO_ROOT.rglob("*.py")
-        if not {".venv", "__pycache__", ".git"} & set(path.parts)
+        if not exporter.EXCLUDED_DIRECTORIES & set(path.relative_to(REPO_ROOT).parts)
     }
+    expected_python -= git_ignored(expected_python)
     assert expected_python <= set(collected)
     for name in ("README.md", "requirements.txt", "requirements-dev.txt", "app.py", "ui/frontend/engine_diagram.js",
                  "ui/frontend/index.html"):
@@ -38,6 +50,13 @@ def test_excludes_non_source_files():
         assert not name.startswith((".venv/", "results/", "submission/"))
     assert "SPEC.md" not in collected
     assert "CLAUDE.md" not in collected
+
+
+def test_local_and_third_party_folders_stay_out_with_or_without_git(monkeypatch):
+    for name in ("deliverables/build_report.py", "ui/frontend/vendor/three/three.js", "submission/x.py"):
+        assert not exporter.is_source_file(name)
+    monkeypatch.setattr(exporter, "_git_listed_files", lambda root: None)
+    assert not [name for name in exporter.collect_source_files() if name.startswith("deliverables/")]
 
 
 def test_files_are_in_reading_order():

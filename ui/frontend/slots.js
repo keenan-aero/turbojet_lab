@@ -8,6 +8,9 @@
  *  - drag a piece with the mouse or a finger (Pointer Events) onto a spot;
  *  - tap (or click) a piece, then tap a spot;
  *  - keyboard: Tab to a piece, Enter, Tab to a spot, Enter.
+ * A spot takes only the pieces it "accepts". Any other piece glides back to where it came
+ * from with a friendly nudge, and nothing is sent to Python (SPEC 17.2). With "auto" the
+ * board has no action button: it sends its arrangement when the last spot is filled.
  * A spot that already holds a piece swaps it back to the tray. Tapping a filled spot
  * picks its piece up again; tapping the tray puts a picked-up piece back.
  *
@@ -27,6 +30,9 @@ window.TC_MODULES.slots = function (P) {
   var DRAG_START_PX = 6; // pointer travel before a press becomes a drag
   var CELEBRATE_MS = 1800;
   var STAR_COUNT = 14;
+  var GLIDE_MS = 260; // a piece that does not fit glides back
+  var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var nudges = 0;
   var boards = KEEP.boards || (KEEP.boards = {});
   var state = boards[P.board];
   if (!state || state.round !== P.round) {
@@ -53,6 +59,28 @@ window.TC_MODULES.slots = function (P) {
     ".row .slot { min-height: 92px; }",
     ".axis { display: flex; margin-top: 6px; }",
     ".axis .slot { flex: 1; min-height: 48px; }",
+    // Level 2: the fuel spot sits over its own column; the shaft spot lies on the center line.
+    ".dedicated .ports { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 0; }",
+    ".dedicated .ports .slot { position: relative; border-color: " + C.warning + "; margin-bottom: 14px; }",
+    ".dedicated .ports .slot::after { content: ''; position: absolute; left: 50%; top: 100%; height: 14px;",
+    "  border-left: 3px solid " + C.warning + "; }",
+    ".dedicated .axis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 0;",
+    "  padding-top: 14px; position: relative; }",
+    ".dedicated .axis::before { content: ''; position: absolute; left: -4px; right: -4px; top: calc(50% + 7px); height: 2px;",
+    "  background: repeating-linear-gradient(90deg, " + C.ink_muted + " 0 14px, transparent 14px 18px, " + C.ink_muted
+      + " 18px 21px, transparent 21px 25px); }",
+    ".dedicated .axis .slot { grid-column: 2 / span 3; position: relative; background: " + C.page + "; }",
+    ".dedicated .axis .slot::before, .dedicated .axis .slot::after { content: ''; position: absolute; bottom: 100%;",
+    "  height: 14px; border-left: 3px solid " + C.ink_muted + "; }",
+    ".dedicated .axis .slot::before { left: 16.6%; }",
+    ".dedicated .axis .slot::after { right: 16.6%; }",
+    // Level 1: silhouettes.
+    ".slot.shaped { min-height: 112px; color: " + C.ink_secondary + "; }",
+    ".slot.shaped svg, .slot.shaped .piece svg { width: 100%; max-width: 84px; height: 62px; pointer-events: none; }",
+    ".piece.shaped svg { width: 76px; height: 57px; }",
+    "@media (max-width: 480px) { .engine { padding: 8px 6px 10px; } .ports, .row { gap: 4px; }",
+    "  .slot.shaped { padding: 4px 1px; justify-content: flex-start; font-size: 10px; } .slot.shaped .piece { font-size: 10px; } }",
+    ".slot span { overflow-wrap: anywhere; text-align: center; line-height: 1.15; }",
     ".slot { flex: 1 1 0; min-width: 0; border: 2px dashed " + C.ink_muted + "; border-radius: 10px; background: transparent;",
     "  color: " + C.ink_muted + "; font: 12px " + C.font + "; cursor: pointer; padding: 4px; display: flex;",
     "  flex-direction: column; align-items: center; justify-content: center; gap: 2px; transition: border-color 0.2s, background 0.2s; }",
@@ -85,6 +113,7 @@ window.TC_MODULES.slots = function (P) {
     ".action { min-height: 48px; padding: 8px 22px; border-radius: 10px; cursor: pointer; font: 700 16px " + C.font + ";",
     "  border: 1px solid " + C.axis + "; background: " + C.surface_raised + "; color: " + C.ink_primary + "; }",
     ".action.primary { background: " + C.series[1] + "; border-color: " + C.series[1] + "; color: #ffffff; }",
+    ".status.nudge { font-size: 15px; font-weight: 600; color: " + C.warning + "; }",
     ".status { font-size: 13px; color: " + C.ink_secondary + "; min-height: 18px; margin-top: 6px; }",
     ".stars { position: absolute; left: 50%; top: 40%; pointer-events: none; }",
     ".stars span { position: absolute; font-size: 26px; color: " + C.warning + "; opacity: 0;",
@@ -120,6 +149,10 @@ window.TC_MODULES.slots = function (P) {
     if (piece.icon) button.insertAdjacentHTML("beforeend", piece.icon);
     if (piece.show_label || !piece.icon) button.appendChild(el("span", "label", piece.label));
     button.title = piece.show_label ? "" : piece.name;
+    if (piece.color) {
+      button.classList.add("shaped");
+      button.style.borderColor = piece.color;
+    }
     bindPiece(button, piece.id);
     return button;
   }
@@ -143,6 +176,11 @@ window.TC_MODULES.slots = function (P) {
     button.setAttribute("role", "button");
     button.tabIndex = 0;
     button.setAttribute("data-slot", slot.id);
+    if (slot.column) button.style.gridColumn = String(slot.column);
+    if (slot.outline) {
+      button.classList.add("shaped");
+      button.style.borderColor = slot.color;
+    }
     button.addEventListener("keydown", function (event) {
       if (event.target !== button || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
@@ -154,6 +192,7 @@ window.TC_MODULES.slots = function (P) {
       button.appendChild(pieceButton(pieces[pieceId]));
       button.setAttribute("aria-label", slot.label + ": " + pieces[pieceId].name);
     } else {
+      if (slot.outline) button.insertAdjacentHTML("beforeend", slot.outline);
       button.appendChild(el("span", "", slot.hint || slot.label));
       button.setAttribute("aria-label", slot.label + ": " + W.empty);
     }
@@ -171,7 +210,7 @@ window.TC_MODULES.slots = function (P) {
     board.innerHTML = "";
     if (P.caption) board.appendChild(el("div", "caption", P.caption));
     if (P.layout === "engine") {
-      var engine = el("div", "engine");
+      var engine = el("div", P.dedicated ? "engine dedicated" : "engine");
       if (P.result && P.result.state === "correct") engine.classList.add("lit");
       var groups = { ports: [], row: [], axis: [] };
       P.slots.forEach(function (slot) { groups[slot.group].push(slot); });
@@ -211,11 +250,7 @@ window.TC_MODULES.slots = function (P) {
     var actions = el("div", "actions");
     var run = el("button", "action primary", W.action);
     run.type = "button";
-    run.addEventListener("click", function () {
-      state.selected = null;
-      window.TCHost.send({ event: P.action, board: P.board, round: P.round, placed: state.placed,
-        elapsed: (Date.now() - state.started) / 1000 });
-    });
+    run.addEventListener("click", submit);
     var reset = el("button", "action", W.reset);
     reset.type = "button";
     reset.addEventListener("click", function () {
@@ -224,16 +259,31 @@ window.TC_MODULES.slots = function (P) {
       marks = {};
       render();
     });
-    actions.appendChild(run);
+    if (!P.auto) actions.appendChild(run);
     actions.appendChild(reset);
     board.appendChild(actions);
     board.appendChild(status);
-    window.__slots = { board: P.board, round: P.round, placed: state.placed, selected: state.selected };
+    window.__slots = { board: P.board, round: P.round, placed: state.placed, selected: state.selected,
+      nudges: nudges };
+  }
+
+  function submit() {
+    state.selected = null;
+    window.TCHost.send({ event: P.action, board: P.board, round: P.round, placed: state.placed,
+      elapsed: (Date.now() - state.started) / 1000 });
   }
 
   // --- Tap and keyboard --------------------------------------------------------------------------------
-  function say(text) {
+  function say(text, isNudge) {
     status.textContent = text || "";
+    status.className = isNudge ? "status nudge" : "status";
+  }
+
+  // A piece on a spot that does not take it: a friendly word, never a mistake.
+  function nudge() {
+    nudges += 1;
+    if (window.__slots) window.__slots.nudges = nudges;
+    say(W.not_here, true);
   }
 
   // Picking a piece moves the focus to the first open spot that takes it, so a keyboard
@@ -256,7 +306,7 @@ window.TC_MODULES.slots = function (P) {
     var slot = slots[slotId];
     var piece = pieces[pieceId];
     if (!slot || !piece || !accepts(slot, piece)) {
-      say(W.not_here);
+      nudge();
       return false;
     }
     var from = slotOf(pieceId);
@@ -268,6 +318,10 @@ window.TC_MODULES.slots = function (P) {
     state.selected = null;
     render();
     say(W.placed.replace("{piece}", piece.name).replace("{spot}", slot.label));
+    if (P.auto && P.slots.every(function (item) { return state.placed[item.id]; })) {
+      submit(); // the last part is in: the engine starts by itself
+      return true;
+    }
     // Then on to the next piece in the tray, or to the action button when the tray is empty.
     var next = board.querySelector(".tray .piece") || board.querySelector(".action.primary");
     if (next) next.focus();
@@ -324,19 +378,42 @@ window.TC_MODULES.slots = function (P) {
       Array.prototype.forEach.call(board.querySelectorAll(".slot.over"), function (node) { node.classList.remove("over"); });
       var under = document.elementFromPoint(event.clientX, event.clientY);
       var slot = under && under.closest(".slot");
-      if (slot) slot.classList.add("over");
+      if (slot && accepts(slots[slot.getAttribute("data-slot")], pieces[pieceId])) slot.classList.add("over");
     });
+    // Glide the dragged copy back over the piece it came from, then remove it.
+    function glideBack(ghost) {
+      var home = button.getBoundingClientRect();
+      function done() {
+        ghost.remove();
+        button.classList.remove("dragging");
+      }
+      if (reducedMotion) {
+        done();
+        return;
+      }
+      ghost.style.transition = "left " + GLIDE_MS + "ms ease-out, top " + GLIDE_MS + "ms ease-out";
+      ghost.style.left = home.left + home.width / 2 + "px";
+      ghost.style.top = home.top + home.height / 2 + "px";
+      window.setTimeout(done, GLIDE_MS);
+    }
     function finish(event, cancelled) {
       if (!drag || drag.id !== pieceId) return;
       var moved = drag.moved;
-      if (drag.ghost) drag.ghost.remove();
-      button.classList.remove("dragging");
+      var ghost = drag.ghost;
+      Array.prototype.forEach.call(board.querySelectorAll(".slot.over"), function (node) { node.classList.remove("over"); });
       var under = cancelled ? null : document.elementFromPoint(event.clientX, event.clientY);
       drag = null;
       if (!moved) return;
       suppressClick = true;
       window.setTimeout(function () { suppressClick = false; }, 0);
       var slot = under && under.closest(".slot");
+      if (slot && !accepts(slots[slot.getAttribute("data-slot")], pieces[pieceId])) {
+        nudge();
+        glideBack(ghost);
+        return;
+      }
+      ghost.remove();
+      button.classList.remove("dragging");
       if (slot) {
         place(pieceId, slot.getAttribute("data-slot"));
       } else if (under && under.closest("[data-tray]")) {

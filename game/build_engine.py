@@ -3,7 +3,11 @@
 The child puts the parts into five spots along the engine axis. From level 2 the
 Spin Rod (shaft) goes down the middle and the Fuel Pipe onto the fuel spot of one
 of the five parts; from level 3 the tray also holds silly things that are not
-engine parts. check() lists every mistake in the order a child should fix them,
+engine parts. Level 1 is a shape sorter: a part fits only its own spot, so it cannot
+be got wrong (SPEC 17.2). In level 2 the shaft and the fuel line each have one spot of
+their own; level 3 offers five fuel spots and takes anything anywhere. fits() is the
+one rule for what a spot takes: the browser bounces back a piece that does not fit, and
+the page applies the rule again to what the browser sends. check() lists every mistake in the order a child should fix them,
 each with a code the page turns into a kid-friendly explanation
 (content/explorer/missions.md). The page uses the engine model wherever it can
 compute the case (no compressor is r_p = 1, which gives no thrust on the ground).
@@ -27,17 +31,28 @@ HINT_AFTER_TRIES = 2  # a hint after two wrong Test Runs
 
 @dataclass(frozen=True)
 class Level:
-    """A level of the mission: labels on the pieces, connectors to place, silly pieces in the tray."""
+    """A level of the mission.
+
+    Fields:
+        number: the level (1 to 3).
+        labels: names on the pieces.
+        connectors: the shaft and the fuel line are in the tray.
+        silly: how many silly pieces are in the tray.
+        sorter: each part fits only its own spot, and a full engine starts by itself.
+        dedicated: the shaft and the fuel line each have one spot that takes only them.
+    """
 
     number: int
     labels: bool
     connectors: bool
     silly: int
+    sorter: bool = False
+    dedicated: bool = False
 
 
 LEVELS = {
-    1: Level(1, labels=True, connectors=False, silly=0),
-    2: Level(2, labels=False, connectors=True, silly=0),
+    1: Level(1, labels=True, connectors=False, silly=0, sorter=True),
+    2: Level(2, labels=False, connectors=True, silly=0, dedicated=True),
     3: Level(3, labels=False, connectors=True, silly=2),
 }
 
@@ -84,6 +99,40 @@ def tray(level, rng=None):
     pieces += rng.sample(SILLY, spec.silly)
     rng.shuffle(pieces)
     return pieces
+
+
+def spots(level):
+    """Return the spot names of a level's board: "row0".."row4", then "port<i>" and "axis"."""
+    spec = LEVELS[level]
+    names = [f"row{index}" for index in range(len(MAIN_PARTS))]
+    if spec.connectors:
+        ports = (FUEL_SPOT,) if spec.dedicated else range(len(MAIN_PARTS))
+        names += [f"port{index}" for index in ports] + ["axis"]
+    return names
+
+
+def fits(level, spot, piece):
+    """Return True if a spot takes a piece (SPEC 17.2).
+
+    Level 1: each row spot takes only its own part. Level 2: the row takes any main
+    part, the fuel spot only the fuel line and the middle spot only the shaft.
+    Level 3: every spot takes everything.
+    """
+    if spot not in spots(level):
+        return False
+    spec = LEVELS[level]
+    if spot.startswith("row"):
+        if spec.sorter:
+            return piece == MAIN_PARTS[int(spot[3:])]
+        return piece in MAIN_PARTS or not spec.dedicated
+    if spec.dedicated:
+        return piece == ("shaft" if spot == "axis" else "fuel_line")
+    return True
+
+
+def fitting(level, placed):
+    """Return {spot: piece} with only the pieces that fit their spots."""
+    return {spot: piece for spot, piece in placed.items() if piece and fits(level, spot, piece)}
 
 
 def correct_arrangement(level):
@@ -150,11 +199,14 @@ def check(level, slots, axis=None, ports=None):
 def stars(level, tries, seconds):
     """Return the stars for a correct engine (1 to 3; never zero, SPEC 15.4 "stars, not failure").
 
-    Levels 1 and 2: three stars on the first Test Run, two on the second, one after.
+    Level 1: always three, because it cannot be got wrong.
+    Level 2: three stars on the first Test Run, two on the second, one after.
     Level 3: stars for speed (FAST_SECONDS).
     """
     if level == 3:
         return 3 if seconds <= FAST_SECONDS[0] else 2 if seconds <= FAST_SECONDS[1] else 1
+    if LEVELS[level].sorter:
+        return 3
     return 3 if tries <= 1 else 2 if tries == 2 else 1
 
 

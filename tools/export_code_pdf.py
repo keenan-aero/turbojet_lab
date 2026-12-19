@@ -44,7 +44,9 @@ NAMED_SOURCE_FILES = ("README.md", "requirements.txt", "requirements-dev.txt")
 SOURCE_SUFFIXES = (".py", ".js", ".html")  # .html: the browser component's page
 TOP_LEVEL_ORDER = ("README.md", "requirements.txt", "requirements-dev.txt", "app.py")
 DIRECTORY_ORDER = ("thermo", "ui", "game", "analysis", "realworld", "tools", "tests")
-EXCLUDED_DIRECTORIES = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "results", "submission"}
+EXCLUDED_DIRECTORIES = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "results", "submission",
+                        "deliverables", "reference", "screenshots",  # local folders, never part of the repo
+                        "vendor"}  # third-party code (its license is in its own folder)
 
 # Page layout, in PDF points (1/72 inch).
 PAGE_WIDTH, PAGE_HEIGHT = letter

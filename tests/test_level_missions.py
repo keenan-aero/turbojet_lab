@@ -78,7 +78,7 @@ def test_first_flight_takes_off_with_enough_push():
     assert app.session_state[level_missions.PROGRESS_KEY]["explorer"]["first_flight"]["stars"] == 3
 
 
-def test_build_the_engine_judges_a_test_run():
+def test_build_the_engine_level_1_cannot_go_wrong():
     def script():
         import streamlit as st
 
@@ -94,12 +94,43 @@ def test_build_the_engine_judges_a_test_run():
         explorer_missions.render_build()
 
     app = AppTest.from_function(script, default_timeout=TIMEOUT).run()
-    wrong = {"row0": "inlet", "row1": "compressor", "row2": "turbine", "row3": "combustor", "row4": "nozzle"}
-    app.session_state["fake_event"] = {"event": "test_run", "round": 1, "placed": wrong, "elapsed": 20, "seq": "x"}
+    parts = build_engine.MAIN_PARTS
+    swapped = {"row0": parts[1], "row1": parts[0], "row2": parts[2], "row3": parts[3], "row4": parts[4]}
+    for seq, placed in (("a", swapped), ("b", {"row0": parts[0]}), ("c", {})):
+        app.session_state["fake_event"] = {"event": "test_run", "round": 1, "placed": placed, "elapsed": 5, "seq": seq}
+        app.run()
+        assert app.session_state["tc_build"]["tries"] == 0 and app.session_state["tc_build"]["verdict"] is None
+    right = {f"row{index}": part for index, part in enumerate(parts)}
+    app.session_state["fake_event"] = {"event": "test_run", "round": 1, "placed": right, "elapsed": 25, "seq": "d"}
+    app.run()
+    assert not app.exception and "It works" in texts(app)
+    assert app.session_state["tc_build"]["stars"] == 3
+
+
+def test_build_the_engine_judges_a_test_run():
+    def script():
+        import streamlit as st
+
+        from ui import explorer_missions, state
+
+        state.initialize()
+        if "ready" not in st.session_state:
+            st.session_state.ready = True
+            explorer_missions.set_up_build()
+            explorer_missions._pick_level(2)
+        event = st.session_state.pop("fake_event", None)
+        if event is not None:
+            explorer_missions.on_build_event(event)
+        explorer_missions.render_build()
+
+    app = AppTest.from_function(script, default_timeout=TIMEOUT).run()
+    connectors = {"axis": "shaft", "port2": "fuel_line"}
+    wrong = {"row0": "inlet", "row1": "compressor", "row2": "turbine", "row3": "combustor", "row4": "nozzle", **connectors}
+    app.session_state["fake_event"] = {"event": "test_run", "round": 2, "placed": wrong, "elapsed": 20, "seq": "x"}
     app.run()
     assert "is in the wrong spot" in texts(app)
-    right = {f"row{index}": part for index, part in enumerate(build_engine.MAIN_PARTS)}
-    app.session_state["fake_event"] = {"event": "test_run", "round": 1, "placed": right, "elapsed": 25, "seq": "y"}
+    right = {**{f"row{index}": part for index, part in enumerate(build_engine.MAIN_PARTS)}, **connectors}
+    app.session_state["fake_event"] = {"event": "test_run", "round": 2, "placed": right, "elapsed": 25, "seq": "y"}
     app.run()
     assert not app.exception
     assert "It works" in texts(app) and "cars weigh" in texts(app)
@@ -120,6 +151,7 @@ def test_build_the_engine_gives_a_hint_after_two_wrong_tries():
         if "ready" not in st.session_state:
             st.session_state.ready = True
             explorer_missions.set_up_build()
+            explorer_missions._pick_level(2)
         event = st.session_state.pop("fake_event", None)
         if event is not None:
             explorer_missions.on_build_event(event)
@@ -127,7 +159,7 @@ def test_build_the_engine_gives_a_hint_after_two_wrong_tries():
 
     app = AppTest.from_function(script, default_timeout=TIMEOUT).run()
     for seq in ("a", "b"):
-        app.session_state["fake_event"] = {"event": "test_run", "round": 1, "placed": {}, "elapsed": 5, "seq": seq}
+        app.session_state["fake_event"] = {"event": "test_run", "round": 2, "placed": {}, "elapsed": 5, "seq": seq}
         app.run()
     assert any("Hint" in item.value for item in app.warning)
 

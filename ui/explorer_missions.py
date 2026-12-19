@@ -73,18 +73,34 @@ def _piece_name(key):
     return words()[f"piece.{key}"]
 
 
+def _board_slot(spec, spot, tray):
+    """Return one spot of the board: its label, what it takes and, in level 1, its outline."""
+    w = words()
+    slot = {"id": spot, "accepts": [key for key in tray if build_engine.fits(spec.number, spot, key)]}
+    if spot == "axis":
+        return {**slot, "group": "axis", "label": w["build_engine.axis"], "hint": w["build_engine.axis"]}
+    index = int(spot[-1])
+    if spot.startswith("port"):
+        if spec.dedicated:
+            return {**slot, "group": "ports", "label": w["build_engine.port"], "hint": w["build_engine.port"],
+                    "column": index + 1}
+        return {**slot, "group": "ports", "label": f"{w['build_engine.port']} {index + 1}", "hint": "\u25cb"}
+    slot.update(group="row", label=f"{index + 1}", hint=f"{index + 1}")
+    if spec.sorter:
+        part = build_engine.MAIN_PARTS[index]
+        slot.update(label=content.fill(w["build_engine.spot_for"], {"part": _piece_name(part)}),
+                    hint=_piece_name(part), outline=pictures.shape(part, outline=True), color=pictures.SHAPE_COLORS[part])
+    return slot
+
+
 def build_payload(state):
     """Return the drag-and-drop board for the current Build the Engine round."""
     spec = build_engine.LEVELS[state["level"]]
     w = words()
-    slots = [{"id": f"row{index}", "group": "row", "label": f"{index + 1}", "hint": f"{index + 1}"}
-             for index in range(len(build_engine.MAIN_PARTS))]
-    if spec.connectors:
-        slots += [{"id": f"port{index}", "group": "ports", "label": f"{w['build_engine.port']} {index + 1}",
-                   "hint": "\u25cb"} for index in range(len(build_engine.MAIN_PARTS))]
-        slots.append({"id": "axis", "group": "axis", "label": w["build_engine.axis"], "hint": w["build_engine.axis"]})
-    pieces = [{"id": key, "kind": "part", "name": _piece_name(key), "label": _piece_name(key),
-               "icon": "" if spec.labels else pictures.PICTURES[key], "show_label": spec.labels}
+    slots = [_board_slot(spec, spot, state["tray"]) for spot in build_engine.spots(spec.number)]
+    pieces = [{"id": key, "kind": key, "name": _piece_name(key), "label": _piece_name(key),
+               "icon": pictures.shape(key) if spec.sorter else pictures.PICTURES[key], "show_label": spec.labels,
+               "color": pictures.SHAPE_COLORS[key] if spec.sorter else None}
               for key in state["tray"]]
     verdict = state["verdict"]
     result = None
@@ -104,10 +120,10 @@ def build_payload(state):
         result = {"state": "correct" if verdict.correct else "wrong", "marks": marks, "seq": state["seq"]}
     return {
         "board": "build", "round": state["round"], "layout": "engine", "colors": engine_diagram.theme_colors(),
-        "caption": w["build_engine.row"], "slots": slots, "pieces": pieces, "action": "test_run", "result": result,
+        "caption": w["build_engine.row"], "auto": spec.sorter, "dedicated": spec.dedicated, "slots": slots, "pieces": pieces, "action": "test_run", "result": result,
         "words": {"tray": w["build_engine.tray"], "action": w["build_engine.test_run"], "reset": w["build_engine.reset"],
-                  "empty": "empty", "picked": "{piece}: now pick a spot.", "placed": "{piece} is in {spot}.",
-                  "not_here": "That does not fit there."},
+                  "empty": "empty", "picked": "{piece}: now pick a spot.", "placed": w["build_engine.fits"] if spec.sorter else "{piece} is in {spot}.",
+                  "not_here": w["build_engine.nudge"]},
     }
 
 
@@ -120,11 +136,18 @@ def _arrangement(placed):
 
 
 def on_build_event(event):
-    """A Test Run from the board: judge the engine and keep the result (runs before the page draws)."""
+    """A Test Run from the board: judge the engine and keep the result (runs before the page draws).
+
+    Pieces that do not fit their spot are dropped first (the browser never places them).
+    Level 1 starts by itself when it is full, so a part-filled board is not a try.
+    """
     state = st.session_state.get(BUILD)
     if not state or event.get("event") != "test_run" or event.get("round") != state["round"]:
         return
-    slots, axis, ports = _arrangement(event.get("placed") or {})
+    placed = build_engine.fitting(state["level"], event.get("placed") or {})
+    if build_engine.LEVELS[state["level"]].sorter and len(placed) < len(build_engine.MAIN_PARTS):
+        return
+    slots, axis, ports = _arrangement(placed)
     verdict = build_engine.check(state["level"], slots, axis, ports)
     state["tries"] += 1
     state["seq"] += 1
@@ -178,8 +201,9 @@ def render_build():
     if not state:
         set_up_build()
         state = st.session_state[BUILD]
-    guide.say(content.render(w["build_engine.guide"], LEVEL))
-    _speak(w["build_engine.guide"], "speak_build")
+    words_now = w[f"build_engine.guide.{state['level']}"]
+    guide.say(content.render(words_now, LEVEL))
+    _speak(words_now, "speak_build")
     entry = level_missions.progress(LEVEL, "build_engine")
     st.caption(w["build_engine.level_label"])
     with theme.button_row("build_levels"):

@@ -34,13 +34,19 @@ Best: {stars}
 Build the Engine
 
 ## build_engine.tagline
-Put the parts of a jet engine in the right order. Then press Test Run!
+Put the parts of a jet engine together and start it up!
 
-## build_engine.guide
-Let us build an engine! Drag each part to its spot, front to back. You can also tap a part, then tap a spot.
+## build_engine.guide.1
+Let us build an engine! Each part has its own shape. Drag it to the spot with the same shape. You can also tap a part, then tap its spot. When all five parts are in, the engine starts!
+
+## build_engine.guide.2
+Now the names are gone! Put the five parts in the row, front to back. The Fuel Pipe has a spot at the top. The Spin Rod has a spot down the middle. Then press Test Run.
+
+## build_engine.guide.3
+Look out! Some of these are not engine parts. Build the engine fast, then press Test Run.
 
 ## build_engine.level.1
-Level 1: the five main parts, with names
+Level 1: match the shapes
 
 ## build_engine.level.2
 Level 2: pictures only, plus the Spin Rod and the Fuel Pipe
@@ -68,6 +74,15 @@ Spin Rod spot
 
 ## build_engine.port
 Fuel spot
+
+## build_engine.spot_for
+Spot for {part}
+
+## build_engine.fits
+{piece} fits! Good job.
+
+## build_engine.nudge
+That shape doesn't fit here. Try another spot!
 
 ## build_engine.correct
 It works! Your engine starts up.
