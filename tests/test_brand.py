@@ -15,7 +15,9 @@ LOGO_SHA256 = "e93144d5b75e4bbb7983d9a7edd9ead0b3ccfc20754544fce939f83f3c74f509"
 TEXT_MINIMUM = 4.5  # -, WCAG AA contrast for text
 WHITE = "#ffffff"
 SURFACES = (tokens.PAGE, tokens.SURFACE, tokens.SURFACE_RAISED)
-INTERFACE_FILES = [ROOT / "app.py", *(ROOT / "ui").glob("*.py"), *(ROOT / "ui" / "pages").glob("*.py"), FRONTEND / "hangar.js"]
+INTERFACE_FILES = [ROOT / "app.py", *(ROOT / "ui").glob("*.py"), *(ROOT / "ui" / "pages").glob("*.py"), *(FRONTEND / name for name in (
+    "hangar.js", "flight.js", "flight_hud.js", "flight_world.js", "engine_diagram.js", "live_charts.js", "combustor.js", "slots.js"))]
+OLD_ACCENTS = ("#ff7a2f", "#f2631c", "0xf2631c", "#22161e", "#fff4e2", "bahnschrift")  # Test Flight's look before SPEC 18
 
 
 def luminance(color):
@@ -70,6 +72,18 @@ def test_brand_colors_are_written_only_in_the_tokens():
             assert tokens.CARDINAL not in text and tokens.GOLD not in text, path.name
     paint = (FRONTEND / "aircraft.js").read_text(encoding="utf-8")
     assert f'body: "{tokens.CARDINAL}"' in paint and f'gold: "{tokens.GOLD}"' in paint
+
+
+def test_test_flight_uses_the_shared_look():
+    for name in ("flight.js", "flight_hud.js", "flight_world.js"):
+        text = (FRONTEND / name).read_text(encoding="utf-8").lower()
+        assert not [old for old in OLD_ACCENTS if old in text], name
+
+
+def test_hidden_style_elements_do_not_take_their_neighbors_with_them():
+    """Text that carries its own <style> (the Explorer guide) must stay in the page's flow."""
+    assert ':has(style)' not in style.sheet(theme.STATUS_GOOD)
+    assert "> style:only-child" in style.sheet(theme.STATUS_GOOD)
 
 
 def test_the_stylesheet_uses_only_defined_variables():

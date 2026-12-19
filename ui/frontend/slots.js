@@ -112,7 +112,7 @@ window.TC_MODULES.slots = function (P) {
     ".actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }",
     ".action { min-height: 48px; padding: 8px 22px; border-radius: 10px; cursor: pointer; font: 700 16px " + C.font + ";",
     "  border: 1px solid " + C.axis + "; background: " + C.surface_raised + "; color: " + C.ink_primary + "; }",
-    ".action.primary { background: " + C.series[1] + "; border-color: " + C.series[1] + "; color: #ffffff; }",
+    ".action.primary { background: " + C.cardinal + "; border-color: " + C.cardinal + "; color: #ffffff; }",
     ".status.nudge { font-size: 15px; font-weight: 600; color: " + C.warning + "; }",
     ".status { font-size: 13px; color: " + C.ink_secondary + "; min-height: 18px; margin-top: 6px; }",
     ".stars { position: absolute; left: 50%; top: 40%; pointer-events: none; }",

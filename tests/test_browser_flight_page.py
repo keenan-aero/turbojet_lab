@@ -260,6 +260,32 @@ def test_choosing_two_engines_starts_a_new_flight(cockpit):
     cockpit.page.toggle("Two engines")
     cockpit.until(f"game.id !== {json.dumps(one)}", 60)
     assert cockpit.get("[s.on_ground, game.started, game.cover]") == [True, False, "start"]
+    cockpit.until("flight.aircraft().nozzles === 2")
+
+
+def test_the_aircraft_follows_the_flight(page):
+    """Control surfaces, landing gear and exhaust glow (SPEC 18.6); for show only, the physics has none of them."""
+    view = Cockpit(page)
+    view.open("pilot")
+    view.start()
+    view.put(h=0.0, throttle=0.0)
+    view.until("flight.aircraft().gear === 1")
+    parked = view.get("flight.aircraft()")
+    assert parked["nozzles"] == 1 and parked["aileron"] == 0
+    view.put(h=1500.0, V=150.0, power=1.0, **AIR)
+    view.until("flight.aircraft().gear === 0 && flight.aircraft().plume > 3")  # wheels up, full glow
+    view.page.key("ArrowRight", kinds=("keyDown",))
+    view.page.key("ArrowUp", kinds=("keyDown",))
+    try:
+        view.until("flight.aircraft().aileron < -0.2 && flight.aircraft().elevator < -0.2 && flight.aircraft().rudder > 0.1")
+    finally:
+        view.page.key("ArrowRight", kinds=("keyUp",))
+        view.page.key("ArrowUp", kinds=("keyUp",))
+    view.until("Math.abs(flight.aircraft().aileron) < 0.02")  # the surfaces center again
+    view.put(h=1500.0, V=150.0, power=0.0, throttle=0.0, **AIR)
+    view.until("flight.aircraft().plume < 1.5")
+    view.shot("kb_flight")
+    assert page.exceptions() == 0 and page.tools.errors == []
 
 
 @pytest.mark.parametrize("level", ["explorer", "engineer"])

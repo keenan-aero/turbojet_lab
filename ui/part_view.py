@@ -26,8 +26,8 @@ import streamlit as st
 from thermo import EngineInputs
 from thermo.constants import F_STOICHIOMETRIC, T3_LIMIT, T_BLADE_CAUTION_MARGIN
 from realworld import data as realworld
-from ui import (combustor_lab, content, engine_diagram, engine_view, equations, guide, part_demos, parts, plots,
-                tc_component, theme, units, variables)
+from ui import (combustor_lab, content, engine_diagram, engine_view, equations, guide, layout, part_demos, parts, plots,
+                shell, tc_component, theme, units, variables)
 
 PERCENT = 100.0
 N_PER_KN = 1000.0
@@ -167,9 +167,6 @@ def render_map(part_key, level, bench, design, throttle, running, tau, fuel_pric
                                         fuel_price=fuel_price, key="engine_part", interactive=interactive,
                                         gauges=False)
     st.caption(words["map_caption"])
-    if not running:
-        st.button(words["start"], key="part_start", on_click=bench.start_engine, type="primary")
-        st.caption(words["stopped"])
 
 
 # --- Explorer -----------------------------------------------------------------------------------------
@@ -326,16 +323,6 @@ def _render_quiz(part_key, text, words):
         st.success(words["quiz_badge"], icon=":material/military_tech:")
 
 
-READ_CSS = """<style>
-[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {
-  font-size: 1.06rem; line-height: 1.65; max-width: 72ch; }
-.tc-key { border-left: 4px solid %(accent)s; background: %(surface)s; padding: 10px 14px; border-radius: 6px;
-  margin: 4px 0 16px; font-size: 1.06rem; line-height: 1.6; max-width: 72ch; }
-.tc-key b { display: block; font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; color: %(muted)s;
-  margin-bottom: 2px; }
-</style>"""  # SPEC 16.4: slightly larger text, comfortable line spacing, a readable line length
-
-
 def _key_idea(text, words, level, values):
     """Draw the part's "Key idea" callout (SPEC 16.4)."""
     st.markdown(f'<div class="tc-key"><b>{html.escape(words["key_idea_title"])}</b>'
@@ -348,24 +335,29 @@ def render_explorer(part_key, design, throttle):
     text = parts.text(part_key, level)
     words = content.sections("part_page", level)
     values = page_values(part_key, design, throttle, level)
-    st.subheader(words["what_title"])
-    st.markdown(content.render(text["what"], level, values), unsafe_allow_html=True)
-    for key in EXTRA_SECTIONS.get(part_key, ()):
-        st.markdown(content.render(text[key], level, values), unsafe_allow_html=True)
-    _key_idea(text, words, level, values)
-    st.subheader(words["analogy_title"])
-    st.markdown(content.render(text["analogy"], level, values), unsafe_allow_html=True)
-    with st.container(border=True):
+    told, tried = st.columns(2, gap="medium")
+    with told, layout.reading("what"):
+        st.subheader(words["what_title"])
+        st.markdown(content.render(text["what"], level, values), unsafe_allow_html=True)
+        for key in EXTRA_SECTIONS.get(part_key, ()):
+            st.markdown(content.render(text[key], level, values), unsafe_allow_html=True)
+        _key_idea(text, words, level, values)
+        st.subheader(words["analogy_title"])
+        st.markdown(content.render(text["analogy"], level, values), unsafe_allow_html=True)
+    with tried, layout.panel("demo"):
         st.subheader(words["demo_title"])
         st.markdown(content.render(text["demo.intro"], level, values), unsafe_allow_html=True)
         throat = DEMOS[part_key](design, text)
         if part_key != "nozzle" or throat:
             st.caption(content.plain(text["demo.note"], values))
-    st.subheader(words["build_title"])
-    st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
-    st.subheader(words["missing_title"])
-    st.markdown(content.render(text["missing"], level, values), unsafe_allow_html=True)
-    _render_quiz(part_key, text, words)
+    cards = layout.grid("part", wide=True)
+    with cards, layout.panel("build"):
+        st.subheader(words["build_title"])
+        st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
+        st.subheader(words["missing_title"])
+        st.markdown(content.render(text["missing"], level, values), unsafe_allow_html=True)
+    with cards, layout.panel("quiz"):
+        _render_quiz(part_key, text, words)
 
 
 def explorer_reading(part_key, design, throttle):
@@ -386,34 +378,40 @@ def render_pilot(part_key, design, throttle, fuel_price):
     words = content.sections("part_page", level)
     values = page_values(part_key, design, throttle, level)
     part = parts.PARTS[part_key]
-    st.subheader(words["what_title"])
-    st.markdown(content.render(text["what"], level, values), unsafe_allow_html=True)
-    _key_idea(text, words, level, values)
-    result = part_demos.engine_at(design, throttle)
-    if plots.finite_result(result):
-        title = words["numbers_title"] if part.station_in else words["numbers_side"]
-        st.markdown(f"**{title}** ({throttle:.0f} %)")
-        columns = st.columns(4)
-        if part.station_in:
-            a, b = result.stations[part.station_in], result.stations[part.station_out]
-            columns[0].metric("Temperature in", f"{units.celsius(a.T):,.0f} {units.DEGREE}C", help=f"{a.T:,.0f} K")
-            columns[1].metric("Temperature out", f"{units.celsius(b.T):,.0f} {units.DEGREE}C", help=f"{b.T:,.0f} K")
-            columns[2].metric("Pressure in", f"{a.P:,.1f} kPa")
-            columns[3].metric("Pressure out", f"{b.P:,.1f} kPa")
-        elif part_key == "shaft":
-            columns[0].metric("Turbine power", f"{result.performance.turbine_power:,.0f} kW")
-            columns[1].metric("Compressor power", f"{result.performance.compressor_power:,.0f} kW")
-        else:
-            columns[0].metric("Fuel flow", f"{units.fuel_liters_per_hour(result.m_dot_f):,.0f} L/h")
-            columns[1].metric("Fuel mass flow", f"{result.m_dot_f:.3f} kg/s")
-            columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, fuel_price):,.0f}/h")
-            columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h")
-    st.subheader(words["build_title"])
-    st.markdown(content.render(text["materials"], level, values), unsafe_allow_html=True)
-    st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
-    st.subheader(words["wrong_title"])
-    st.markdown(content.render(text["wrong"], level, values), unsafe_allow_html=True)
-    with st.expander(text["why.title"], icon=":material/help:"):
+    told, numbers = st.columns(2, gap="medium")
+    with told, layout.reading("what"):
+        st.subheader(words["what_title"])
+        st.markdown(content.render(text["what"], level, values), unsafe_allow_html=True)
+        _key_idea(text, words, level, values)
+    with numbers:
+        result = part_demos.engine_at(design, throttle)
+        if plots.finite_result(result):
+            title = words["numbers_title"] if part.station_in else words["numbers_side"]
+            st.markdown(f"**{title}** ({throttle:.0f} %)")
+            columns = [*st.columns(2), *st.columns(2)]
+            if part.station_in:
+                a, b = result.stations[part.station_in], result.stations[part.station_out]
+                columns[0].metric("Temperature in", f"{units.celsius(a.T):,.0f} {units.DEGREE}C", help=f"{a.T:,.0f} K")
+                columns[1].metric("Temperature out", f"{units.celsius(b.T):,.0f} {units.DEGREE}C", help=f"{b.T:,.0f} K")
+                columns[2].metric("Pressure in", f"{a.P:,.1f} kPa")
+                columns[3].metric("Pressure out", f"{b.P:,.1f} kPa")
+            elif part_key == "shaft":
+                columns[0].metric("Turbine power", f"{result.performance.turbine_power:,.0f} kW")
+                columns[1].metric("Compressor power", f"{result.performance.compressor_power:,.0f} kW")
+            else:
+                columns[0].metric("Fuel flow", f"{units.fuel_liters_per_hour(result.m_dot_f):,.0f} L/h")
+                columns[1].metric("Fuel mass flow", f"{result.m_dot_f:.3f} kg/s")
+                columns[2].metric("Fuel cost", f"US$ {units.fuel_cost_per_hour(result.m_dot_f, fuel_price):,.0f}/h")
+                columns[3].metric("CO\u2082", f"{units.co2_kg_per_hour(result.m_dot_f):,.0f} kg/h")
+    cards = layout.grid("part", wide=True)
+    with cards, layout.panel("build"):
+        st.subheader(words["build_title"])
+        st.markdown(content.render(text["materials"], level, values), unsafe_allow_html=True)
+        st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
+    with cards, layout.panel("wrong"):
+        st.subheader(words["wrong_title"])
+        st.markdown(content.render(text["wrong"], level, values), unsafe_allow_html=True)
+        st.subheader(text["why.title"])
         st.markdown(content.render(text["why"], level, values), unsafe_allow_html=True)
 
 
@@ -427,8 +425,8 @@ def _what_if_curve(design_values, throttle, field):
 
 
 def _render_steady_numbers(part, result, words):
-    st.markdown(f"**{words['numbers_title']}**")
-    columns = st.columns(4)
+    st.subheader(words["numbers_title"])
+    columns = [*st.columns(2), *st.columns(2)]
     if part.station_in:
         a, b = result.stations[part.station_in], result.stations[part.station_out]
         summary = result.components[part.component]
@@ -436,7 +434,7 @@ def _render_steady_numbers(part, result, words):
         columns[1].metric(f"T{part.station_out} [K]", f"{b.T:.1f}")
         columns[2].metric(f"P{part.station_in} [kPa]", f"{a.P:.1f}")
         columns[3].metric(f"P{part.station_out} [kPa]", f"{b.P:.1f}")
-        columns = st.columns(4)
+        columns = st.columns(3)
         work_name = "Heat added q_in" if part.component == "combustor" else "Work"
         energy = summary.heat if part.component == "combustor" else summary.work
         columns[0].metric(f"{work_name} [kJ/kg air]", f"{energy:,.1f}")
@@ -516,36 +514,48 @@ def render_engineer(part_key, design, throttle):
     result = part_demos.engine_at(design, throttle)
     finite = plots.finite_result(result)
     ctx = variables.context(result) if finite else None
-    st.subheader(words["what_does_title"])
-    st.markdown(content.render(text["summary"], level, values), unsafe_allow_html=True)
-    _key_idea(text, words, level, values)
+    told, numbers = st.columns(2, gap="medium")
+    with told, layout.reading("what"):
+        st.subheader(words["what_does_title"])
+        st.markdown(content.render(text["summary"], level, values), unsafe_allow_html=True)
+        _key_idea(text, words, level, values)
+    with numbers:
+        if finite:
+            _render_steady_numbers(part, result, words)
+            _render_limits(part, result, text, words, values)
+        else:
+            engine_view.render_warnings(result)
     if part_key == "combustor":
+        st.divider()
         combustor_lab.render(design, throttle, design.dp_b_frac)
         st.divider()
-    heading, location, group = equations.part_section(part_key, part.component)
-    st.subheader(words["equations_title"])
-    st.caption(f"{heading}: {location}. {words['variables_title']}: live values at the current operating point "
-               f"({throttle:.0f} % throttle).")
-    for latex, meaning in group:
-        st.latex(latex)
-        st.caption(meaning)
-        if ctx is not None:
-            st.markdown(variables.markdown_table(latex, ctx))
-    st.markdown(content.render(text["notes"], level, values), unsafe_allow_html=True)
+    names = ["equations_title"] + (["what_if_title", "ts_title", "build_title"] if finite else [])
+    tabs = dict(zip(names, st.tabs([words[name] for name in names])))
+    with tabs["equations_title"], layout.reading("equations"):
+        heading, location, group = equations.part_section(part_key, part.component)
+        st.caption(f"{heading}: {location}. {words['variables_title']}: live values at the current operating point "
+                   f"({throttle:.0f} % throttle).")
+        for number, (latex, meaning) in enumerate(group):
+            shown, table = st.columns([1, 1.15], gap="medium", vertical_alignment="center")
+            with shown, st.container(key=f"kb_equation_{number}"):
+                st.latex(latex)
+                st.caption(meaning)
+            if ctx is not None:
+                table.markdown(variables.markdown_table(latex, ctx))
+        st.markdown(content.render(text["notes"], level, values), unsafe_allow_html=True)
+        if finite:
+            st.subheader(words["meaning_title"])
+            st.markdown(content.render(text["meaning"], level, values), unsafe_allow_html=True)
     if not finite:
-        engine_view.render_warnings(result)
         return
-    st.subheader(words["meaning_title"])
-    st.markdown(content.render(text["meaning"], level, values), unsafe_allow_html=True)
-    _render_steady_numbers(part, result, words)
-    _render_what_if(part, design, throttle, words)
-    st.subheader(words["ts_title"])
-    highlight = part.component or {"fuel_line": "combustor"}.get(part_key)
-    theme.show_plotly(plots.ts_diagram(result, highlight=highlight), key=f"part_ts_{part_key}")
-    st.subheader(words["build_title"])
-    st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
-    st.caption(_build_sources(part_key))
-    _render_limits(part, result, text, words, values)
+    with tabs["what_if_title"]:
+        _render_what_if(part, design, throttle, words)
+    with tabs["ts_title"]:
+        highlight = part.component or {"fuel_line": "combustor"}.get(part_key)
+        theme.show_plotly(plots.ts_diagram(result, highlight=highlight), key=f"part_ts_{part_key}")
+    with tabs["build_title"], layout.reading("build"):
+        st.markdown(content.render(text["build"], level, values), unsafe_allow_html=True)
+        st.caption(_build_sources(part_key))
 
 
 # --- The page ------------------------------------------------------------------------------------------
@@ -565,23 +575,25 @@ def render(part_key, level, bench, design, throttle, running, tau, fuel_price=No
         fuel_price: US$/US gal (Pilot).
     """
     words = content.sections("part_page", level)
-    st.markdown(READ_CSS % {"accent": theme.SERIES[1], "surface": theme.SURFACE, "muted": theme.INK_SECONDARY},
-                unsafe_allow_html=True)
     name, real = parts.names(part_key, level)
     if level == "explorer":
         st.markdown(EXPLORER_CSS % {"bar": BAR_HEIGHT, "grid": theme.GRID}, unsafe_allow_html=True)
-    st.caption(words["page_title"])
     st.title(f"{name} \u2014 {real}" if real else name)
-    if level == "explorer":
-        text = parts.text(part_key, level)
-        guide.say(content.render(text["guide"], level, page_values(part_key, design, throttle, level)))
-        tc_component.speak_button(explorer_reading(part_key, design, throttle), f"speak_{part_key}",
-                                  engine_diagram.theme_colors(),
-                                  {"label": words["read_label"], "stop": words["read_stop"],
-                                   "unavailable": words["read_unavailable"]})
-    render_map(part_key, level, bench, design, throttle, running, tau, fuel_price)
-    _render_navigation(part_key, level, words)
-    st.divider()
+    main, side = shell.workspace("part")
+    with main:
+        render_map(part_key, level, bench, design, throttle, running, tau, fuel_price)
+    with side:
+        if level == "explorer":
+            text = parts.text(part_key, level)
+            guide.say(content.render(text["guide"], level, page_values(part_key, design, throttle, level)))
+            tc_component.speak_button(explorer_reading(part_key, design, throttle), f"speak_{part_key}",
+                                      engine_diagram.theme_colors(),
+                                      {"label": words["read_label"], "stop": words["read_stop"],
+                                       "unavailable": words["read_unavailable"]})
+        _render_navigation(part_key, level, words)
+        if not running:
+            st.button(words["start"], key="part_start", on_click=bench.start_engine, type="primary")
+            st.caption(words["stopped"])
     if level == "explorer":
         render_explorer(part_key, design, throttle)
     elif level == "pilot":

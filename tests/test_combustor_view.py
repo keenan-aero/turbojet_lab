@@ -35,7 +35,7 @@ def test_lab_opens_at_the_free_play_operating_point():
     assert metric(app, "Exit T4 / P4") == f"{expected.T4:.0f} K"
     assert metric(app, "Primary zone T (equilibrium)") == f"{expected.T_primary:.0f} K"
     assert app.session_state["lab_fuel"] == pytest.approx(expected.settings.m_dot_f, abs=5e-4)
-    assert any("Free Play uses 0 %" in item.value for item in app.info)
+    assert any("Free Play uses 0 %" in item.value for item in app.caption)
 
 
 def test_quick_buttons_reach_blowout_and_overtemperature():
@@ -151,7 +151,7 @@ def test_explanations_cover_every_zone_and_the_misconceptions():
     for words in ("Primary zone", "Intermediate (secondary) zone", "Dilution zone", "Common misconceptions",
                   "If it is undersized", "series of explosions", "fills the combustor"):
         assert words in text, words
-    titles = [expander.label for expander in app.expander]
+    titles = [tab.label for tab in app.tabs]
     for key in ("swirler", "prediffuser", "injector", "pattern", "turbine"):
         assert WORDS[f"{key}.title"] in titles
 

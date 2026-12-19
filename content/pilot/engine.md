@@ -45,6 +45,15 @@ Jet fuel price [US$ per gallon]
 ## fuel_price.help
 Default: {source}. Change it if you have a newer price.
 
+## tab.why
+Why?
+
+## tab.cycle
+The cycle in four steps
+
+## tab.trip
+Plan a trip
+
 ## quality.title
 Engine quality (fixed at this level)
 

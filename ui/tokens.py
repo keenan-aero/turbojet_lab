@@ -18,6 +18,7 @@ CARDINAL_BRIGHT = "#b5121b"  # the same, hovered
 CARDINAL_DEEP = "#5c0508"  # quiet accent surfaces
 GOLD = "#ffcc00"  # highlights, links, key numbers, the contrail
 GOLD_SOFT = "#e0b84a"  # thin gold lines
+ALERT = "#ff5a4a"  # warnings over the 3D view, bright enough to read on dark
 
 # --- Surfaces, lines and ink --------------------------------------------------------------
 PAGE = "#0b0b0d"

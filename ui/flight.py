@@ -120,7 +120,7 @@ def flight_payload(design, tau, engines, fuel, level, notice="", mission=None):
         "auto_level": level == levels.EXPLORER, "hud": hud_cells(level, flight), "low_fuel_time": LOW_FUEL_TIME,
         "heat": heat_phrases(design.T4) if level == levels.EXPLORER else [],
         "diagram": diagram_colors() if level == levels.ENGINEER else None, "notice": notice, "mission": mission,
-        "keys": key_rows(w["keys"]), "touch": key_rows(w["touch"]), "font": colors["font"], "ink": colors["ink_primary"],
+        "keys": key_rows(w["keys"]), "touch": key_rows(w["touch"]), "colors": colors, "font": colors["font"], "ink": colors["ink_primary"],
         "words": {key[len("ui."):]: content.plain(text) for key, text in w.items() if key.startswith("ui.")},
     }
 

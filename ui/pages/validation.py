@@ -20,7 +20,7 @@ STATUS = {  # status -> (Streamlit callout, label, icon)
     validation.SKIPPED: (st.info, "PENDING", ":material/pending:"),
 }
 OPTIMUM_CURVE_POINTS = 200
-TEXTBOOK_ITEM = 7  # SPEC 6.7, open by default so the book comparison is in view
+TEXTBOOK_ITEM = 7  # SPEC 6.7, the first tab so the book comparison is in view (after any check that does not pass)
 
 
 @st.cache_data(show_spinner="Running the SPEC Section 6 checks (a few seconds, once per server)...")
@@ -97,10 +97,12 @@ summary = pd.DataFrame(
 ).set_index("Item")
 theme.show_table(summary)
 
-for result in results:
+ordered = sorted(results, key=lambda result: (result.status == validation.PASS, result.item != TEXTBOOK_ITEM, result.item))
+with st.container(key="kb_tabs_checks"):
+    tabs = st.tabs([f"{result.item}. {result.title}: {STATUS[result.status][1]}" for result in ordered])
+for tab, result in zip(tabs, ordered):
     callout, label, icon = STATUS[result.status]
-    with st.expander(f"{result.item}. {result.title}: {label}",
-                     expanded=result.status != validation.PASS or result.item == TEXTBOOK_ITEM):
+    with tab:
         callout(f"**{label}**: {result.summary}", icon=icon)
         st.markdown(f"**Criterion:** {result.criterion}")
         if result.status == validation.SKIPPED:

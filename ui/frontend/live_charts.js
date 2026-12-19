@@ -84,6 +84,7 @@ window.TC_MODULES.charts = function () {
   var TRACE_SPEEDS = [0.5, 1, 2];
   var TRACE_DEBOUNCE_MS = 250; // ms of quiet after the last change before the pen starts
   var GHOST_ALPHA = 0.22;
+  var LABEL_ROOM = 20; // px above a cycle chart, so the label of its hottest station is not cut off
   var AXIS_PAD = 0.06; // -, span added beyond a cycle that sticks out of the axes (as ui/live_data.py LINEAR_PAD)
   var AXIS_LOG_PAD = 1.25; // -, factor beyond such a cycle on a log axis (as LOG_PAD)
   var AXIS_SPARE = 1.5; // -, current axes are kept while they fit both cycles and are at most this much too wide
@@ -757,7 +758,7 @@ window.TC_MODULES.charts = function () {
     var ts = kind === "ts";
     var x = ts ? "s" : "v";
     var y = ts ? "T" : "P";
-    var box = area(panel, { l: 56, r: 12, t: 8, b: 38 });
+    var box = area(panel, { l: 56, r: 12, t: LABEL_ROOM, b: 38 });
     var ax = axes(context, box, ts ? ranges.ts.s : ranges.pv.v, ts ? ranges.ts.T : ranges.pv.P, {
       xLog: !ts,
       yLog: !ts,
@@ -819,6 +820,7 @@ window.TC_MODULES.charts = function () {
           + TC.format(point.T, 1) + " K, P = " + TC.format(point.P, 2) + " kPa"]);
       });
     }
+    context.restore(); // labels may reach over the edge of the chart
     STATIONS.forEach(function (id) {
       if (pen < STATION_AT[id] - 1e-9) return;
       var station = target.stations[id];
@@ -829,12 +831,16 @@ window.TC_MODULES.charts = function () {
       marker(context, px, py, heat(station.T), 5);
       context.fillStyle = COLORS.ink_primary;
       context.font = "600 11px " + COLORS.font;
-      context.textAlign = "right";
-      context.fillText(id, px - 6, py - 6);
+      var falling = id === "5" || id === "6"; // the expansion comes from the upper left, so these labels go to the right
+      context.textAlign = falling ? "left" : "right";
+      context.fillText(id, px + (falling ? 7 : -6), py - 6);
+      stats.labels = stats.labels || {};
+      stats.labels[id] = py - 6 - 11; // px, the top of the label, for the checks
       hoverables.push([px, py, "<b>Station " + id + "</b> &middot; " + stationName(id) + "<br>T = "
         + TC.format(station.T, 1) + " K<br>P = " + TC.format(station.P, 2) + " kPa<br>s - s0 = "
         + TC.format(station.s, 4) + " kJ/(kg K)<br>v = " + TC.format(station.v, 4) + " m\u00b3/kg"]);
     });
+    clip(context, box);
     // live states during the spool-up: hollow dots moving toward the drawn cycle
     var live = spoolingSample(info);
     if (live) {

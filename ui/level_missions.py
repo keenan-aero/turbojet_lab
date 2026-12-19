@@ -9,14 +9,13 @@ original Missions page (ui/mission_view.py).
 
 import streamlit as st
 
-from ui import content, guide, theme
+from ui import content, guide, layout, theme
 
 PROGRESS_KEY = "tc_level_progress"  # {level: {mission: {"attempts", "stars", "best", "passed", "levels"}}}
 ACTIVE_KEY = "tc_level_mission"  # {level: mission key being played, or None}
 STAR = "\u2605"
 EMPTY_STAR = "\u2606"
 MAX_STARS = 3
-CARDS_PER_ROW = 3
 
 
 def _store():
@@ -94,29 +93,19 @@ def render_select(level, missions, set_ups):
 
         earned = [words[f"badge.{key}"] for key in badges.ORDER if key in badges.earned()]
         st.markdown(f"**{words['badge.title']}** " + (", ".join(earned) if earned else words["badge.none"]))
-    for first in range(0, len(missions), CARDS_PER_ROW):
-        row = missions[first:first + CARDS_PER_ROW]
-        for column, key in zip(st.columns(CARDS_PER_ROW), row):
+    with layout.grid("missions"):
+        for key in missions:
             entry = progress(level, key)
-            with column.container(border=True):
-                st.subheader(words[f"{key}.title"])
-                st.markdown(content.render(words[f"{key}.tagline"], level), unsafe_allow_html=True)
-                if level == "explorer":
-                    if entry["passed"]:
-                        st.markdown(f"**{content.fill(words['status.stars'], {'stars': stars_text(entry['stars'])})}**")
-                    else:
-                        st.caption(words["status.new"])
-                elif entry["passed"]:
-                    st.success(content.fill(words["status.passed"], {"best": f"{entry['best']:.0f}"}),
-                               icon=":material/task_alt:")
-                elif entry["attempts"] and entry["best"] is not None:
-                    st.warning(content.fill(words["status.tried"], {"best": f"{entry['best']:.0f}"}),
-                               icon=":material/pending:")
-                else:
-                    st.caption(words["status.new"])
-                label = words["button.again"] if entry["attempts"] else words["button.play"]
-                st.button(label, key=f"{level}_start_{key}", type="primary", on_click=start,
-                          args=(level, key, set_ups.get(key)), **theme.button_icon(":material/flag:"))
+            status, kind = words["status.new"], layout.NEW
+            if entry["passed"]:
+                kind = layout.DONE
+                status = (content.fill(words["status.stars"], {"stars": stars_text(entry["stars"])}) if level == "explorer"
+                          else content.fill(words["status.passed"], {"best": f"{entry['best']:.0f}"}))
+            elif level != "explorer" and entry["attempts"] and entry["best"] is not None:
+                status, kind = content.fill(words["status.tried"], {"best": f"{entry['best']:.0f}"}), layout.TRIED
+            layout.mission_card(key, words[f"{key}.title"], content.render(words[f"{key}.tagline"], level), content.plain(status), kind,
+                                words["button.again"] if entry["attempts"] else words["button.play"], f"{level}_start_{key}",
+                                start, (level, key, set_ups.get(key)), ":material/flag:")
     from ui import flight_missions  # here, because that module reads this one's progress
 
     flight_missions.render_cards(level)

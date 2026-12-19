@@ -15,7 +15,7 @@ from analysis import combustor_lab as cl
 from realworld import combustor_zones as cz
 from thermo import EngineInputs
 from thermo.gas import gas_properties
-from ui import content, engine_diagram, engine_view, tc_component, theme
+from ui import content, engine_diagram, engine_view, layout, shell, tc_component, theme
 from ui.state import INPUT_DEFAULTS
 
 LEVEL = "engineer"
@@ -157,28 +157,25 @@ def _render_controls(design, throttle, words):
                   args=(design, "lean"))
         st.button(words["rich"], key="lab_go_rich", icon=":material/trending_up:", on_click=_go,
                   args=(design, "rich"))
-    left, right = st.columns(2)
-    with left:
-        st.slider(words["air"], *AIR_LIMITS, step=0.5, key="lab_air")
-        st.slider(words["altitude"], *ALTITUDE_LIMITS, step=250.0, key="lab_altitude")
-        _, fuel_max = cl.fuel_limits(settings_from_controls(design))
-        fuel_max = round(fuel_max, 3)
-        if st.session_state["lab_fuel"] > fuel_max:
-            st.session_state["lab_fuel"] = fuel_max
-        st.slider(words["fuel"], 0.0, fuel_max, step=FUEL_STEP, format="%.3f", key="lab_fuel",
-                  help=words["fuel_help"])
-    with right:
-        typical = lambda pair: {"low": f"{PERCENT * pair[0]:.0f}", "high": f"{PERCENT * pair[1]:.0f}"}  # noqa: E731
-        st.slider(words["primary"], *(int(PERCENT * v) for v in cz.PRIMARY_LIMITS), step=1, key="lab_primary",
-                  help=content.fill(words["primary_help"], typical(cz.PRIMARY_TYPICAL)))
-        top = int(min(PERCENT * cz.INTERMEDIATE_LIMITS[1], PERCENT - st.session_state["lab_primary"]))
-        if st.session_state["lab_intermediate"] > top:
-            st.session_state["lab_intermediate"] = top
-        st.slider(words["intermediate"], int(PERCENT * cz.INTERMEDIATE_LIMITS[0]), top, step=1,
-                  key="lab_intermediate", help=content.fill(words["intermediate_help"], typical(cz.INTERMEDIATE_TYPICAL)))
-        st.caption(f"{words['dilution']}: {PERCENT - st.session_state['lab_primary'] - st.session_state['lab_intermediate']:.0f} %")
-        st.slider(words["loss"], *LOSS_LIMITS, step=0.5, key="lab_loss",
-                  help=content.fill(words["loss_help"], typical(cz.LOSS_TYPICAL)))
+    st.slider(words["air"], *AIR_LIMITS, step=0.5, key="lab_air")
+    st.slider(words["altitude"], *ALTITUDE_LIMITS, step=250.0, key="lab_altitude")
+    _, fuel_max = cl.fuel_limits(settings_from_controls(design))
+    fuel_max = round(fuel_max, 3)
+    if st.session_state["lab_fuel"] > fuel_max:
+        st.session_state["lab_fuel"] = fuel_max
+    st.slider(words["fuel"], 0.0, fuel_max, step=FUEL_STEP, format="%.3f", key="lab_fuel",
+              help=words["fuel_help"])
+    typical = lambda pair: {"low": f"{PERCENT * pair[0]:.0f}", "high": f"{PERCENT * pair[1]:.0f}"}  # noqa: E731
+    st.slider(words["primary"], *(int(PERCENT * v) for v in cz.PRIMARY_LIMITS), step=1, key="lab_primary",
+              help=content.fill(words["primary_help"], typical(cz.PRIMARY_TYPICAL)))
+    top = int(min(PERCENT * cz.INTERMEDIATE_LIMITS[1], PERCENT - st.session_state["lab_primary"]))
+    if st.session_state["lab_intermediate"] > top:
+        st.session_state["lab_intermediate"] = top
+    st.slider(words["intermediate"], int(PERCENT * cz.INTERMEDIATE_LIMITS[0]), top, step=1,
+              key="lab_intermediate", help=content.fill(words["intermediate_help"], typical(cz.INTERMEDIATE_TYPICAL)))
+    st.caption(f"{words['dilution']}: {PERCENT - st.session_state['lab_primary'] - st.session_state['lab_intermediate']:.0f} %")
+    st.slider(words["loss"], *LOSS_LIMITS, step=0.5, key="lab_loss",
+              help=content.fill(words["loss_help"], typical(cz.LOSS_TYPICAL)))
     return settings_from_controls(design)
 
 
@@ -224,13 +221,14 @@ def _render_explanations(state, words):
     """The zone-by-zone explanations, the parts and the misconceptions box (SPEC 16.2.6)."""
     values = explanation_values(state, words)
     st.subheader(words["explain.title"])
-    columns = st.columns(3)
-    for column, zone in zip(columns, ("primary", "intermediate", "dilution")):
-        with column.container(border=True):
+    cards = layout.grid("zones")
+    for zone in ("primary", "intermediate", "dilution"):
+        with cards, layout.panel(f"zone_{zone}"):
             st.markdown(f"**{words[f'zone.{zone}.title']}**")
             st.markdown(content.render(words[f"zone.{zone}"], LEVEL, values), unsafe_allow_html=True)
-    for topic in ("swirler", "prediffuser", "injector", "pattern", "turbine"):
-        with st.expander(words[f"{topic}.title"]):
+    topics = ("swirler", "prediffuser", "injector", "pattern", "turbine")
+    for topic, tab in zip(topics, st.tabs([words[f"{topic}.title"] for topic in topics])):
+        with tab, layout.reading(f"lab_{topic}"):
             st.markdown(content.render(words[topic], LEVEL, values), unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown(f"**{words['misconceptions.title']}**")
@@ -252,27 +250,29 @@ def render(design, throttle, bench_loss):
     st.markdown(f'<div id="{ANCHOR}"></div>', unsafe_allow_html=True)
     st.subheader(words["title"])
     st.markdown(content.render(words["intro"], LEVEL), unsafe_allow_html=True)
-    settings = _render_controls(design, throttle, words)
-    st.info(content.fill(words["loss_note"], {"lab_loss": f"{PERCENT * settings.loss:g}",
-                                              "bench_loss": f"{PERCENT * bench_loss:g}"}),
-            icon=":material/compare_arrows:")
-    anim = _animation(settings)
-    frames = _frames(anim["from"], anim["to"], anim["frames"])
-    state = frames[-1]
-    tc_component.show("combustor", payload(frames, anim["seconds"], anim["round"], words), key=COMPONENT_KEY)
-    st.caption(words["profile_caption"])
-    engine_view.render_warning_list(state.flags)
-    st.markdown(f"**{words['metrics_title']}**")
-    _render_readings(state)
-    if state.flameout:
-        st.error(content.fill(words["flameout_note"], {"phi_p": f"{state.phi_primary:.2f}",
-                                                       "blowout": f"{cz.LEAN_BLOWOUT:.2f}"}),
-                 icon=":material/local_fire_department:")
-    if not state.flameout:
-        cp_hot = gas_properties(design.gas_model)[1].cp
-        st.markdown(content.fill(words["delta_note"], {
-            "T_eq": f"{state.T_eq_exit:.0f}", "T4": f"{state.T4:.0f}", "delta": f"{state.delta:+.0f}",
-            "cp": f"{cp_hot:g}", "direction": "easier" if state.delta > 0 else "harder",
-            "fuel_word": "less" if state.delta > 0 else "more"}))
+    main, side = shell.workspace("lab")
+    with side:
+        settings = _render_controls(design, throttle, words)
+        st.caption(content.fill(words["loss_note"], {"lab_loss": f"{PERCENT * settings.loss:g}",
+                                                  "bench_loss": f"{PERCENT * bench_loss:g}"}))
+    with main:
+        anim = _animation(settings)
+        frames = _frames(anim["from"], anim["to"], anim["frames"])
+        state = frames[-1]
+        tc_component.show("combustor", payload(frames, anim["seconds"], anim["round"], words), key=COMPONENT_KEY)
+        st.caption(words["profile_caption"])
+        engine_view.render_warning_list(state.flags)
+        st.markdown(f"**{words['metrics_title']}**")
+        _render_readings(state)
+        if state.flameout:
+            st.error(content.fill(words["flameout_note"], {"phi_p": f"{state.phi_primary:.2f}",
+                                                           "blowout": f"{cz.LEAN_BLOWOUT:.2f}"}),
+                     icon=":material/local_fire_department:")
+        if not state.flameout:
+            cp_hot = gas_properties(design.gas_model)[1].cp
+            st.markdown(content.fill(words["delta_note"], {
+                "T_eq": f"{state.T_eq_exit:.0f}", "T4": f"{state.T4:.0f}", "delta": f"{state.delta:+.0f}",
+                "cp": f"{cp_hot:g}", "direction": "easier" if state.delta > 0 else "harder",
+                "fuel_word": "less" if state.delta > 0 else "more"}))
     _render_explanations(state, words)
     st.caption(words["approximate"])

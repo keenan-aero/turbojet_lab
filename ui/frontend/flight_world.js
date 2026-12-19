@@ -2,8 +2,8 @@
  * Test Flight: the 3D world (SPEC 17.6), drawn with Three.js. No physics here.
  *
  * An invented desert flight-test range in late-afternoon light: a dry lake bed with a runway, mesas,
- * hills and mountains from layered value noise, a few landmarks, clouds, and an original
- * low-poly jet in test colors. World axes: x north, y east, h up (flight_physics.js);
+ * hills and mountains from layered value noise, a few landmarks and clouds. The aircraft is
+ * aircraft.js, the same one as in the hangar. World axes: x north, y east, h up (flight_physics.js);
  * Three.js axes: right = y, up = h, back = -x.
  *
  * The ground is three nested square grids centered on the aircraft (fine near, coarse far),
@@ -25,10 +25,13 @@ window.TC_FLIGHT_WORLD = (function () {
   var COLORS = {
     lakebed: 0xd9b98a, sand: 0xc08f5c, sage: 0x84895a, rock: 0x9a5f43, peak: 0xb08a78, water: 0x3d7f94,
     horizon: 0xf0cda2, horizon_high: 0xbccbd8, zenith: 0x3c78ad, zenith_high: 0x173a6b, sun: 0xffd9a0,
-    asphalt: 0x4a4644, paint: 0xf3ede2, orange: 0xf2631c, white: 0xf4f1ea, dark: 0x2a2730, metal: 0x8b8781,
+    asphalt: 0x4a4644, paint: 0xf3ede2, white: 0xf4f1ea, dark: 0x2a2730, metal: 0x8b8781,
     glass: 0x24384a, concrete: 0xa69a8a, roof: 0x7c8d93, cloud: 0xfff3e2, shrub: 0x6f7646,
   };
-  var WING = { span: 15.06, root: 3.6, tip: 1.5, sweep: 2.9 }; // m: 38.3 m^2 at aspect ratio 5.92
+  var GEAR_HEIGHT = 60; // m above the ground, where the wheels go up or come down
+  var GEAR_SECONDS = 2.2; // s, for the whole travel
+  var SHADOW_HEIGHT = 150; // m, above this the sun's shadow of the aircraft is not drawn
+  var SUN_FAR = 500; // m, how far in front of the light the aircraft is
 
   function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
   function smooth(a, b, v) { var t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -120,81 +123,6 @@ window.TC_FLIGHT_WORLD = (function () {
     return new T.MeshLambertMaterial(settings);
   }
 
-  // --- Aircraft ----------------------------------------------------------------------------------------------
-  // Original jet, about 15 m long: nose towards -z, wheels on y = 0.
-  function makeJet(T, engines) {
-    var group = new T.Group();
-    var body = 2.05; // m, height of the fuselage axis
-    var profile = [[0, -7.4], [0.34, -6.7], [0.66, -5.5], [0.88, -3.8], [0.95, -1.2], [0.93, 2.4], [0.74, 5.2], [0.46, 7.1],
-      [engines === 1 ? 0.42 : 0.1, 7.5]].map(function (p) { return new T.Vector2(p[0], p[1]); });
-    var fuselage = new T.LatheGeometry(profile, 12);
-    var box = new T.BoxGeometry(1, 1, 1);
-    var tube = new T.CylinderGeometry(1, 1, 1, 12);
-    var lay = [Math.PI / 2, 0, 0];
-    var inner = panel(T, 6.4, WING.root, mix(WING.root, WING.tip, 6.4 / 7.53), WING.sweep * 6.4 / 7.53, 0.42);
-    var outer = panel(T, 1.13, mix(WING.root, WING.tip, 6.4 / 7.53), WING.tip, WING.sweep * 1.13 / 7.53, 0.2);
-    var dihedral = 0.06;
-    var tipAt = [6.4 * Math.cos(dihedral), body - 0.45 + 6.4 * Math.sin(dihedral), 0.1 + WING.sweep * 6.4 / 7.53];
-    var tail = panel(T, 2.7, 1.9, 0.95, 1.2, 0.2);
-    var fin = panel(T, 2.5, 2.9, 1.3, 1.7, 0.26);
-    var finTip = panel(T, 0.7, 1.35, 1.0, 0.4, 0.16);
-    var parts = [
-      [fuselage, COLORS.white, [0, body, 0], lay],
-      [new T.SphereGeometry(0.62, 10, 6), COLORS.glass, [0, body + 0.62, -4.1], [0, 0, 0], [0.92, 0.85, 2.3]],
-      [tube, COLORS.orange, [0, body, -8.1], lay, [0.045, 1.6, 0.045]], // the air-data boom of a test aircraft
-      [tube, COLORS.white, [0, body, -8.1], lay, [0.052, 0.45, 0.052]],
-      [box, COLORS.orange, [0, body + 0.02, 1.9], null, [1.9, 0.34, 0.5]],
-      [fin, COLORS.white, [0, body + 0.55, 5.0], [0, 0, Math.PI / 2]],
-      [finTip, COLORS.orange, [0, body + 3.05, 6.7], [0, 0, Math.PI / 2]],
-    ];
-    [1, -1].forEach(function (side) {
-      var mirror = [side, 1, 1];
-      parts.push([inner, COLORS.white, [0, body - 0.45, 0.1], [0, 0, side * dihedral], mirror]);
-      parts.push([outer, COLORS.orange, [side * tipAt[0], tipAt[1], tipAt[2]], [0, 0, side * dihedral], mirror]);
-      parts.push([tail, COLORS.white, [side * 0.3, body + 0.25, 6.1], [0, 0, side * 0.04], mirror]);
-      if (engines === 1) {
-        parts.push([box, COLORS.white, [side * 1.02, body + 0.05, -0.9], null, [0.55, 0.95, 3.0]]);
-        parts.push([box, COLORS.dark, [side * 1.02, body + 0.05, -2.42], null, [0.47, 0.82, 0.08]]);
-      } else {
-        parts.push([tube, COLORS.white, [side * 1.62, body + 0.45, 3.3], lay, [0.62, 3.3, 0.62]]);
-        parts.push([tube, COLORS.orange, [side * 1.62, body + 0.45, 1.72], lay, [0.65, 0.3, 0.65]]);
-        parts.push([tube, COLORS.dark, [side * 1.62, body + 0.45, 1.56], lay, [0.5, 0.06, 0.5]]);
-        parts.push([tube, COLORS.metal, [side * 1.62, body + 0.45, 5.15], lay, [0.46, 0.6, 0.46]]);
-        parts.push([box, COLORS.white, [side * 0.98, body + 0.42, 3.4], null, [0.7, 0.16, 1.7]]);
-      }
-    });
-    if (engines === 1) parts.push([tube, COLORS.metal, [0, body, 7.45], lay, [0.46, 0.5, 0.46]]);
-    var airframe = new T.Mesh(join(T, parts), lit(T));
-    group.add(airframe);
-
-    var legs = [];
-    [[0, -4.6], [1.5, 0.9], [-1.5, 0.9]].forEach(function (spot) {
-      legs.push([box, COLORS.metal, [spot[0], 1.0, spot[1]], null, [0.12, 1.4, 0.12]]);
-      legs.push([tube, COLORS.dark, [spot[0], 0.34, spot[1]], [0, 0, Math.PI / 2], [0.34, 0.24, 0.34]]);
-    });
-    var gear = new T.Mesh(join(T, legs), lit(T));
-    group.add(gear);
-
-    // Exhaust: two nested additive cones per engine, longer and brighter with thrust
-    var glow = [];
-    var outlets = engines === 1 ? [[0, body, 7.7]] : [[1.62, body + 0.45, 5.45], [-1.62, body + 0.45, 5.45]];
-    outlets.forEach(function (at) {
-      [[0.4, 5.2, 0xff8a3c, 0.5], [0.24, 3.0, 0xfff0d0, 0.85]].forEach(function (shape) {
-        var cone = new T.ConeGeometry(shape[0], 1, 12, 1, true);
-        cone.rotateX(Math.PI / 2);
-        cone.translate(0, 0, 0.5);
-        var mesh = new T.Mesh(cone, new T.MeshBasicMaterial({ color: shape[2], transparent: true, opacity: shape[3],
-          blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }));
-        mesh.position.set(at[0], at[1], at[2]);
-        mesh.userData = { length: shape[1], opacity: shape[3] };
-        group.add(mesh);
-        glow.push(mesh);
-      });
-    });
-    group.rotation.order = "YXZ";
-    return { group: group, gear: gear, glow: glow, engines: engines };
-  }
-
   // --- Runway and landmarks --------------------------------------------------------------------------------------
   function runwayTexture(T, length, width) {
     var canvas = document.createElement("canvas");
@@ -240,8 +168,9 @@ window.TC_FLIGHT_WORLD = (function () {
     return texture;
   }
 
-  function makeField(T, length, width) {
+  function makeField(T, length, width, brand, mark) {
     var group = new T.Group();
+    var CARDINAL = brand.cardinal, GOLD = brand.gold;
     var runway = new T.Mesh(new T.PlaneGeometry(width, length),
       new T.MeshLambertMaterial({ map: runwayTexture(T, length, width), polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
     runway.rotation.x = -Math.PI / 2;
@@ -256,16 +185,17 @@ window.TC_FLIGHT_WORLD = (function () {
     var apron = new T.Mesh(join(T, flat), lit(T, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     group.add(apron);
     var parts = [];
-    [-470, -550, -630].forEach(function (z, k) { // three hangars with rounded roofs
+    [-470, -550, -630].forEach(function (z, k) { // three hangars with rounded roofs, the middle one in company colors
       parts.push([box, COLORS.white, [235, 5, z], null, [46, 10, 58]]);
-      parts.push([half, k === 1 ? COLORS.orange : COLORS.roof, [235, 10, z], [0, 0, Math.PI / 2], [9, 46, 29]]);
+      parts.push([half, k === 1 ? CARDINAL : COLORS.roof, [235, 10, z], [0, 0, Math.PI / 2], [9, 46, 29]]);
       parts.push([box, COLORS.dark, [211.8, 4.4, z], null, [0.5, 8.4, 44]]);
+      parts.push([box, GOLD, [211.7, 9.5, z], null, [0.5, 0.5, 58]]);
     });
     parts.push([tube, COLORS.white, [215, 14, -760], null, [4, 28, 4]]); // control tower
     parts.push([tube, COLORS.glass, [215, 30.5, -760], null, [7, 5, 7]]);
-    parts.push([tube, COLORS.orange, [215, 34, -760], null, [7.6, 1.6, 7.6]]);
+    parts.push([tube, CARDINAL, [215, 34, -760], null, [7.6, 1.6, 7.6]]);
     for (var ring = 0; ring < 6; ring++) { // a striped water tower
-      parts.push([tube, ring % 2 ? COLORS.white : COLORS.orange, [330, 22 + ring * 2.6, -300], null, [8, 2.6, 8]]);
+      parts.push([tube, ring % 2 ? COLORS.white : CARDINAL, [330, 22 + ring * 2.6, -300], null, [8, 2.6, 8]]);
     }
     [[-5, -5], [5, -5], [-5, 5], [5, 5]].forEach(function (leg) {
       parts.push([box, COLORS.metal, [330 + leg[0], 10.5, -300 + leg[1]], null, [0.8, 21, 0.8]]);
@@ -280,17 +210,26 @@ window.TC_FLIGHT_WORLD = (function () {
       var base = height(px, py);
       parts.push([box, COLORS.metal, [py, base + 14, -px], null, [1.0, 30, 1.0]]);
       parts.push([box, COLORS.metal, [py, base + 25, -px], null, [13, 0.8, 0.8]]);
-      parts.push([box, COLORS.orange, [py, base + 29.5, -px], null, [1.4, 1.6, 1.4]]);
+      parts.push([box, GOLD, [py, base + 29.5, -px], null, [1.4, 1.6, 1.4]]);
     }
     for (var row = 0; row < 14; row++) { // solar field
       parts.push([box, COLORS.glass, [-620, 2.2, -200 - row * 26], [0.5, 0, 0], [420, 0.4, 12]]);
     }
     group.add(new T.Mesh(join(T, parts), lit(T)));
+    if (mark) { // the KB sign on the middle hangar, facing the runway
+      var sign = new T.Mesh(new T.PlaneGeometry(20 * mark.image.width / mark.image.height, 20), new T.MeshLambertMaterial({ map: mark, transparent: true }));
+      sign.position.set(204, 25, -550);
+      sign.rotation.y = -Math.PI / 2;
+      var board = new T.Mesh(new T.BoxGeometry(1, 24, 20 * mark.image.width / mark.image.height + 6), new T.MeshLambertMaterial({ color: CARDINAL }));
+      board.position.set(204.8, 25, -550);
+      group.add(board, sign);
+    }
+    runway.receiveShadow = apron.receiveShadow = true;
 
     var rotors = [];
     var blade = panel(T, 46, 3.6, 0.8, 0, 0.9);
     var rotor = join(T, [[blade, COLORS.white, null, [0, 0, 0]], [blade, COLORS.white, null, [0, 0, 2.094]],
-      [blade, COLORS.white, null, [0, 0, 4.189]], [tube, COLORS.orange, null, [Math.PI / 2, 0, 0], [2, 4, 2]]]);
+      [blade, COLORS.white, null, [0, 0, 4.189]], [tube, CARDINAL, null, [Math.PI / 2, 0, 0], [2, 4, 2]]]);
     var towers = [];
     var material = lit(T, { side: T.DoubleSide });
     for (var n = 0; n < 12; n++) { // a wind farm on the hills
@@ -318,7 +257,18 @@ window.TC_FLIGHT_WORLD = (function () {
       -Math.cos(SUN_AZIMUTH) * Math.cos(SUN_ELEVATION));
     var sunlight = new T.DirectionalLight(COLORS.sun, 3.0);
     sunlight.position.copy(toSun);
-    scene.add(sunlight, new T.HemisphereLight(0xa9c8ea, 0xb98a5c, 1.9));
+    sunlight.castShadow = true;
+    sunlight.shadow.mapSize.set(1024, 1024);
+    sunlight.shadow.bias = -0.0006;
+    sunlight.shadow.normalBias = 0.03;
+    var box = sunlight.shadow.camera;
+    box.left = box.bottom = -13;
+    box.right = box.top = 13;
+    box.near = SUN_FAR - 40;
+    box.far = SUN_FAR + SHADOW_HEIGHT / Math.sin(SUN_ELEVATION) + 60;
+    scene.add(sunlight, sunlight.target, new T.HemisphereLight(0xa9c8ea, 0xb98a5c, 1.9));
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = true;
 
     var sky = new T.Mesh(new T.SphereGeometry(80000, 32, 20), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -340,6 +290,18 @@ window.TC_FLIGHT_WORLD = (function () {
     sky.frustumCulled = false;
     scene.add(sky);
 
+    // What the aircraft's paint reflects: this sky over desert ground
+    var around = new T.Scene(), lens = new T.PMREMGenerator(renderer);
+    var floor = new T.Mesh(new T.CircleGeometry(900, 24), new T.MeshBasicMaterial({ color: 0xa8845c }));
+    var dome = new T.Mesh(new T.SphereGeometry(800, 24, 16), sky.material);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -12;
+    dome.renderOrder = -10;
+    around.add(dome, floor);
+    var mirror = lens.fromScene(around, 0.02, 0.1, 2000).texture;
+    scene.environment = mirror;
+    scene.environmentIntensity = 0.5;
+
     // Ground grids
     var tint = {};
     Object.keys(COLORS).forEach(function (key) { tint[key] = new T.Color(COLORS[key]); });
@@ -360,6 +322,7 @@ window.TC_FLIGHT_WORLD = (function () {
       geometry.setIndex(index);
       var mesh = new T.Mesh(geometry, groundMaterial);
       mesh.frustumCulled = false;
+      mesh.receiveShadow = !spec.sink; // only the finest grid comes near the aircraft's shadow
       scene.add(mesh);
       return { spec: spec, side: side, mesh: mesh, x: NaN, y: NaN };
     });
@@ -452,23 +415,26 @@ window.TC_FLIGHT_WORLD = (function () {
       dummy.rotation.set(0, n, 0);
     }, 0x7a6a62); // lit from inside a little, as thin clouds are
 
-    var field = makeField(T, options.runway_length, options.runway_width);
+    var field = makeField(T, options.runway_length, options.runway_width, options.colors, options.mark);
     scene.add(field.group);
     var shadow = new T.Mesh(new T.CircleGeometry(1, 20), new T.MeshBasicMaterial({ color: 0x1a1210, transparent: true, opacity: 0.4, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }));
     shadow.rotation.x = -Math.PI / 2;
     scene.add(shadow);
 
-    var jet = null;
+    var jet = null, wheels = null; // wheels: 0 up to 1 down, null to set them at once
     function setEngines(count) {
       if (jet && jet.engines === count) return;
-      if (jet) scene.remove(jet.group);
-      jet = makeJet(T, count);
+      if (jet) {
+        scene.remove(jet.group);
+        jet.dispose();
+      }
+      jet = window.TC_AIRCRAFT.make(T, { engines: count, fonts: { display: options.colors.display }, mark: options.mark });
       scene.add(jet.group);
     }
     setEngines(options.engines);
 
-    // --- One frame. view: {x, y, h, chi, pitch, bank, V, burn 0-1, stalled}; camera: "chase" or "cockpit".
+    // --- One frame. view: {x, y, h, chi, pitch, bank, V, burn 0-1, stalled, roll and pull -1 to 1, rest}; camera: "chase" or "cockpit".
     var eye = { chi: null, pitch: 0, bank: 0 };
     var forward = new T.Vector3(), target = new T.Vector3();
     function turn(from, to, share) { return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * share; }
@@ -479,22 +445,24 @@ window.TC_FLIGHT_WORLD = (function () {
       if (shrubs.mesh.visible) shrubs.follow(view.x, view.y);
       clouds.follow(view.x, view.y);
       var ground = height(view.x, view.y);
-      jet.group.position.set(view.y, view.h, -view.x);
-      jet.group.rotation.set(view.pitch, -view.chi, -view.bank);
-      jet.group.visible = mode !== "cockpit";
-      jet.gear.visible = view.h - ground < 45;
-      jet.glow.forEach(function (cone, n) {
-        var flicker = 1 + 0.07 * Math.sin(seconds * 47 + n * 2);
-        cone.visible = view.burn > 0.01;
-        cone.scale.set(0.7 + 0.5 * view.burn, 0.7 + 0.5 * view.burn, Math.max(cone.userData.length * (0.12 + 0.88 * view.burn) * flicker, 0.01));
-        cone.material.opacity = cone.userData.opacity * (0.25 + 0.75 * view.burn);
-      });
       var above = view.h - ground;
+      // Parked, the model stands on its three wheels; the physics' attitude on the ground (rest) fades in as it climbs
+      var level = view.rest * (1 - smooth(0, 12, above));
+      jet.group.position.set(view.y, view.h, -view.x);
+      jet.group.rotation.set(view.pitch - level, -view.chi, -view.bank);
+      jet.group.visible = mode !== "cockpit";
+      var wanted = above < GEAR_HEIGHT ? 1 : 0;
+      wheels = wheels === null ? wanted : wheels + clamp(wanted - wheels, -dt / GEAR_SECONDS, dt / GEAR_SECONDS);
+      // For show only: the flight model has no gear drag and no yaw control, so the rudder goes with the roll
+      jet.set({ aileron: view.roll, elevator: view.pull, rudder: 0.6 * view.roll, gear: wheels, burn: view.burn, seconds: seconds });
+      sunlight.target.position.copy(jet.group.position);
+      sunlight.position.copy(jet.group.position).addScaledVector(toSun, SUN_FAR);
+      sunlight.castShadow = quality.shadows && above < SHADOW_HEIGHT;
       shadow.visible = above < 500;
       shadow.position.set(view.y, ground + 0.12, -view.x);
       shadow.scale.set(4.2 + above * 0.02, 5.6 + above * 0.02, 1);
       shadow.rotation.z = -view.chi;
-      shadow.material.opacity = 0.42 * (1 - above / 500);
+      shadow.material.opacity = (sunlight.castShadow ? 0.22 : 0.42) * (1 - above / 500);
       field.rotors.forEach(function (rotor) { rotor.rotation.z += 0.9 * dt; });
 
       var climb = smooth(1500, 11000, view.h);
@@ -539,11 +507,17 @@ window.TC_FLIGHT_WORLD = (function () {
       renderer.render(scene, camera);
     }
 
+    var quality = { shadows: true, reflections: true };
     return {
       render: render,
       height: height,
+      setQuality: function (wanted) { // the soft shadow and the reflections can be given up for speed
+        quality = wanted;
+        scene.environment = wanted.reflections ? mirror : null;
+      },
+      aircraft: function () { return jet.read(); },
       setEngines: setEngines,
-      resetCamera: function () { eye.chi = null; eye.bank = 0; },
+      resetCamera: function () { eye.chi = null; eye.bank = 0; wheels = null; },
       resize: function (width, tall, ratio) {
         renderer.setPixelRatio(ratio);
         renderer.setSize(width, tall, false);

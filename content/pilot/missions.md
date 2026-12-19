@@ -175,8 +175,11 @@ Something broke inside a test engine. Read the gauges before and after, and work
 ## what_went_wrong.briefing
 This engine ran at full throttle, then something went wrong. The table shows the temperature and pressure at each station before and after. Which part changed first? That tells you what failed.
 
-## what_went_wrong.thrust
-Thrust before: {before} kN. Thrust after: {after} kN.
+## what_went_wrong.before
+Thrust before
+
+## what_went_wrong.after
+Thrust after
 
 ## what_went_wrong.question
 What went wrong?

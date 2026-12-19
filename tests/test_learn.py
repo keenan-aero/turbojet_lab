@@ -111,10 +111,9 @@ def test_fly_the_engine_panels_render():
 
     app = AppTest.from_function(script, default_timeout=TIMEOUT).run()
     assert not app.exception
-    # AppTest 1.44 reports an expander with an icon as a status element
-    titles = [item.label for item in app.expander] + [item.label for item in getattr(app, "status", [])]
+    titles = [item.value for item in app.markdown]
     for topic in ("thrust", "altitude", "efficiency", "cost"):
-        assert WORDS[f"why.{topic}.title"] in titles
+        assert f"**{WORDS[f'why.{topic}.title']}**" in titles
     assert WORDS["brayton.title"] in [header.value for header in app.subheader]
     text = " ".join(item.value for item in app.markdown)
     assert "Squeeze" in text and "Release" in text

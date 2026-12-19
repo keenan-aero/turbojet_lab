@@ -9,7 +9,7 @@ difference physically.
 
 import streamlit as st
 
-from ui import comparison, state, theme
+from ui import comparison, layout, state, theme
 
 SAVED_OPTION = "Saved cases from Free Play"
 
@@ -46,18 +46,21 @@ else:
 
 results = [comparison.steady_result(case) for case in cases]
 
-st.subheader("What differs most, and why")
-for case, result in zip(cases[1:], results[1:]):
-    st.markdown(f"- {comparison.explanation(cases[0], case, results[0], result)}")
+with layout.panel("differs"):
+    st.subheader("What differs most, and why")
+    for case, result in zip(cases[1:], results[1:]):
+        st.markdown(f"- {comparison.explanation(cases[0], case, results[0], result)}")
 
-st.subheader("Side by side")
-theme.show_table(
-    comparison.comparison_table(cases, results).reset_index(),
-    hide_index=True,
-    column_config={"Metric": st.column_config.TextColumn("Metric", width="medium")},
-    height=(len(comparison.METRICS) + 1) * 35 + 3,
-)
-
-st.subheader("T-s diagrams")
-theme.show_plotly(comparison.overlay_ts(cases, results), key="comparison_ts")
-st.caption("Each color is one case; the numbers are station labels. Hover a line for its state.")
+drawn, listed = st.columns([1.1, 1], gap="medium")
+with drawn:
+    st.subheader("T-s diagrams")
+    theme.show_plotly(comparison.overlay_ts(cases, results), key="comparison_ts")
+    st.caption("Each color is one case; the numbers are station labels. Hover a line for its state.")
+with listed:
+    st.subheader("Side by side")
+    theme.show_table(
+        comparison.comparison_table(cases, results).reset_index(),
+        hide_index=True,
+        column_config={"Metric": st.column_config.TextColumn("Metric", width="medium")},
+        height=(len(comparison.METRICS) + 1) * 35 + 3,
+    )

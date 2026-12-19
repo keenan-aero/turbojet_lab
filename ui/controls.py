@@ -320,14 +320,13 @@ def render_explorer_console(bench, design, tau):
     running = bench.is_running()
     bench.current_transient(design, bench.throttle_percent(), tau, time.time())
     with st.container(border=True):
-        start_column, stop_column, status_column = st.columns([1.2, 1.2, 2.6], vertical_alignment="center")
-        start_column.button(words["start"], key="btn_start", type="primary", on_click=bench.start_engine,
-                            disabled=running, **theme.button_icon(":material/play_arrow:"))
-        stop_column.button(words["stop"], key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
-                           **theme.button_icon(":material/stop:"))
-        status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
-        status_column.markdown(f'<span class="tc-status {status_class}">ENGINE {status_text}</span>',
-                               unsafe_allow_html=True)
+        with theme.button_row("console"):
+            st.button(words["start"], key="btn_start", type="primary", on_click=bench.start_engine, disabled=running,
+                      **theme.button_icon(":material/play_arrow:"))
+            st.button(words["stop"], key="btn_shutdown", on_click=bench.shut_down_engine, disabled=not running,
+                      **theme.button_icon(":material/stop:"))
+            status_class, status_text = ("tc-running", "RUNNING") if running else ("tc-stopped", "STOPPED")
+            st.markdown(f'<span class="tc-status {status_class}">ENGINE {status_text}</span>', unsafe_allow_html=True)
         st.slider(words["lever"], min_value=0, max_value=100, step=1, format="%d%%",
                   key=bench.control_key("throttle"), help=words["lever_help"])
     return bench.throttle_percent()

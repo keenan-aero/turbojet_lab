@@ -103,8 +103,8 @@ def test_validation_page_runs_the_checks_and_shows_the_textbook_case():
     summary = app.dataframe[0].value
     assert list(summary["Status"]) == ["PASS"] * 6 + (["PENDING"] if TEXTBOOK_CASE is None else ["PASS"]) + ["PASS"] * 2
     assert any("8 of 9 checks pass" in item.value or "9 of 9 checks pass" in item.value for item in app.markdown)
-    labels = [expander.label for expander in app.expander]
-    assert len(labels) == 9 and labels[6].endswith("PENDING" if TEXTBOOK_CASE is None else "PASS")
+    labels = [tab.label for tab in app.tabs]
+    assert len(labels) == 9 and labels[0] == "7. Textbook reference case: " + ("PENDING" if TEXTBOOK_CASE is None else "PASS")
     if TEXTBOOK_CASE is not None:
         assert any("Example 10.5" in caption.value for caption in app.caption)
         assert any("not applicable" in caption.value for caption in app.caption)

@@ -467,6 +467,8 @@ def theme_colors():
         "font": theme.FONT_FAMILY,
         "display": tokens.FONT_DISPLAY,
         "cardinal": tokens.CARDINAL,
+        "cardinal_bright": tokens.CARDINAL_BRIGHT,
+        "alert": tokens.ALERT,
         "gold": tokens.GOLD,
         "radius": tokens.RADIUS,
     }

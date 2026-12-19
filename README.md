@@ -31,6 +31,9 @@ boards, and Test Flight, are one two-way custom component (`ui/tc_component.py`,
 `ui/frontend/` declared with `components.v1.declare_component`; no npm build), which
 works the same from Streamlit 1.44 up.
 
+The fonts in `ui/frontend/fonts/` (Russo One and Barlow) are under the SIL Open Font
+License, with their license files beside them. Nothing is loaded from a CDN.
+
 Third-party code in the repository: `ui/frontend/vendor/three/` is Three.js r170 (MIT,
 license beside it), unmodified, used only by Test Flight and left out of the code PDF.
 Test Flight needs a browser with WebGL; without it the page shows a message instead.
@@ -63,18 +66,29 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
 
 ## Using the app
 
-- **Level picker:** the first screen has a card for each level. The sidebar's
-  *Level* switch changes level at any time. The engine and its settings carry over,
-  and controls that a level hides run at their standard values there. The level is
-  also in the URL (`?level=explorer`, `pilot` or `engineer`), so a link opens the
-  right level.
+- **Hangar (home screen):** the K.B. Aerospace hangar in 3D, with the aircraft and the
+  engine you are working on. Click the cockpit to fly (*Test Flight*) or the engine to
+  open the *Engine Lab*, the hub for the test cell and the engine's parts; both also have
+  buttons. On the first visit the menu beside it shows a card for each level. Browsers
+  without WebGL see a still picture.
+- **Top bar (every page):** Hangar, Engine Lab, Test Flight, Missions, *More* for the
+  level's other pages, the current engine, and the level selector. On phones it is one
+  *Menu* button. The level is also in the URL (`?level=explorer`, `pilot` or `engineer`),
+  so a link opens the right level.
+- **One current engine:** the engine set up in Free Play, or installed from the Budget
+  Engine, a saved case or an Explorer mission, is used in the hangar, on the engine pages
+  and in Test Flight at every level. Flight conditions that a level hides stay standard.
+  *Use the standard engine* (top bar or Engine Lab) goes back. Missions have their own
+  fixed engines, except that flight missions fly the current one.
 - **The clickable engine (every level):** hover a part of the cutaway (intake,
   compressor, combustor, turbine, nozzle, shaft or fuel line) for its live readings;
   click it to zoom in, dim the rest and open a summary with an *Explore* button. The
   same parts are buttons beside the drawing, for the keyboard and screen readers.
 - **Test Flight (every level):** choose an engine (standard, the one you built, a Budget
   Engine design, your Free Play setup or a saved case, depending on the level), one or two
-  engines and a fuel load, and fly it on an illustrative jet in 3D. A takeoff check says
+  engines and a fuel load, and fly it on an illustrative K.B. Aerospace jet in 3D; its
+  ailerons, elevators, rudder, landing gear and exhaust follow the flight (gear and rudder
+  are visual only). A takeoff check says
   beforehand whether it can take off, and why not. W and S move
   the throttle, the arrow keys steer, Space brakes, C changes the view, T speeds up time,
   P pauses and R starts again; phones and tablets get touch controls. The
@@ -132,8 +146,6 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   *Missions*: Takeoff, Hot Day and Cruise with plain briefings, hints and debriefs,
   Station Detective (put the scrambled readings back on the right parts), What Went
   Wrong? (diagnose a hidden failure from the readings) and the Budget Engine.
-- **Engineer main menu:** a card for each Engineer page. The sidebar lists every page
-  of the current level.
 - **Free Play:** press START ENGINE and the engine spools up from idle.
   - The animated cutaway shows the engine colored by temperature, with spinning
     blades, flow particles, a combustor glow that brightens with fuel flow, and an
@@ -157,11 +169,12 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   - Move the throttle and the engine spools to the new setting. PAUSE SPOOL freezes
     the spool-up.
   - RUN TIME HISTORY plays the scripted idle -> max -> cruise run and plots it.
-  - Below the engine are the warnings, the zoomable T-s and P-v diagrams, the
-    energy-flow (Sankey) diagram, and the station, component and conservation tables,
-    all for the steady operating point.
+  - The controls are in a panel beside the engine. Below the engine are the warnings and
+    tabs with the performance metrics, the zoomable T-s and P-v diagrams, the energy-flow
+    (Sankey) diagram, and the station, component and conservation tables, all for the
+    steady operating point.
   - SHUTDOWN stops the engine. RESET turns it off and restores every control to its
-    default. *Save as case* stores the setup for the Comparison Lab.
+    default. *Save case* stores the setup for the Comparison Lab.
 - **Missions:** six missions on the mission-select screen, which shows your best
   score and completion status for each, plus *Predict Then Verify* (hand-calculate
   T3, w_c, T5 or V6; the model checks you within 1 % and shows the worked solution),
@@ -243,7 +256,10 @@ are made offline and committed.
 ```
 app.py          Streamlit entry point (streamlit run app.py)
 thermo/         physics only: atmosphere, gas relations, components, cycle, performance
-ui/             interface code other than the entry point
+ui/             interface code other than the entry point: tokens.py (the only place for
+                interface colors and fonts), style.py (CSS), shell.py (top bar, footer),
+                layout.py (card grids and panels), frontend/ (the browser components)
+assets/brand/   the original K.B. Aerospace logo, never edited
 game/           missions and engineering-based scoring
 analysis/       validation checks, parameter investigations, reading-level check
 realworld/      sourced real-world values (data.py) and labeled empirical models: take-off and
@@ -251,7 +267,8 @@ realworld/      sourced real-world values (data.py) and labeled empirical models
                 the Budget Engine's illustrative costs, the Test Flight aircraft and flight model
 content/        teaching text by level and the shared glossary
 results/        generated figures, CSV data and the validation report
-tools/          export_code_pdf.py (the submission PDF), flame_equilibrium.py (the flame table)
+tools/          export_code_pdf.py (the submission PDF), flame_equilibrium.py (the flame table),
+                make_brand_assets.py (logo versions and favicon, from the original logo)
 tests/          pytest suite
 SPEC.md         the project specification
 THEORY.md       study guide for the presentation (equations, the TSFC identity, the
@@ -263,7 +280,7 @@ THEORY.md       study guide for the presentation (equations, the TSFC identity, 
 Capture these with the app running (Engineer unless noted); `screenshots/` is
 git-ignored, so keep the report's copies elsewhere.
 
-1. The level picker (first screen).
+1. The hangar: first visit (level cards), and at each level with an engine running.
 2. Engineer Free Play running at full throttle: the animated cutaway with gauges.
 3. The live T-s diagram mid-trace after a throttle change (ghost plus pen).
 4. The station, component and conservation tables (Free Play, below the engine).
@@ -277,7 +294,7 @@ git-ignored, so keep the report's copies elsewhere.
 11. A mission debrief (for example Takeoff) and the Missions select screen.
 12. Explorer: Explore the Engine with a focused part, and Build the Engine after a
     Test Run.
-13. Pilot: Fly the Engine with the "Why?" panels and the Brayton recipe.
+13. Pilot: Fly the Engine with the "Why?" and Brayton recipe tabs.
 14. Any page at phone width (390 px).
 15. Test Flight: the engine picker, the view in the air at each level, a "can't take off"
     case, the Mach limit message, a flameout and two mission debriefs.

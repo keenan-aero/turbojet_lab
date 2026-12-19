@@ -386,3 +386,24 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Facts:** idle thrust (5-6 kN) makes landing the hardest mission; two idling engines exceed the approach drag, so it flies one. Flying 237 m/s instead of 180 burns about 21 % more on the cruise, but only about 5 % per kilometer is drag; most of the rest is speeding up.
 - **Tests:** `test_flight_missions.py` (each mission passed by a scripted pilot at the three fuel loads and failed by doing nothing) and `test_browser_flight_missions.py` (an autopilot in the page flies missions to their debriefs). It borrows `Cockpit` from `test_browser_flight_page.py`.
 - **Suite:** 1436 tests pass on each version. The browser files run one Streamlit version at a time: 14 software-rendered browsers at once made unrelated tests time out.
+
+### SPEC Rev 28: K.B. Aerospace redesign, Section 18 (2026-12-19, branch `kb-redesign`, two steps, one merge)
+- **User's rulings:** all five decisions of the plan approved; the top-bar level selector approved; helper agents on Sonnet or Haiku only; no physics, scoring or flight-model test changes. The company names in the footer are Keenan Smith and Brandon Avelar.
+- **Supersedes earlier entries:** the sidebar, the level picker page, `level_choice`, hidden engine controls running at defaults, the Test Flight picker's own choice and `makeJet` are gone.
+
+### Section 18, step 1: brand, shell, hangar, Free Play (SPEC Rev 29)
+- **Tokens:** `ui/tokens.py` is the only place for interface colors, fonts and sizes. `ui/theme.py` keeps its old names and reads them from there; `.streamlit/config.toml` must match (tested). Cardinal is a surface color only. The temperature, series and status colors are exempt and pinned by `test_brand.py`.
+- **Assets:** `tools/make_brand_assets.py` makes everything in `ui/frontend/brand/` from `assets/brand/kb_logo.png`, which is never edited (hash tested).
+- **Shell (`ui/shell.py`):** top bar, splash, footer, `workspace()` (main area plus side panel). `ui/style.py` has the CSS, hooked to container keys (`st-key-kb_*`).
+- **Current engine (`ui/current_engine.py`):** the Free Play bench is the one engine; `install()`, `current()`, `reset()`. `levels.level_design` takes hidden engine values from it and hidden flight conditions from the defaults.
+- **3D:** `three_loader.js` (`window.TC_THREE()`), `aircraft.js` (`window.TC_AIRCRAFT.make`), `hangar.js` (kind "hangar", draws only on change, still image first). `window.__hangar.read()` is for checks.
+
+### Section 18, step 2: every page, Test Flight aircraft (SPEC Rev 30)
+- **Layout (`ui/layout.py`):** `grid`, `panel`, `chip`, `mission_card`, `reading`. Use these for new pages instead of bare columns and expanders.
+- **Test Flight:** `flight_world.js` uses `aircraft.js`; `flight.js` has the `QUALITY` list (shadow, reflections, then pixels); `__flight.aircraft()` reports surfaces, gear, glow and nozzles. `flight_physics.js` and `flight_model.py` are unchanged.
+- **T-s "4" label:** `live_charts.js` keeps `LABEL_ROOM` above the plot and draws the labels unclipped; the Plotly diagrams use `cliponaxis=False`.
+- **Keep the number of elements above a component constant:** Streamlit replaces the frame otherwise. Debriefs and notes above an engine go in a container that is always drawn.
+- **Old tests changed, layout only:** `test_missions`, `test_level_missions`, `test_combustor_view`, `test_flight_missions`, `test_learn`, `test_pages` (step 2); `test_ui`, `test_levels`, `test_flight_page`, `test_browser_trace`, `test_browser_flight_missions`, `test_browser_flight_page` (step 1).
+- **New tests:** `test_brand.py`, `test_shell.py` (also the current engine), `test_browser_hangar.py`, and `test_browser_pages.py` (every page of every level at 1440 and 390 px).
+- **Suite:** 1550 tests pass on each version. Streamlit 1.44 nests Markdown tables one level deeper than 1.67, so CSS for them must use `:has(table)`, not `:has(> table)`.
+- **Frame rate** can only be judged on the user's laptop.

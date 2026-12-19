@@ -10,7 +10,7 @@ import streamlit as st
 
 from game.missions import steady_point
 from thermo.atmosphere import ambient_conditions
-from ui import content, units
+from ui import content, layout, units
 
 LEVEL = "pilot"
 SEA_LEVEL_DENSITY_ALTITUDE = 0.0  # m
@@ -58,10 +58,12 @@ def render_air_flow(result, design, words):
 
 
 def render_why(result, design, price, words):
-    """The four "Why?" expanders under the Fly the Engine results."""
+    """The four "Why?" cards under the Fly the Engine results."""
     values = why_values(result, design, price)
+    cards = layout.grid("why", wide=True)
     for topic in ("thrust", "altitude", "efficiency", "cost"):
-        with st.expander(words[f"why.{topic}.title"], icon=":material/help:"):
+        with cards, layout.panel(f"why_{topic}"):
+            st.markdown(f"**{words[f'why.{topic}.title']}**")
             st.markdown(content.render(words[f"why.{topic}"], LEVEL, values), unsafe_allow_html=True)
 
 
@@ -79,9 +81,10 @@ def render_brayton(design, throttle, words):
     if result.performance.thrust <= 0.0:
         return
     values = brayton_values(result)
-    with st.container(border=True):
+    with st.container():
         st.subheader(words["brayton.title"])
         st.markdown(content.render(words["brayton.intro"], LEVEL, values), unsafe_allow_html=True)
-        for column, step in zip(st.columns(4), ("squeeze", "heat", "expand", "release")):
-            with column:
+        cards = layout.grid("brayton")
+        for step in ("squeeze", "heat", "expand", "release"):
+            with cards, layout.panel(f"brayton_{step}"):
                 st.markdown(content.render(words[f"brayton.{step}"], LEVEL, values), unsafe_allow_html=True)

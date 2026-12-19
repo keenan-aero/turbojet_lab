@@ -131,10 +131,15 @@ def page_frame(page_key):
             footer()
 
 
-def workspace():
-    """Return (main, side): a page's main visual area and its side panel (below it on phones)."""
+def workspace(name="", first=False):
+    """Return (main, side): a page's main visual area and its side panel.
+
+    Inputs:
+        name: tells the panels apart when a page has two.
+        first: on phones, where the two are stacked, the panel comes first instead of last.
+    """
     main, side = st.columns(PANEL_SHARES, gap="medium")
-    return main, side.container(key="kb_side")
+    return main, side.container(key="kb_side" + ("_first" if first else "") + (f"_{name}" if name else ""))
 
 
 def card(key, title, text, page=None, label=None, icon=None):

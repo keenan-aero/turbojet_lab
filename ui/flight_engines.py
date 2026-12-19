@@ -106,10 +106,9 @@ def render_current(level, words):
 
 def render_load(words, one_engine=False):
     """Draw the engine count and the fuel load; return (engines, fuel [kg]). one_engine: the mission allows only one."""
-    left, right = st.columns(2)
-    engines = left.radio(words["engines.label"], aircraft.ENGINE_CHOICES, horizontal=True, key="flight_engines",
+    engines = st.radio(words["engines.label"], aircraft.ENGINE_CHOICES, horizontal=True, key="flight_engines",
                          format_func=lambda count: words[f"engines.{count}"], help=words["engines.help"], disabled=one_engine)
-    load = right.radio(words["fuel.label"], list(FUEL_SHARES), index=1, horizontal=True, key="flight_fuel",
+    load = st.radio(words["fuel.label"], list(FUEL_SHARES), index=1, horizontal=True, key="flight_fuel",
                        format_func=lambda name: content.fill(words[f"fuel.{name}"], {
                            "kg": f"{FUEL_SHARES[name] * aircraft.JET.fuel_max:,.0f}"}),
                        help=words["fuel.help"])

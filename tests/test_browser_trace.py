@@ -188,6 +188,14 @@ def test_single_change_is_drawn_point_to_point(bench):
     assert frames[-1]["trace"]["ghost"]  # the previous cycle stays as a ghost
 
 
+def test_every_station_label_is_inside_its_chart(bench):
+    """The label of station 4, the hottest, used to be cut off at the top edge."""
+    labels = bench.tools.js(f"(() => {{ const d = ({FRAME}).__charts.draw; return JSON.stringify([d.ts.labels, d.pv.labels]); }})()")
+    for tops in json.loads(labels):
+        assert set(tops) == {"0", "2", "3", "4", "5", "6"}
+        assert min(tops.values()) >= 0, tops
+
+
 def test_rapid_changes_draw_once_for_the_final_value(bench):
     before = bench.trace()
     frames = bench.record(lambda: bench.press("Throttle", "ArrowLeft", times=6, gap=0.17), 5.5)

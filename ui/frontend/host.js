@@ -95,7 +95,7 @@
 
   // Scripts that only one kind needs: loaded the first time that kind is asked for.
   var LAZY = { hangar: ["three_loader.js", "aircraft.js", "hangar.js"],
-    flight: ["flight_physics.js", "flight_world.js", "flight_hud.js", "flight.js"] };
+    flight: ["three_loader.js", "aircraft.js", "flight_physics.js", "flight_world.js", "flight_hud.js", "flight.js"] };
 
   function load(files, done) {
     if (!files.length) {

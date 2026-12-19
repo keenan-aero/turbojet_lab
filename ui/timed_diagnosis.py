@@ -15,7 +15,7 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import steady_point
-from ui import content, engine_view, plots, theme
+from ui import content, engine_view, layout, plots, shell, theme
 
 MISSION_ID = "timed_diagnosis"
 STATE = "tc_timed"  # {"fault", "started", "guesses", "hints", "done", "elapsed", "score", "best", "best_time"}
@@ -109,18 +109,15 @@ def render_card():
     """Draw this mission's card on the Engineer mission-select screen."""
     w = words()
     best, passed = progress()
-    with st.container(border=True):
-        st.subheader(f"{CARD_NUMBER}. {w['title']}")
-        st.write(w["tagline"])
-        best_time = st.session_state.get(STATE, {}).get("best_time")
-        if passed:
-            st.success(f"**COMPLETED**: best score {best:.0f} / 100, fastest {best_time:.0f} s", icon=":material/task_alt:")
-        elif best is not None:
-            st.warning(f"**NOT PASSED YET**: best score {best:.0f} / 100", icon=":material/pending:")
-        else:
-            st.info("**NOT ATTEMPTED**", icon=":material/radio_button_unchecked:")
-        st.button("Play again" if best is not None else "Start mission", key="start_timed", on_click=start,
-                  **theme.button_icon(":material/timer:"))
+    if passed:
+        fastest = st.session_state[STATE]["best_time"]
+        status, kind = f"Completed: best score {best:.0f} / 100, fastest {fastest:.0f} s", layout.DONE
+    elif best is not None:
+        status, kind = f"Not passed yet: best score {best:.0f} / 100", layout.TRIED
+    else:
+        status, kind = "Not attempted", layout.NEW
+    layout.mission_card("timed", f"{CARD_NUMBER}. {w['title']}", w["tagline"], status, kind,
+                        "Play again" if best is not None else "Start mission", "start_timed", start, icon=":material/timer:")
 
 
 def render():
@@ -131,27 +128,32 @@ def render():
         new_engine()
     st.button("\u2190 All missions", key="timed_back", on_click=leave)
     st.title(w["title"])
-    st.markdown(content.render(w["briefing"], "engineer"), unsafe_allow_html=True)
-    running = time.time() - state["started"] if not state["done"] else state["elapsed"]
-    st.metric("Clock", f"{running:.0f} s", help=w["clock_help"])
     readings = result()
-    st.dataframe(plots.station_table(readings), hide_index=True)
-    st.dataframe(plots.ideal_point_table(readings), hide_index=True)
-    theme.show_plotly(plots.ts_diagram(readings), key="timed_ts")
-    st.radio(w["question"], diagnosis.COMPONENTS, key=GUESS_KEY, horizontal=True, index=None, disabled=state["done"])
-    st.button(w["submit"], key="timed_submit", type="primary", on_click=submit, disabled=state["done"],
-              **theme.button_icon(":material/troubleshoot:"))
-    for number, hint in enumerate(state["hints"], start=1):
-        st.warning(f"**WRONG GUESS {number}**: {hint}", icon=":material/lightbulb:")
-    if state["done"]:
-        values = {"seconds": f"{state['elapsed']:.0f}", "guesses": len(state["guesses"]),
-                  "factor": f"{time_factor(state['elapsed']):.2f}", "score": f"{state['score']:.0f}"}
-        if state["score"] >= PASS_SCORE:
-            st.success(content.fill(w["passed"], values), icon=":material/task_alt:")
-        else:
-            st.warning(content.fill(w["slow"], values), icon=":material/timer:")
-        from ui import mission_view
+    main, side = shell.workspace(first=True)
+    with side:
+        st.markdown(content.render(w["briefing"], "engineer"), unsafe_allow_html=True)
+        running = time.time() - state["started"] if not state["done"] else state["elapsed"]
+        with st.container(key="kb_key_clock"):
+            st.metric("Clock", f"{running:.0f} s", help=w["clock_help"])
+        st.radio(w["question"], diagnosis.COMPONENTS, key=GUESS_KEY, index=None, disabled=state["done"])
+        st.button(w["submit"], key="timed_submit", type="primary", on_click=submit, disabled=state["done"],
+                  **theme.button_icon(":material/troubleshoot:"))
+        for number, hint in enumerate(state["hints"], start=1):
+            st.warning(f"**WRONG GUESS {number}**: {hint}", icon=":material/lightbulb:")
+        if state["done"]:
+            st.button(w["new"], key="timed_new", on_click=new_engine, **theme.button_icon(":material/autorenew:"))
+    with main:
+        if state["done"]:
+            values = {"seconds": f"{state['elapsed']:.0f}", "guesses": len(state["guesses"]),
+                      "factor": f"{time_factor(state['elapsed']):.2f}", "score": f"{state['score']:.0f}"}
+            if state["score"] >= PASS_SCORE:
+                st.success(content.fill(w["passed"], values), icon=":material/task_alt:")
+            else:
+                st.warning(content.fill(w["slow"], values), icon=":material/timer:")
+            from ui import mission_view
 
-        mission_view.render_debrief(diagnosis.debrief(state["fault"], state["guesses"], readings))
-        st.button(w["new"], key="timed_new", on_click=new_engine, **theme.button_icon(":material/autorenew:"))
-    engine_view.render_warnings(readings)
+            mission_view.render_debrief(diagnosis.debrief(state["fault"], state["guesses"], readings))
+        theme.show_table(plots.station_table(readings))
+        theme.show_table(plots.ideal_point_table(readings))
+        theme.show_plotly(plots.ts_diagram(readings), key="timed_ts")
+        engine_view.render_warnings(readings)

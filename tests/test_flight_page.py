@@ -52,6 +52,14 @@ def sent(app):
     return json.loads(arguments["payload"])
 
 
+def test_the_quality_control_gives_up_shadow_and_reflections_before_pixels():
+    source = (FRONTEND / "flight.js").read_text(encoding="utf-8")
+    steps = re.findall(r"ratio: ([\d.]+), shadows: (\w+), reflections: (\w+)", source)
+    assert steps[:3] == [("2", "true", "true"), ("2", "false", "true"), ("2", "false", "false")]
+    ratios = [float(ratio) for ratio, _, _ in steps]
+    assert ratios == sorted(ratios, reverse=True) and ratios[-1] < 1.0
+
+
 @pytest.mark.parametrize("name", VENDORED)
 def test_three_js_is_the_pinned_release(name):
     data = (FRONTEND / "vendor" / "three" / name).read_bytes()
