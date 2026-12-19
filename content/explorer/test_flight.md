@@ -282,3 +282,42 @@ s
 
 ## ui.diagram_out
 Engine off
+
+## ui.end
+End flight
+
+## ui.goal_height
+{left} m to go
+
+## ui.goal_waypoint
+
+
+## ui.goal_left
+
+
+## ui.goal_right
+
+
+## ui.goal_land
+Runway: {km} km ahead
+
+## ui.goal_down
+Brake!
+
+## ui.reached.title
+Goal!
+
+## ui.ended.title
+Flight over
+
+## ui.reached.text
+Look below to see how you did.
+
+## ui.ended.text
+Look below to see how you did.
+
+## ui.reached.button
+Fly again
+
+## ui.ended.button
+Fly again

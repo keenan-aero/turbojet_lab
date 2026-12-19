@@ -25,6 +25,7 @@ window.TC_MODULES.flight = function (P) {
   var STICK_OUT = 5.0; // 1/s, how fast it centers again
   var THROTTLE_RATE = 0.55; // 1/s
   var MESSAGE_SECONDS = 5;
+  var STOPPED = 0.5; // m/s, slower than this the aircraft has stopped
   var RATIO_STEPS = [2, 1.5, 1.25, 1, 0.75]; // pixel ratios the quality control may use
   var SLOW_FPS = 45;
   var CARD_INTERVAL = 100; // ms between drawings while a card covers the view
@@ -65,6 +66,9 @@ window.TC_MODULES.flight = function (P) {
       ".fbtn:hover { background: rgba(34, 22, 30, 0.92); } .fbtn[aria-pressed='true'] { background: " + ORANGE + "; color: #22161e; }",
       ".fbtn:focus-visible { outline: 3px solid " + INK + "; outline-offset: 2px; }",
       ".fps { margin-left: auto; padding: 4px 9px; border-radius: 6px; background: " + DUSK + "; font-size: 14px; font-variant-numeric: tabular-nums; }",
+      ".way { position: absolute; left: 12px; top: 64px; padding: 6px 12px; background: rgba(13, 13, 13, 0.86); color: #f0efec; font-size: 19px;",
+      "  font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; display: flex; align-items: center; gap: 10px; }",
+      ".way i { width: 0; height: 0; border: 8px solid transparent; border-top: 0; border-bottom: 22px solid " + ORANGE + "; }",
       ".note { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); max-width: min(560px, 88%); width: max-content; text-align: center; font-size: 19px;",
       "  font-weight: 600; line-height: 1.3; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }",
       ".note span { padding: 7px 15px; border-radius: 6px; background: " + DUSK + "; }",
@@ -86,7 +90,7 @@ window.TC_MODULES.flight = function (P) {
       "  border: 2px solid rgba(255, 244, 226, 0.5); }",
       ".stick { left: 16px; width: 130px; height: 130px; border-radius: 50%; } .lever { right: 22px; width: 56px; height: 146px; border-radius: 28px; }",
       ".stick i, .lever i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: " + ORANGE + "; }",
-      "@media (max-width: 600px) { .fps { display: none; } .fbtn { padding: 6px 9px; font-size: 13px; } .card { margin-top: 112px; max-height: calc(100% - 124px); } }",
+      "@media (max-width: 600px) { .way { top: 112px; font-size: 16px; } .fps { display: none; } .fbtn { padding: 6px 9px; font-size: 13px; } .card { margin-top: 112px; max-height: calc(100% - 124px); } }",
     ].join("\n") + window.TC_FLIGHT_HUD.css;
     document.head.appendChild(style);
   }
@@ -99,13 +103,16 @@ window.TC_MODULES.flight = function (P) {
   }
 
   function newFlight() {
-    game.state = Physics.state({ fuel: P.fuel, alpha: P.flight.handling.alpha_ground });
+    game.state = Physics.state(P.mission ? P.mission.start : { fuel: P.fuel, alpha: P.flight.handling.alpha_ground });
     game.before = Physics.state(game.state);
-    game.controls = { throttle: 0, pitch: 0, roll: 0, brake: false, level: P.auto_level };
+    game.controls = { throttle: P.mission ? P.mission.throttle : 0, pitch: 0, roll: 0, brake: false, level: P.auto_level };
     game.left = 0;
     game.messages = [];
-    game.flown = false;
-    game.was = { on_ground: true, lit: true, touchdown: null, crashed: false };
+    game.flown = !game.state.on_ground;
+    game.log = [];
+    game.over = false;
+    note();
+    game.was = { on_ground: game.state.on_ground, lit: true, touchdown: null, crashed: false };
     if (game.world) game.world.resetCamera();
   }
 
@@ -126,11 +133,12 @@ window.TC_MODULES.flight = function (P) {
 
   var acts = {
     pause: function () {
-      if (!game.started || game.state.crashed) return;
+      if (!game.started || game.state.crashed || game.over) return;
       game.paused = !game.paused;
       cover(game.paused ? "paused" : null);
     },
     reset: function () { if (game.started) reset(); },
+    end: function () { if (game.started && !game.over) { note(); finish(false); } },
     camera: function () { game.camera = game.camera === "chase" ? "cockpit" : "chase"; game.world.resetCamera(); bar(); },
     warp: function () { game.warp = WARPS[(WARPS.indexOf(game.warp) + 1) % WARPS.length]; bar(); },
     flip: function () { game.flip = !game.flip; bar(); },
@@ -179,14 +187,61 @@ window.TC_MODULES.flight = function (P) {
       game.flown = true;
     }
     if (s.touchdown !== was.touchdown && s.touchdown && !s.crashed) say(s.touchdown.hard ? W.hard_landing : W.landed);
-    if (!was.crashed && s.crashed) cover("crashed");
+    if (!was.crashed && s.crashed && !P.mission) cover("crashed");
+    mission();
     game.was = { on_ground: s.on_ground, lit: s.lit, touchdown: s.touchdown, crashed: s.crashed };
+  }
+
+  // --- Missions: the goal, the 1 Hz log and the end of the flight (Python judges the log) ------------------------
+  function note() {
+    if (!P.mission) return;
+    game.log.push(P.mission.fields.map(function (key) {
+      if (key.indexOf("touch_") === 0) return game.state.touchdown ? game.state.touchdown[key.slice(6)] : 0;
+      return key === "throttle" ? game.controls.throttle : game.state[key];
+    }));
+  }
+
+  function toWaypoint() {
+    var s = game.state, east = P.mission.goal.y - s.y, north = P.mission.goal.x - s.x;
+    var turn = Math.atan2(east, north) - s.chi;
+    return { distance: Math.sqrt(east * east + north * north), turn: Math.atan2(Math.sin(turn), Math.cos(turn)) };
+  }
+
+  function mission() {
+    if (!P.mission || game.over) return;
+    var s = game.state, goal = P.mission.goal, reached = false;
+    if (goal.type === "height") reached = s.h >= goal.height;
+    else if (goal.type === "waypoint") reached = toWaypoint().distance <= goal.radius;
+    else reached = s.on_ground && (s.V < STOPPED || s.overrun);
+    var over = reached || s.crashed || (game.flown && s.on_ground && s.V < STOPPED);
+    if (over || s.t >= game.log.length - 1e-9) note();
+    if (over) finish(reached && !s.crashed);
+  }
+
+  function finish(reached) {
+    game.over = game.paused = true;
+    game.left = 0;
+    cover(reached ? "reached" : "ended");
+    window.TCHost.send({ event: "flight_log", mission: P.mission.key, id: P.id, log: game.log });
+  }
+
+  function guide() { // the line that says what is left to do
+    if (!P.mission || !game.started || game.over) return "";
+    var s = game.state, goal = P.mission.goal;
+    if (goal.type === "height") return W.goal_height.replace("{left}", Math.max(Math.ceil((goal.height - s.h) / 10) * 10, 0).toLocaleString("en-US"));
+    if (goal.type === "land") {
+      return s.on_ground ? W.goal_down : s.x < 0 ? W.goal_land.replace("{km}", (-s.x / 1000).toFixed(1)) : "";
+    }
+    var way = toWaypoint(), degrees = Math.round(Math.abs(way.turn) * 180 / Math.PI);
+    parts.arrow.style.transform = "rotate(" + way.turn + "rad)";
+    return W.goal_waypoint.replace("{km}", (way.distance / 1000).toFixed(0))
+      + (degrees >= 2 ? ", " + (way.turn > 0 ? W.goal_right : W.goal_left).replace("{deg}", degrees) : "");
   }
 
   function simulate(seconds) {
     game.left += seconds;
     var dt = P.flight.dt;
-    while (game.left >= dt) {
+    while (game.left >= dt && !game.over) {
       Object.keys(game.state).forEach(function (key) { game.before[key] = game.state[key]; });
       Physics.step(P.flight, game.state, game.controls, dt, window.TC_FLIGHT_WORLD.height);
       game.left -= dt;
@@ -211,6 +266,9 @@ window.TC_MODULES.flight = function (P) {
     }, game.camera, dt, game.clock);
     parts.canopy.style.display = game.camera === "cockpit" ? "" : "none";
     parts.hud.update(s, game.controls, game.clock);
+    var left = guide();
+    if (parts.goal.textContent !== left) parts.goal.textContent = left;
+    parts.way.style.display = left ? "" : "none";
     parts.handle.style.transform = "translateY(" + (1 - 2 * game.controls.throttle) * 48 + "px)"; // keys and reset move it too
     var lines = [];
     if (game.started && !game.paused) {
@@ -303,7 +361,7 @@ window.TC_MODULES.flight = function (P) {
     });
     go.classList.add("go");
     card.appendChild(go);
-    if (which !== "crashed") { // the keys come after the button, so a small window never hides the button
+    if (which === "start" || which === "paused") { // the keys come after the button, so a small window never hides the button
       var list = el("dl");
       (fingers ? P.touch : P.keys).forEach(function (row) {
         list.appendChild(el("dt", "", row[0]));
@@ -382,6 +440,11 @@ window.TC_MODULES.flight = function (P) {
     touch.appendChild(brake);
     parts.handle = lever.firstChild;
     stage.appendChild(touch);
+    parts.way = el("div", "way"); // the mission's goal line, with an arrow to the waypoint
+    parts.way.appendChild(parts.arrow = el("i"));
+    parts.way.appendChild(parts.goal = el("span"));
+    parts.arrow.style.display = P.mission && P.mission.goal.type === "waypoint" ? "" : "none";
+    stage.appendChild(parts.way);
     parts.note = el("div", "note");
     parts.note.setAttribute("aria-live", "polite");
     stage.appendChild(parts.note);
@@ -391,6 +454,7 @@ window.TC_MODULES.flight = function (P) {
     parts.bar.appendChild(button("warp", W.warp, acts.warp));
     parts.bar.appendChild(button("reset", W.reset, acts.reset));
     parts.bar.appendChild(button("flip", W.flip, acts.flip));
+    if (P.mission) parts.bar.appendChild(button("end", W.end, acts.end));
     parts.bar.appendChild(button("full", W.full, acts.full));
     parts.fps = el("span", "fps", "");
     parts.bar.appendChild(parts.fps);
@@ -426,6 +490,7 @@ window.TC_MODULES.flight = function (P) {
       game: game,
       get state() { return game.state; },
       read: function () { return parts.hud.read(); },
+      get mission() { return P.mission; },
       hud: function () { return parts.hud; },
       notes: function () { return Array.from(parts.note.children).map(function (node) { return node.textContent; }); },
       info: function () { return game.world.info(); },

@@ -77,9 +77,12 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   engines and a fuel load, and fly it on an illustrative jet in 3D. A takeoff check says
   beforehand whether it can take off, and why not. W and S move
   the throttle, the arrow keys steer, Space brakes, C changes the view, T speeds up time,
-  P pauses and R goes back to the runway; phones and tablets get touch controls. The
+  P pauses and R starts again; phones and tablets get touch controls. The
   engine numbers are `run_cycle`'s, and the page lists what is real and what is
-  simplified.
+  simplified. Missions: climb to 3,000 m and land (every level); climb to 11 km and cruise
+  to a waypoint on the least fuel (Pilot and Engineer). Each ends with a debrief that
+  explains, with the flight's own numbers, why the engine did what it did; the Missions
+  pages show which are completed.
 - **Engine Parts:** one page per part (`?part=compressor` links straight to it), with
   a live map of the engine (click another part to jump) and Previous/Next along the
   air's path. Explorer gets the guide Breezy, *Read to me*, an analogy, a hands-on
@@ -245,7 +248,7 @@ game/           missions and engineering-based scoring
 analysis/       validation checks, parameter investigations, reading-level check
 realworld/      sourced real-world values (data.py) and labeled empirical models: take-off and
                 cruise rules, creep life, combustor zones and the equilibrium flame table,
-                the Budget Engine's illustrative costs
+                the Budget Engine's illustrative costs, the Test Flight aircraft and flight model
 content/        teaching text by level and the shared glossary
 results/        generated figures, CSV data and the validation report
 tools/          export_code_pdf.py (the submission PDF), flame_equilibrium.py (the flame table)
@@ -276,3 +279,5 @@ git-ignored, so keep the report's copies elsewhere.
     Test Run.
 13. Pilot: Fly the Engine with the "Why?" panels and the Brayton recipe.
 14. Any page at phone width (390 px).
+15. Test Flight: the engine picker, the view in the air at each level, a "can't take off"
+    case, the Mach limit message, a flameout and two mission debriefs.

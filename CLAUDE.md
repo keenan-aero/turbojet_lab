@@ -378,3 +378,11 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **Component height:** a hidden frame no longer reports its height (`host.js`). Streamlit replaces the frame when the number of elements above it changes, so the picker sits in one `st.container()`; keep it that way, or the 3D view reloads.
 - **Budget designs:** Pilot's all take off; Engineer's weakest one (cast, basic, 4 stages) with full tanks and one engine is the demo case for "can't take off".
 - **Frame loop:** while a card is up (start, paused, crashed) the view redraws 10 times a second. At full rate the hidden drawing flooded the headless software renderer until the browser stopped sending frames.
+
+### Step F4: Test Flight missions (2026-12-19, branch `flight-missions`; SPEC Rev 27)
+- **Built:** `game/flight_missions.py` (start, goal, `read_log`, `judge`, best flights), `game/flight_pilots.py` (`Climber`, `Cruiser`, `Lander`, `LOG_FIELDS`), `ui/flight_missions.py` (choice, `on_event`, `judge_pending`, debrief, cards), `content/<level>/flight_missions.md`; `flight.js` has the goal line, the 1 Hz log, the end cards and "End flight".
+- **Flow:** the payload's `mission` gives the browser the start state and goal. It sends `flight_log` once; the page judges it on the next run and only if its `id` is the flight on the page. Progress is in `level_missions` under `flight_<key>`, for all three levels.
+- **Reasons:** `judge` returns reason keys and the words are `why.<key>`. A test checks that every key has words.
+- **Facts:** idle thrust (5-6 kN) makes landing the hardest mission; two idling engines exceed the approach drag, so it flies one. Flying 237 m/s instead of 180 burns about 21 % more on the cruise, but only about 5 % per kilometer is drag; most of the rest is speeding up.
+- **Tests:** `test_flight_missions.py` (each mission passed by a scripted pilot at the three fuel loads and failed by doing nothing) and `test_browser_flight_missions.py` (an autopilot in the page flies missions to their debriefs). It borrows `Cockpit` from `test_browser_flight_page.py`.
+- **Suite:** 1436 tests pass on each version. The browser files run one Streamlit version at a time: 14 software-rendered browsers at once made unrelated tests time out.

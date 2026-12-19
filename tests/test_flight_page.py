@@ -68,7 +68,7 @@ def test_the_payload_has_every_word_and_field_the_3d_view_uses(level):
     data = json.loads(json.dumps(payload(level), allow_nan=False))
     script = "".join((FRONTEND / name).read_text(encoding="utf-8") for name in ("flight.js", "flight_hud.js"))
     used = set(re.findall(r"\b(?:W|P\.words)\.([a-z_A-Z]+)", script))
-    used |= {f"{card}.{part}" for card in ("start", "paused", "crashed") for part in ("title", "text", "button")}
+    used |= {f"{card}.{part}" for card in ("start", "paused", "crashed", "reached", "ended") for part in ("title", "text", "button")}
     assert used <= set(data["words"]), used - set(data["words"])
     assert set(re.findall(r"\bP\.([a-z_]+)", script)) <= set(data)
     assert "{n}" in data["words"]["warp"] and "{fps}" in data["words"]["fps"]

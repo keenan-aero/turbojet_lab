@@ -11,7 +11,7 @@ import streamlit as st
 
 from game import diagnosis
 from game.missions import MISSIONS
-from ui import budget_view, controls, engine_diagram, engine_view, mission_state, predict_view, theme, timed_diagnosis
+from ui import budget_view, controls, engine_diagram, engine_view, flight_missions, mission_state, predict_view, theme, timed_diagnosis
 from ui.state import CONTROL_DEFAULTS, MISSION
 
 CARDS_PER_ROW = 3
@@ -61,6 +61,7 @@ def render_select():
         timed_diagnosis.render_card()
     with columns[2]:
         budget_view.render_card()
+    flight_missions.render_cards("engineer")
 
 
 def _render_briefing(mission):

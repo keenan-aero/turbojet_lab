@@ -117,6 +117,9 @@ def render_select(level, missions, set_ups):
                 label = words["button.again"] if entry["attempts"] else words["button.play"]
                 st.button(label, key=f"{level}_start_{key}", type="primary", on_click=start,
                           args=(level, key, set_ups.get(key)), **theme.button_icon(":material/flag:"))
+    from ui import flight_missions  # here, because that module reads this one's progress
+
+    flight_missions.render_cards(level)
 
 
 def back_button(level, tear_down=None):
