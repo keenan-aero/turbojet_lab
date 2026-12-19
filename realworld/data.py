@@ -48,6 +48,8 @@ class SourcedValue:
 POUND_KG = 0.45359237  # kg per avoirdupois pound (exact, NIST Handbook 44)
 US_GALLON_L = 3.785411784  # L per US gallon (exact, NIST Handbook 44)
 BARREL_US_GALLONS = 42.0  # US gallons per barrel of petroleum (EIA)
+FOOT_M = 0.3048  # m per foot (exact, NIST Handbook 44)
+SQUARE_FOOT_M2 = FOOT_M**2  # m^2 per square foot
 FAHRENHEIT_ZERO = 32.0  # deg F at 0 deg C
 FAHRENHEIT_PER_CELSIUS = 1.8  # deg F per deg C
 
@@ -59,6 +61,8 @@ def _celsius(fahrenheit):
 
 NIST_HANDBOOK_44 = "https://www.nist.gov/pml/owm/nist-handbook-44-current-edition"
 USGS_HAWAII_FAQ = "https://www.usgs.gov/faqs/how-hot-a-hawaiian-volcano"
+ANDERSON_APD = "Anderson, Aircraft Performance and Design, McGraw-Hill (ISBN 0-07-001971-1)"
+ANDERSON_APD_URL = "https://openlibrary.org/isbn/0070019711"  # catalog entry for the book
 SEITZMAN_COMBUSTORS = "https://seitzman.gatech.edu/classes/ae4451/combustors.pdf"
 
 DATA = {
@@ -306,6 +310,100 @@ DATA = {
         url="https://en.wikipedia.org/wiki/Lift-to-drag_ratio", year=2026, approximate=True,
         note="Read on 2026-12-01. In steady level cruise thrust equals drag, so the thrust needed is the weight "
              "divided by L/D. Used for Fuel for the Trip with the illustrative small jet.",
+    ),
+    # --- Aircraft for Test Flight (SPEC 17.5); read on 2026-12-19 ---------------------------------------
+    "jet_zero_lift_drag": SourcedValue(
+        label="zero-lift drag coefficient of a streamlined multiengine jet", value=0.015, low=0.015, high=0.015,
+        units="-", source=ANDERSON_APD + ", Example 5.1, p. 203-204", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="C_D,0 = 0.015, \"a generic value typical of streamlined, multiengine jet aircraft\"; the author calls "
+             "the polar \"only an educated guess\".",
+    ),
+    "jet_drag_due_to_lift": SourcedValue(
+        label="drag-due-to-lift factor K of the same jet, in C_D = C_D,0 + K*C_L^2", value=0.08, low=0.08, high=0.08,
+        units="-", source=ANDERSON_APD + ", Example 5.1, p. 203-204", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="K = 0.02 + 0.06 = 0.08 at an aspect ratio of 5.92, which is an Oswald efficiency of 0.67.",
+    ),
+    "jet_aspect_ratio": SourcedValue(
+        label="wing aspect ratio of the same jet", value=5.92, low=5.92, high=5.92, units="-",
+        source=ANDERSON_APD + ", Example 5.1, p. 203-204", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="The example aircraft is modeled on a Gulfstream IV; used with the two drag values above so that the "
+             "polar stays consistent.",
+    ),
+    "airfoil_lift_slope": SourcedValue(
+        label="lift slope of a NACA 2412 airfoil section", value=0.105, low=0.105, high=0.105, units="1/deg",
+        source=ANDERSON_APD + ", Chapter 2", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="a_0 = 0.105 per degree. The wing's slope follows from a = a_0/(1 + a_0/(pi*e_1*AR)), Eq. 2.15.",
+    ),
+    "airfoil_zero_lift_angle": SourcedValue(
+        label="zero-lift angle of attack of a NACA 2412 airfoil section", value=-2.2, low=-2.2, high=-2.2, units="deg",
+        source=ANDERSON_APD + ", Chapter 2", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="alpha at zero lift = -2.2 degrees, a typical cambered section.",
+    ),
+    "business_jet_takeoff_CL_max": SourcedValue(
+        label="maximum lift coefficient of a business jet at takeoff", value=1.6, low=1.6, high=2.2, units="-",
+        source="Scholz, Aircraft Design lecture notes, Chapter 5, Table 5.1 (after Roskam I), HAW Hamburg",
+        url="https://www.fzt.haw-hamburg.de/pers/Scholz/HOOU/AircraftDesign_5_PreliminarySizing.pdf", year=2015,
+        approximate=True,
+        note="Business jet: clean 1.4-1.8, takeoff 1.6-2.2, landing 1.6-2.6. Test Flight does not model flaps, so it "
+             "uses one value that lies in all three ranges. The notes are undated; the year is approximate.",
+    ),
+    "business_jet_wing_loading": SourcedValue(
+        label="wing loading of a 12.7 t business jet", value=74.9 * POUND_KG / SQUARE_FOOT_M2,
+        low=74.9 * POUND_KG / SQUARE_FOOT_M2, high=74.9 * POUND_KG / SQUARE_FOOT_M2, units="kg/m^2",
+        source="AOPA Pilot, Raytheon Hawker 800XP, specification table (October 1995)",
+        url="https://www.aopa.org/news-and-media/all-news/1995/october/pilot/raytheon-hawker-800xp", year=1995,
+        approximate=True,
+        note="Wing loading 74.9 lb/sq ft at a takeoff weight of 28,000 lb. One aircraft, used as a typical value.",
+    ),
+    "business_jet_empty_fraction": SourcedValue(
+        label="empty weight as a share of takeoff weight, business jet", value=16100.0 / 28000.0, low=16100.0 / 28000.0,
+        high=16100.0 / 28000.0, units="-",
+        source="AOPA Pilot, Raytheon Hawker 800XP, specification table (October 1995)",
+        url="https://www.aopa.org/news-and-media/all-news/1995/october/pilot/raytheon-hawker-800xp", year=1995,
+        approximate=True, note="Empty weight 16,100 lb of 28,000 lb takeoff weight.",
+    ),
+    "business_jet_fuel_fraction": SourcedValue(
+        label="usable fuel as a share of takeoff weight, business jet", value=10000.0 / 28000.0, low=10000.0 / 28000.0,
+        high=10000.0 / 28000.0, units="-",
+        source="AOPA Pilot, Raytheon Hawker 800XP, specification table (October 1995)",
+        url="https://www.aopa.org/news-and-media/all-news/1995/october/pilot/raytheon-hawker-800xp", year=1995,
+        approximate=True, note="10,000 lb of usable fuel of 28,000 lb takeoff weight.",
+    ),
+    "runway_rolling_friction": SourcedValue(
+        label="rolling friction coefficient, dry concrete or asphalt, brakes off", value=0.04, low=0.03, high=0.05,
+        units="-", source=ANDERSON_APD + ", Table 6.1, p. 358", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="Typical range 0.03-0.05; the app uses the middle.",
+    ),
+    "runway_braking_friction": SourcedValue(
+        label="friction coefficient, dry concrete or asphalt, brakes on", value=0.4, low=0.3, high=0.5, units="-",
+        source=ANDERSON_APD + ", Table 6.1, p. 358", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="Typical range 0.3-0.5; the app uses the middle.",
+    ),
+    "grass_rolling_friction": SourcedValue(
+        label="rolling friction coefficient on soft turf, brakes off", value=0.07, low=0.05, high=0.08, units="-",
+        source=ANDERSON_APD + ", Table 6.1, p. 358", url=ANDERSON_APD_URL, year=1999, approximate=True,
+        note="Hard turf 0.05, soft turf 0.07, wet grass 0.08.",
+    ),
+    "landing_sink_limit": SourcedValue(
+        label="limit descent velocity for landing loads, transport airplanes", value=10.0 * FOOT_M, low=10.0 * FOOT_M,
+        high=10.0 * FOOT_M, units="m/s", source="14 CFR 25.473(a)(2), eCFR",
+        url="https://www.ecfr.gov/current/title-14/part-25/section-25.473", year=2026, approximate=False,
+        note="A limit descent velocity of 10 fps at the design landing weight. Faster is a hard landing here.",
+    ),
+    "korn_technology_factor": SourcedValue(
+        label="airfoil technology factor of the Korn equation", value=0.95, low=0.87, high=0.95, units="-",
+        source="Mason, Configuration Aerodynamics, Chapter 7, Eqs. 7-3 to 7-9, Virginia Tech",
+        url="https://archive.aoe.vt.edu/mason/Mason_f/ConfigAeroTransonics.pdf", year=2006, approximate=True,
+        note="0.87 for a NACA 6-series section, 0.95 for a supercritical section. The same chapter gives Lock's "
+             "fourth-power drag rise, C_D = 20*(M - M_crit)^4.",
+    ),
+    "small_jet_runway": SourcedValue(
+        label="runway length below which many business jets can take off (sea level, 59 F)", value=5000.0 * FOOT_M,
+        low=5000.0 * FOOT_M, high=5000.0 * FOOT_M, units="m",
+        source="FAA Advisory Circular 150/5325-4B, Runway Length Requirements for Airport Design, Chapter 3",
+        url="https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_150_5325-4B.pdf", year=2005,
+        approximate=True,
+        note="Table 3-1 lists business jets that require less than 5,000 feet; Table 3-2 those that need at least that.",
     ),
 }
 

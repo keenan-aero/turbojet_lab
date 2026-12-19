@@ -393,3 +393,41 @@ It runs in gas hotter than its metal could survive uncooled. Creep life roughly 
 
 **What would you add next?**
 A compressor map (to predict stall and surge and the real operating line), real-gas properties throughout the cycle, cooling-air bleed, and a two-spool turbofan.
+
+## 13. Test Flight: flying the engine (SPEC 17)
+
+### 13.1 The engine in flight (`analysis/flight_table.py`)
+
+The browser needs the engine's thrust 60 times a second and cannot call `run_cycle`, so Python tabulates the engine once and the browser interpolates.
+
+- **Air flow.** The compressor swallows a roughly fixed volume, so the mass flow follows the density at its face: m_dot = m_dot_design * spool * rho_02/rho_SL, with rho_02 = P_02/(R*T_02) from the cycle's own station 2. At rest this is the ambient density, as on Fly the Engine. At speed, ram compression adds to it: about 37 % more air than at rest at 11 km and 250 m/s.
+- **Why the table does not hold thrust.** Interpolating thrust directly is about 5 % wrong between altitudes, because density curves with height. The table holds the fuel-air ratio f and the jet term V6^2, which are smooth, and rebuilds F = m_dot*((1 + f)*V6 - V0). The speed axis is even in V^2, because ram effects follow V^2/2.
+- **Accuracy.** The table is refined until its error against `run_cycle` at 120 random points is under 0.4 %; the requirement is 0.5 %. Where thrust is under 10 % of the static value the error is measured against the static thrust, because thrust passes through zero there.
+- **Above 11 km** the standard temperature is constant and the cycle depends on pressure only through ratios, so every per-kilogram value is constant; only the density keeps falling.
+- **Limits.** Subsonic, no inlet shocks, pressure ratio and efficiencies fixed at every condition, and no compressor map, so no engine stall or surge. A flameout gives no thrust, and windmilling drag is left out.
+
+### 13.2 The aircraft (`realworld/aircraft.py`, `realworld/flight_model.py`)
+
+An empirical model, kept apart from the cycle. The jet is illustrative, built from typical values:
+
+| Quantity | Value | Source |
+|---|---|---|
+| Takeoff mass, fuel | 14,000 kg, 5,000 kg | illustrative mass (First Flight); fuel share from the Hawker 800XP table, AOPA Pilot |
+| Wing loading | 366 kg/m^2 (S = 38.3 m^2) | the same table |
+| Drag polar | C_D = 0.015 + 0.08*C_L^2, AR 5.92 | Anderson, *Aircraft Performance and Design*, Ex. 5.1 |
+| Lift slope | 4.43 per radian, zero lift at -2.2 deg | Anderson, Eq. 2.15 with the NACA 2412 section |
+| C_L,max | 1.6 | Roskam's business-jet ranges, in Scholz's lecture notes |
+| Friction | 0.04 rolling, 0.4 braking, 0.07 grass | Anderson, Table 6.1 |
+| Hard landing | sink above 10 ft/s | 14 CFR 25.473 |
+| Drag rise | Korn equation, Lock's fourth-power law | Mason, *Configuration Aerodynamics*, Ch. 7 |
+| Runway | 5,000 ft | FAA AC 150/5325-4B, Ch. 3 |
+
+Sweep, thickness, the lift past the stall, the runway width and the crash limits are illustrative choices, named as such in the code.
+
+**Equations.** Along the path, m*dV/dt = T*cos(alpha) - D - W*sin(gamma). Across it, lift, bank and weight turn the velocity. On the ground the wheels carry what lift does not and drag with mu*N.
+
+**Checks** (`tests/test_flight_model.py`): level flight (lift = weight, thrust = drag), stall speed sqrt(2W/(rho*S*C_L,max)), climb rate (T - D)*V/W, glide ratio = L/D after a flameout, turn rate g*tan(phi)/V, and stopping distance, each within 2 % or close to it. The JavaScript twin is compared with the Python one in a headless browser, including a whole flight (`tests/test_browser_flight.py`).
+
+**What the model shows.** With full tanks and one engine, the default engine lifts off after about 1,100 m; the weakest Budget Engine runs off the end of the 1,524 m runway, but flies with a light fuel load or as a pair.
+
+**Handling is arcade.** The stick asks for a load factor, and the aircraft holds its path when the stick is centered. Flaps, gear, wind, ground effect and a second engine's mass are left out. A limiter cuts power as Mach 0.85 approaches: that is the model's validity limit, not a property of the engine.
