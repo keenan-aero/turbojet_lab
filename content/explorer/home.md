@@ -33,6 +33,12 @@ New words, told in plain talk.
 ## more
 Tip: press Read to me to hear a page read out loud.
 
+## card.test_flight.title
+Test Flight
+
+## card.test_flight.text
+Fly a jet in 3D! Take off, climb high and land.
+
 ## card.failures.title
 When Engines Have Problems
 

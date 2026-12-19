@@ -44,7 +44,7 @@ def all_source_files():
     """Return every .py, .js and .html file plus the requirements files and README."""
     named = [REPO_ROOT / name for name in ("README.md", "requirements.txt", "requirements-dev.txt")]
     scripts = sorted(path for directory in APP_SIDE_DIRECTORIES for suffix in ("*.js", "*.html")
-                     for path in (REPO_ROOT / directory).rglob(suffix))
+                     for path in (REPO_ROOT / directory).rglob(suffix) if "vendor" not in path.parts)
     return python_files(["app.py"], APP_SIDE_DIRECTORIES + DEV_SIDE_DIRECTORIES) + scripts + named
 
 

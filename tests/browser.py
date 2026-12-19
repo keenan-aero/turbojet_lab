@@ -30,7 +30,7 @@ CALL_TIMEOUT = 60  # s, for one DevTools call
 IDLE = ("(() => { const s = document.querySelector('[data-testid=\"stStatusWidget\"]');"
         " return !(s && /Running|Stop/.test(s.innerText)); })()")
 KEY_CODES = {"ArrowRight": 39, "ArrowLeft": 37, "ArrowUp": 38, "ArrowDown": 40, "PageDown": 34, "PageUp": 33,
-             "Tab": 9, "Enter": 13, "Escape": 27}
+             "Tab": 9, "Enter": 13, "Escape": 27, " ": 32}
 
 
 def find_browser():

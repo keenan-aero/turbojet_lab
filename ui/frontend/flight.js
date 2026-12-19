@@ -1,0 +1,469 @@
+/*
+ * Test Flight: the game loop, controls, cameras and readout (SPEC 17.6), the "flight" kind
+ * of the component (ui/tc_component.py, ui/flight.py).
+ *
+ * flight_physics.js moves the aircraft at a fixed 60 steps per second; flight_world.js
+ * draws it at the display's own rate, between the last two steps. Time speed-up runs more
+ * steps per frame, so the physics is the same at every speed. The flight lives in
+ * window.TC_KEEP: a Streamlit rerun with the same payload id carries on, a new id (another
+ * engine, fuel load or engine count) starts a new flight on the runway.
+ *
+ * Keys work while the frame has the focus; losing it pauses the flight. window.__flight
+ * shows the state to the headless checks.
+ */
+window.TC_MODULES = window.TC_MODULES || {};
+window.TC_MODULES.flight = function (P) {
+  "use strict";
+
+  var Physics = window.TC_FLIGHT_PHYSICS;
+  var W = P.words;
+  var KEEP = window.TC_KEEP;
+  var root = document.getElementById("root");
+  var WARPS = [1, 2, 4, 8];
+  var FRAME_MAX = 0.1; // s, longest real time one frame may simulate
+  var STICK_IN = 3.2; // 1/s, how fast a held key moves the stick
+  var STICK_OUT = 5.0; // 1/s, how fast it centers again
+  var THROTTLE_RATE = 0.55; // 1/s
+  var MESSAGE_SECONDS = 5;
+  var RATIO_STEPS = [2, 1.5, 1.25, 1, 0.75]; // pixel ratios the quality control may use
+  var SLOW_FPS = 45;
+  var THREE_FILE = "vendor/three/three.module.min.js";
+  var INK = "#fff4e2", DUSK = "rgba(34, 22, 30, 0.72)", ORANGE = "#ff7a2f", ALERT = "#ff5a4a";
+  var TYPE = "Bahnschrift, 'DIN Alternate', 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif";
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(name, text, action) {
+    var node = el("button", "fbtn", text);
+    node.type = "button";
+    node.setAttribute("data-act", name);
+    node.addEventListener("click", function () {
+      action();
+      game.stage.focus({ preventScroll: true });
+    });
+    return node;
+  }
+
+  function addStyle() {
+    var style = el("style");
+    style.textContent = [
+      "html, body { margin: 0; background: transparent; }",
+      ".stage { position: relative; height: clamp(440px, 60vw, 680px); border-radius: 10px; overflow: hidden; background: #d9b98a;",
+      "  color: " + INK + "; font-family: " + TYPE + "; outline: none; user-select: none; -webkit-user-select: none; touch-action: none; }",
+      ".stage:fullscreen { height: 100vh; border-radius: 0; }",
+      ".stage:focus-visible { box-shadow: inset 0 0 0 3px " + ORANGE + "; }",
+      ".stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }",
+      ".readout { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline;",
+      "  padding: 26px 18px 12px; background: linear-gradient(transparent, rgba(34, 22, 30, 0.78)); pointer-events: none; }",
+      ".readout div { display: flex; align-items: baseline; gap: 6px; font-size: 14px; white-space: nowrap; }",
+      ".readout b { font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 1.6em; text-align: right; }",
+      ".bar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }",
+      ".fbtn { min-height: 44px; min-width: 44px; padding: 6px 13px; border: 0; border-radius: 6px; background: " + DUSK + "; color: " + INK + ";",
+      "  font: 600 15px " + TYPE + "; cursor: pointer; }",
+      ".fbtn:hover { background: rgba(34, 22, 30, 0.92); } .fbtn[aria-pressed='true'] { background: " + ORANGE + "; color: #22161e; }",
+      ".fbtn:focus-visible { outline: 3px solid " + INK + "; outline-offset: 2px; }",
+      ".fps { margin-left: auto; padding: 4px 9px; border-radius: 6px; background: " + DUSK + "; font-size: 14px; font-variant-numeric: tabular-nums; }",
+      ".note { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); max-width: min(560px, 88%); text-align: center; font-size: 19px;",
+      "  font-weight: 600; line-height: 1.3; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }",
+      ".note span { padding: 7px 15px; border-radius: 6px; background: " + DUSK + "; }",
+      ".note .alert { background: " + ALERT + "; color: #22161e; } .note .limit { background: " + INK + "; color: #22161e; }",
+      ".cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-start; background: rgba(34, 22, 30, 0.46); }",
+      ".card { margin: 64px 5% 24px; max-width: 470px; max-height: calc(100% - 88px); overflow: auto; }",
+      ".card h2 { margin: 0 0 8px; font-size: clamp(26px, 5vw, 40px); line-height: 1.08; font-weight: 600; }",
+      ".card p { margin: 0 0 12px; font-size: 17px; line-height: 1.4; }",
+      ".card dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 0 16px; font-size: 16px; }",
+      ".card dt { font-weight: 600; } .card dd { margin: 0; }",
+      ".card .go { margin: 4px 0 16px; min-height: 52px; padding: 10px 30px; font-size: 19px; background: " + ORANGE + "; color: #22161e; }",
+      ".canopy { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }",
+      ".touch { position: absolute; inset: auto 0 64px 0; height: 150px; pointer-events: none; display: none; }",
+      ".brake { position: absolute; right: 92px; bottom: 0; width: 64px; height: 64px; line-height: 60px; text-align: center; pointer-events: auto; touch-action: none;",
+      "  border-radius: 14px; background: rgba(34, 22, 30, 0.38); border: 2px solid rgba(255, 244, 226, 0.5); font-size: 15px; }",
+      "@media (pointer: coarse) { .touch { display: block; } }",
+      ".stick, .lever { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; background: rgba(34, 22, 30, 0.38);",
+      "  border: 2px solid rgba(255, 244, 226, 0.5); }",
+      ".stick { left: 16px; width: 130px; height: 130px; border-radius: 50%; } .lever { right: 22px; width: 56px; height: 146px; border-radius: 28px; }",
+      ".stick i, .lever i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: " + ORANGE + "; }",
+      "@media (max-width: 600px) { .readout { gap: 2px 14px; padding: 22px 10px 8px; } .readout b { font-size: 19px; } .readout div { font-size: 12px; }",
+      "  .fbtn { padding: 6px 9px; font-size: 13px; } .card { margin-top: 112px; max-height: calc(100% - 124px); } }",
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  // --- The flight that survives reruns ----------------------------------------------------------------
+  var game = KEEP.flight;
+  if (!game) {
+    game = KEEP.flight = { id: null, started: false, paused: true, warp: 1, camera: "chase", flip: false, frames: 0, fps: 0,
+      ratio: 0, clock: 0, last: null, keys: {}, touch: { pitch: 0, roll: 0, brake: false }, world: null, stage: null, failed: null, loading: false };
+  }
+
+  function newFlight() {
+    game.state = Physics.state({ fuel: P.fuel, alpha: P.flight.handling.alpha_ground });
+    game.before = Physics.state(game.state);
+    game.controls = { throttle: 0, pitch: 0, roll: 0, brake: false, level: P.auto_level };
+    game.left = 0;
+    game.messages = [];
+    game.was = { on_ground: true, lit: true, touchdown: null, crashed: false };
+    if (game.world) game.world.resetCamera();
+  }
+
+  function reset() {
+    newFlight();
+    game.paused = false;
+    cover(null);
+  }
+
+  function say(text, kind) {
+    game.messages = game.messages.filter(function (item) { return item.text !== text; });
+    game.messages.push({ text: text, kind: kind || "", until: game.clock + MESSAGE_SECONDS });
+  }
+
+  // --- Controls --------------------------------------------------------------------------------------------
+  var KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "more", s: "less", " ": "brake", b: "brake" };
+  var TAPS = { c: "camera", p: "pause", r: "reset", t: "warp", f: "full", Escape: "pause" };
+
+  var acts = {
+    pause: function () {
+      if (!game.started || game.state.crashed) return;
+      game.paused = !game.paused;
+      cover(game.paused ? "paused" : null);
+    },
+    reset: function () { if (game.started) reset(); },
+    camera: function () { game.camera = game.camera === "chase" ? "cockpit" : "chase"; game.world.resetCamera(); bar(); },
+    warp: function () { game.warp = WARPS[(WARPS.indexOf(game.warp) + 1) % WARPS.length]; bar(); },
+    flip: function () { game.flip = !game.flip; bar(); },
+    full: function () {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (game.stage.requestFullscreen) game.stage.requestFullscreen().catch(function () { say(W.no_fullscreen); });
+    },
+  };
+
+  function name(event) { return event.key.length === 1 ? event.key.toLowerCase() : event.key; }
+
+  function onKey(event, down) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    var key = name(event);
+    var onButton = event.target && event.target.tagName === "BUTTON";
+    if (onButton && (key === " " || key === "Enter")) return; // the button's own keys
+    if (KEYS[key]) {
+      game.keys[KEYS[key]] = down;
+      event.preventDefault(); // the page must not scroll while flying
+    } else if (TAPS[key] && down && !event.repeat) {
+      acts[TAPS[key]]();
+      event.preventDefault();
+    }
+  }
+
+  function ramp(value, wanted, dt) {
+    var rate = (wanted === 0 || wanted * value < 0 ? STICK_OUT : STICK_IN) * dt;
+    return value + Physics.clamp(wanted - value, -rate, rate);
+  }
+
+  function readControls(dt) {
+    var keys = game.keys, controls = game.controls;
+    var pitch = ((keys.up ? 1 : 0) - (keys.down ? 1 : 0)) * (game.flip ? -1 : 1);
+    var roll = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    controls.pitch = ramp(controls.pitch, pitch || game.touch.pitch, dt);
+    controls.roll = ramp(controls.roll, roll || game.touch.roll, dt);
+    controls.throttle = Physics.clamp(controls.throttle + ((keys.more ? 1 : 0) - (keys.less ? 1 : 0)) * THROTTLE_RATE * dt, 0, 1);
+    controls.brake = !!keys.brake || game.touch.brake;
+  }
+
+  // --- Events worth a message ---------------------------------------------------------------------------------
+  function watch() {
+    var s = game.state, was = game.was;
+    if (was.on_ground && !s.on_ground) say(W.airborne);
+    if (s.touchdown !== was.touchdown && s.touchdown && !s.crashed) say(s.touchdown.hard ? W.hard_landing : W.landed);
+    if (was.lit && !s.lit) say(W.flameout, "alert");
+    if (!was.crashed && s.crashed) cover("crashed");
+    game.was = { on_ground: s.on_ground, lit: s.lit, touchdown: s.touchdown, crashed: s.crashed };
+  }
+
+  function simulate(seconds) {
+    game.left += seconds;
+    var dt = P.flight.dt;
+    while (game.left >= dt) {
+      Object.keys(game.state).forEach(function (key) { game.before[key] = game.state[key]; });
+      Physics.step(P.flight, game.state, game.controls, dt, window.TC_FLIGHT_WORLD.height);
+      game.left -= dt;
+      watch();
+    }
+  }
+
+  // --- Drawing --------------------------------------------------------------------------------------------------
+  var parts = {};
+
+  function between(key, share) { return game.before[key] + (game.state[key] - game.before[key]) * share; }
+
+  function draw(dt) {
+    var s = game.state;
+    var share = game.paused ? 1 : game.left / P.flight.dt;
+    var full = P.flight.engines * P.flight.engine.static_thrust;
+    var alpha = between("alpha", share), bank = between("bank", share);
+    game.world.render({
+      x: between("x", share), y: between("y", share), h: between("h", share), chi: between("chi", share), V: s.V,
+      pitch: between("gamma", share) + alpha * Math.cos(bank), bank: bank,
+      burn: full > 0 ? Physics.clamp(s.thrust / full, 0, 1) : 0, stalled: s.stalled && !game.paused,
+    }, game.camera, dt, game.clock);
+    parts.canopy.style.display = game.camera === "cockpit" ? "" : "none";
+    P.readout.forEach(function (item, n) { parts.numbers[n].textContent = shown(item); });
+    parts.handle.style.transform = "translateY(" + (1 - 2 * game.controls.throttle) * 48 + "px)"; // keys and reset move it too
+    var lines = [];
+    if (game.started && !game.paused) {
+      if (s.limited) lines.push([W.limiter, "limit"]);
+      if (s.stalled) lines.push([W.stall, "alert"]);
+      if (s.overrun) lines.push([W.overrun, "alert"]);
+      game.messages = game.messages.filter(function (item) { return item.until > game.clock; });
+      game.messages.forEach(function (item) { lines.push([item.text, item.kind]); });
+    }
+    var key = JSON.stringify(lines);
+    if (key !== parts.noteKey) {
+      parts.noteKey = key;
+      parts.note.innerHTML = "";
+      lines.forEach(function (line) { parts.note.appendChild(el("span", line[1], line[0])); });
+    }
+  }
+
+  function shown(item) {
+    var s = game.state;
+    var value = item.key === "heading" ? ((s.chi * 180 / Math.PI) % 360 + 360) % 360
+      : item.key === "climb" ? (s.on_ground ? 0 : s.V * Math.sin(s.gamma))
+      : item.key === "throttle" ? game.controls.throttle : s[item.key];
+    return (value * item.scale).toLocaleString("en-US", { minimumFractionDigits: item.digits, maximumFractionDigits: item.digits });
+  }
+
+  function size() {
+    var box = game.stage.getBoundingClientRect();
+    if (!box.width || !game.world) return;
+    var cap = Math.min(window.devicePixelRatio || 1, RATIO_STEPS[game.ratio]);
+    game.world.resize(Math.round(box.width), Math.round(box.height), cap);
+  }
+
+  // Keep the picture smooth: when frames come slowly, draw fewer pixels.
+  function measure(dt) {
+    game.frames += 1;
+    game.span = (game.span || 0) + dt;
+    game.count = (game.count || 0) + 1;
+    if (game.span < 1.5) return;
+    game.fps = game.count / game.span;
+    game.span = game.count = 0;
+    parts.fps.textContent = W.fps.replace("{fps}", Math.round(game.fps));
+    if (game.fps < SLOW_FPS && game.ratio < RATIO_STEPS.length - 1 && !document.hidden) {
+      game.ratio += 1;
+      size();
+    }
+  }
+
+  var mount = window.TC_MOUNT;
+  function frame(now) {
+    if (mount !== window.TC_MOUNT) return; // a newer payload has taken over
+    window.requestAnimationFrame(frame);
+    var real = game.last === null ? 0 : Math.max((now - game.last) / 1000, 0);
+    game.last = now;
+    var dt = Math.min(real, FRAME_MAX);
+    game.clock += dt;
+    if (game.started && !game.paused) {
+      readControls(dt);
+      simulate(dt * game.warp);
+    }
+    draw(dt);
+    measure(real);
+  }
+
+  // --- Layout ---------------------------------------------------------------------------------------------------------
+  function cover(which) {
+    game.cover = which;
+    if (parts.cover) parts.cover.remove();
+    parts.cover = null;
+    parts.readout.style.visibility = parts.touch.style.visibility = parts.bar.style.visibility = "";
+    if (!which) return;
+    var shade = el("div", "cover"), card = el("div", "card");
+    card.appendChild(el("h2", "", W[which + ".title"]));
+    var fingers = window.matchMedia("(pointer: coarse)").matches; // a phone or tablet: explain the touch controls
+    var text = fingers && W[which + ".touch"] || W[which + ".text"];
+    if (text) card.appendChild(el("p", "", text));
+    var go = button("go", W[which + ".button"], function () {
+      if (which === "paused") acts.pause();
+      else { game.started = true; reset(); }
+    });
+    go.classList.add("go");
+    card.appendChild(go);
+    if (which !== "crashed") { // the keys come after the button, so a small window never hides the button
+      var list = el("dl");
+      (fingers ? P.touch : P.keys).forEach(function (row) {
+        list.appendChild(el("dt", "", row[0]));
+        list.appendChild(el("dd", "", row[1]));
+      });
+      card.appendChild(list);
+    }
+    shade.appendChild(card);
+    parts.cover = shade;
+    parts.readout.style.visibility = parts.touch.style.visibility = "hidden"; // the card needs the room
+    parts.bar.style.visibility = which === "paused" ? "" : "hidden"; // its buttons do nothing before the start
+    card.style.marginTop = which === "paused" ? "" : "0";
+    card.style.maxHeight = which === "paused" ? "" : "calc(100% - 24px)";
+    game.stage.appendChild(shade);
+    if (which !== "start") go.focus({ preventScroll: true });
+  }
+
+  function bar() {
+    if (!parts.bar) return;
+    var set = function (act, text, pressed) {
+      var node = parts.bar.querySelector('[data-act="' + act + '"]');
+      node.textContent = text;
+      if (pressed !== undefined) node.setAttribute("aria-pressed", pressed ? "true" : "false");
+    };
+    set("camera", game.camera === "chase" ? W.cockpit : W.chase);
+    set("warp", W.warp.replace("{n}", game.warp), game.warp > 1);
+    set("flip", W.flip, game.flip);
+  }
+
+  function touchPad(stick, lever, brake) {
+    function bind(pad, move, end) {
+      var active = null;
+      function at(event) {
+        var box = pad.getBoundingClientRect();
+        move(Physics.clamp((event.clientX - box.left) / box.width * 2 - 1, -1, 1), Physics.clamp((event.clientY - box.top) / box.height * 2 - 1, -1, 1));
+      }
+      pad.addEventListener("pointerdown", function (event) { active = event.pointerId; pad.setPointerCapture(active); at(event); event.preventDefault(); });
+      pad.addEventListener("pointermove", function (event) { if (event.pointerId === active) at(event); });
+      ["pointerup", "pointercancel"].forEach(function (type) {
+        pad.addEventListener(type, function (event) { if (event.pointerId === active) { active = null; end(); } });
+      });
+    }
+    var knob = stick.firstChild;
+    function stickTo(x, y) {
+      game.touch.roll = x;
+      game.touch.pitch = -y * (game.flip ? -1 : 1);
+      knob.style.transform = "translate(" + x * 42 + "px, " + y * 42 + "px)";
+    }
+    bind(stick, stickTo, function () { stickTo(0, 0); });
+    bind(lever, function (x, y) {
+      game.controls.throttle = (1 - y) / 2; // draw() moves the handle
+    }, function () {});
+    bind(brake, function () { game.touch.brake = true; }, function () { game.touch.brake = false; });
+  }
+
+  function build() {
+    var stage = game.stage = el("div", "stage");
+    stage.tabIndex = 0;
+    stage.setAttribute("role", "application");
+    stage.setAttribute("aria-label", W.label);
+    if (!game.canvas) game.canvas = el("canvas");
+    stage.appendChild(game.canvas);
+    stage.insertAdjacentHTML("beforeend", '<svg class="canopy" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" style="display:none">'
+      + '<path d="M0 60 V49 C18 43 34 41.5 50 41.5 S82 43 100 49 V60 Z" fill="#22161e"/>'
+      + '<path d="M0 0 H5 C11 20 15 34 21 43.6 L17.5 44.2 C10 32 4 18 0 12 Z M100 0 H95 C89 20 85 34 79 43.6 L82.5 44.2 C90 32 96 18 100 12 Z" fill="#33242c"/></svg>');
+    parts = { canopy: stage.querySelector(".canopy"), noteKey: null };
+    var readout = parts.readout = el("div", "readout");
+    parts.numbers = P.readout.map(function (item) {
+      var box = el("div", ""), number = el("b", "", "0");
+      box.setAttribute("data-read", item.key);
+      box.appendChild(el("span", "", item.label));
+      box.appendChild(number);
+      box.appendChild(el("span", "", item.unit));
+      readout.appendChild(box);
+      return number;
+    });
+    stage.appendChild(readout);
+    var brake = el("div", "brake", W.brake);
+    var touch = parts.touch = el("div", "touch"), stick = el("div", "stick"), lever = el("div", "lever");
+    stick.appendChild(el("i"));
+    lever.appendChild(el("i"));
+    stick.setAttribute("aria-label", W.stick);
+    lever.setAttribute("aria-label", W.lever);
+    touch.appendChild(stick);
+    touch.appendChild(lever);
+    touch.appendChild(brake);
+    parts.handle = lever.firstChild;
+    stage.appendChild(touch);
+    parts.note = el("div", "note");
+    parts.note.setAttribute("aria-live", "polite");
+    stage.appendChild(parts.note);
+    parts.bar = el("div", "bar");
+    parts.bar.appendChild(button("pause", W.pause, acts.pause));
+    parts.bar.appendChild(button("camera", W.cockpit, acts.camera));
+    parts.bar.appendChild(button("warp", W.warp, acts.warp));
+    parts.bar.appendChild(button("reset", W.reset, acts.reset));
+    parts.bar.appendChild(button("flip", W.flip, acts.flip));
+    parts.bar.appendChild(button("full", W.full, acts.full));
+    parts.fps = el("span", "fps", "");
+    parts.bar.appendChild(parts.fps);
+    stage.appendChild(parts.bar);
+    root.appendChild(stage);
+    touchPad(stick, lever, brake);
+    bar();
+    stage.addEventListener("pointerdown", function (event) {
+      if (!event.target.closest("button")) stage.focus({ preventScroll: true });
+    });
+    window.addEventListener("keydown", function (event) { onKey(event, true); });
+    window.addEventListener("keyup", function (event) { onKey(event, false); });
+    window.addEventListener("blur", function () {
+      game.keys = {};
+      if (game.started && !game.paused && !game.state.crashed) acts.pause();
+    });
+    window.addEventListener("resize", size);
+  }
+
+  function ready() {
+    if (P.id !== game.id) {
+      game.id = P.id;
+      newFlight();
+      game.started = false;
+      game.paused = true;
+      game.cover = "start";
+      game.world.setEngines(P.flight.engines);
+    }
+    size();
+    cover(game.cover);
+    game.last = null;
+    window.__flight = {
+      game: game,
+      get state() { return game.state; },
+      read: function () { // what the readout shows, by key
+        var result = {};
+        P.readout.forEach(function (item, n) { result[item.key] = parts.numbers[n].textContent; });
+        return result;
+      },
+      notes: function () { return Array.from(parts.note.children).map(function (node) { return node.textContent; }); },
+      info: function () { return game.world.info(); },
+      advance: function (seconds) { simulate(seconds); return game.state.t; }, // for the checks: no waiting
+    };
+    window.requestAnimationFrame(frame);
+  }
+
+  function fail(error) {
+    game.failed = String(error && error.message || error);
+    root.innerHTML = "";
+    var note = el("p", "", W.no_webgl);
+    note.style.cssText = "font: 16px/1.5 " + P.font + "; color: " + P.ink + "; padding: 16px; border: 1px solid; border-radius: 8px;";
+    note.setAttribute("data-flight", "unavailable");
+    root.appendChild(note);
+  }
+
+  addStyle();
+  build();
+  if (game.world) {
+    ready();
+    return;
+  }
+  // The file is read as text and imported from a blob, because some servers (Windows) send .js files
+  // with a type that browsers refuse for modules.
+  fetch(THREE_FILE).then(function (answer) { return answer.text(); }).then(function (text) {
+    var url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    return import(url).then(function (T) { URL.revokeObjectURL(url); return T; });
+  }).then(function (T) {
+    if (mount !== window.TC_MOUNT) return; // a newer payload mounts its own
+    if (!game.world) {
+      game.world = window.TC_FLIGHT_WORLD.create(T, game.canvas, {
+        engines: P.flight.engines, runway_length: P.flight.aircraft.runway_length, runway_width: P.flight.aircraft.runway_width,
+        reduced_motion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      });
+    }
+    ready();
+  }).catch(fail);
+};

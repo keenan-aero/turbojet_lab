@@ -70,6 +70,7 @@ PAGES = {
         PageSpec("missions", "ui/pages/missions.py", "Missions", ":material/flag:", "missions"),
         PageSpec("explorer_missions", "ui/pages/explorer_missions.py", "Missions", ":material/flag:", "missions"),
         PageSpec("pilot_missions", "ui/pages/pilot_missions.py", "Missions", ":material/flag:", "missions"),
+        PageSpec("test_flight", "ui/pages/test_flight.py", "Test Flight", ":material/flight_takeoff:", "flight"),
         PageSpec("failures", "ui/pages/failure_modes.py", "Failure Modes", ":material/report:", "failures"),
         PageSpec("failure_simulator", "ui/pages/failure_simulator.py", "Failure Simulator", ":material/science:",
                  "simulator"),
@@ -81,13 +82,14 @@ PAGES = {
     )
 }
 LEVEL_PAGES = {
-    EXPLORER: ("home", "explorer_engine", "part", "explorer_missions", "failures", "glossary"),
-    PILOT: ("home", "pilot_engine", "part", "pilot_missions", "failures", "failure_simulator", "budget", "glossary"),
-    ENGINEER: ("home", "free_play", "part", "missions", "failures", "failure_simulator", "budget", "comparison",
+    EXPLORER: ("home", "explorer_engine", "part", "explorer_missions", "test_flight", "failures", "glossary"),
+    PILOT: ("home", "pilot_engine", "part", "pilot_missions", "test_flight", "failures", "failure_simulator", "budget",
+            "glossary"),
+    ENGINEER: ("home", "free_play", "part", "missions", "test_flight", "failures", "failure_simulator", "budget", "comparison",
                "theory", "validation", "glossary"),
 }
-ENGINEER_MENU_CARDS = ("free_play", "missions", "failures", "failure_simulator", "budget", "comparison", "theory",
-                       "validation")  # SPEC 8.1 plus Phase 10
+ENGINEER_MENU_CARDS = ("free_play", "missions", "test_flight", "failures", "failure_simulator", "budget", "comparison",
+                       "theory", "validation")  # SPEC 8.1 plus Phase 10 and Test Flight (SPEC 17)
 
 
 # --- Pure helpers -------------------------------------------------------------------------------

@@ -27,9 +27,13 @@ those minimums. PyYAML reads the shared glossary, `content/glossary.yaml`. Strea
 Streamlit compatibility: newer Streamlit replaced `use_container_width=True` with
 `width="stretch"` and added button icons; the app checks which the installed version
 supports (`ui/theme.py`). The animated engine, the Combustor Lab and the drag-and-drop
-boards are one two-way custom component (`ui/tc_component.py`, a static page in
+boards, and Test Flight, are one two-way custom component (`ui/tc_component.py`, a static page in
 `ui/frontend/` declared with `components.v1.declare_component`; no npm build), which
 works the same from Streamlit 1.44 up.
+
+Third-party code in the repository: `ui/frontend/vendor/three/` is Three.js r170 (MIT,
+license beside it), unmodified, used only by Test Flight and left out of the code PDF.
+Test Flight needs a browser with WebGL; without it the page shows a message instead.
 
 ## Run the app locally
 
@@ -68,6 +72,11 @@ The app opens in your browser at http://localhost:8501. If PowerShell blocks
   compressor, combustor, turbine, nozzle, shaft or fuel line) for its live readings;
   click it to zoom in, dim the rest and open a summary with an *Explore* button. The
   same parts are buttons beside the drawing, for the keyboard and screen readers.
+- **Test Flight (every level):** fly the engine on an illustrative jet in 3D. W and S move
+  the throttle, the arrow keys steer, Space brakes, C changes the view, T speeds up time,
+  P pauses and R goes back to the runway; phones and tablets get touch controls. The
+  engine numbers are `run_cycle`'s, and the page lists what is real and what is
+  simplified.
 - **Engine Parts:** one page per part (`?part=compressor` links straight to it), with
   a live map of the engine (click another part to jump) and Previous/Next along the
   air's path. Explorer gets the guide Breezy, *Read to me*, an analogy, a hands-on
