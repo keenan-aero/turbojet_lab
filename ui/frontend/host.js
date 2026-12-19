@@ -93,7 +93,7 @@
   };
 
   // Scripts that only one kind needs: loaded the first time that kind is asked for.
-  var LAZY = { flight: ["flight_physics.js", "flight_world.js", "flight.js"] };
+  var LAZY = { flight: ["flight_physics.js", "flight_world.js", "flight_hud.js", "flight.js"] };
 
   function load(files, done) {
     if (!files.length) {
@@ -136,6 +136,7 @@
 
   function resize() {
     var box = root.getBoundingClientRect();
+    if (!box.width) return; // hidden, or being replaced: its height means nothing
     bridge.setHeight(box.top + root.scrollHeight + 2);
   }
 

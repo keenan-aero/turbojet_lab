@@ -102,3 +102,21 @@ def test_the_payload_is_strict_json_and_light(table):
     text = json.dumps(ft.payload(table), allow_nan=False)
     assert len(text) < 800_000
     assert len(ft.payload(table)["f"]) == math.prod(table.shape)
+
+
+OFFERED = {f"{'-'.join(choice.values())}": budget.design_for(DEFAULT, choice) for choice in budget.all_choices()}
+
+
+@pytest.mark.parametrize("name", OFFERED)
+def test_every_budget_and_pick_your_parts_engine_meets_the_accuracy(name):
+    assert ft.build_table(OFFERED[name], 2.0, detail=False).error <= ft.ACCURACY
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_random_free_play_engines_meet_the_accuracy(seed):
+    draw = random.Random(seed)
+    changes = {"r_p": draw.uniform(2, 30), "T4": draw.uniform(1200, 2000), "m_dot_a": draw.uniform(10, 200),
+               "eta_c": draw.uniform(0.75, 1), "eta_t": draw.uniform(0.75, 1), "eta_n": draw.uniform(0.7, 1),
+               "gas_model": draw.choice(["cold_air", "two_gas"])}
+    table = ft.build_table(EngineInputs(**{**INPUT_DEFAULTS, **changes}), 2.0, detail=False)
+    assert table.static_thrust > 0.0 and table.error <= ft.ACCURACY

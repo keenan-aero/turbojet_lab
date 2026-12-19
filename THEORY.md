@@ -431,3 +431,13 @@ Sweep, thickness, the lift past the stall, the runway width and the crash limits
 **What the model shows.** With full tanks and one engine, the default engine lifts off after about 1,100 m; the weakest Budget Engine runs off the end of the 1,524 m runway, but flies with a light fuel load or as a pair.
 
 **Handling is arcade.** The stick asks for a load factor, and the aircraft holds its path when the stick is centered. Flaps, gear, wind, ground effect and a second engine's mass are left out. A limiter cuts power as Mach 0.85 approaches: that is the model's validity limit, not a property of the engine.
+
+### 13.3 Can it take off? (`flight_model.takeoff_check`)
+
+Before the flight, Python flies one full-throttle takeoff with the same equations on an endless runway: it pulls up at 97 % of the speed where the rotated wing carries the weight (L + T sin(alpha) = W) and notes where the wheels leave the ground. The verdict compares that distance with the 1,524 m runway.
+
+- **Too long a roll:** the acceleration is a = (T - D - mu N)/m, so a small thrust-to-weight ratio needs a long distance to reach the same speed (about V^2/(2a)).
+- **Stuck:** drag grows with V^2, so a weak engine reaches a speed where T = D + mu N before the wings can carry the weight.
+- **No static thrust:** the turbine takes so much from the gas to drive the compressor that P5 <= P0.
+
+An empty tank is a flameout: no fuel, no thrust, and the power level decays with the spool time constant. Windmilling drag is left out, so the glide is slightly optimistic.

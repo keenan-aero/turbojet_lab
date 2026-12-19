@@ -234,3 +234,40 @@ def test_the_stick_centered_holds_the_path_and_auto_leveling_levels(default_flig
 def test_the_atmosphere_is_the_engine_models():
     assert fm.air(0.0)[0] == pytest.approx(ISA_RHO_SEA_LEVEL)
     assert fm.air(0.0)[1] == pytest.approx(340.3, abs=0.3)
+
+
+# --- Takeoff check (SPEC 17.3) ---------------------------------------------------------------------------
+
+
+def weak_flight(m_dot_a, engines=1):
+    """A flight with a smaller standard engine."""
+    table = ft.build_table(replace(EngineInputs(**INPUT_DEFAULTS), m_dot_a=m_dot_a), 2.0, detail=False,
+                                     grids=ft.GRIDS[:1])
+    return fm.Flight(aircraft.JET, table, engines)
+
+
+@pytest.mark.parametrize("m_dot_a, engines, share, verdict", [
+    (50.0, 1, 1.0, "ok"), (30.0, 1, 0.5, "tight"), (30.0, 1, 1.0, "long"), (30.0, 2, 1.0, "ok"), (8.0, 1, 0.5, "stuck")])
+def test_takeoff_check_verdicts(m_dot_a, engines, share, verdict):
+    flight = weak_flight(m_dot_a, engines)
+    check = fm.takeoff_check(flight, share * aircraft.JET.fuel_max)
+    assert check.verdict == verdict
+    if check.distance is not None:  # the energy estimate F_net*s = m*V^2/2 with all the thrust is a lower bound
+        mass = aircraft.JET.empty_mass + share * aircraft.JET.fuel_max
+        assert check.distance > mass * check.speed ** 2 / 2 / check.thrust
+        assert (check.distance > aircraft.JET.runway_length) == (verdict == "long")
+
+
+def test_an_engine_without_thrust_cannot_take_off():
+    table = ft.build_table(replace(EngineInputs(**INPUT_DEFAULTS), r_p=40.0, T4=1000.0), 2.0, detail=False)
+    assert fm.takeoff_check(fm.Flight(aircraft.JET, table, 2), 1000.0).verdict == "no_thrust"
+
+
+def test_an_empty_tank_is_a_flameout_and_the_engine_spools_down():
+    state = fm.State(h=2000.0, V=150.0, power=1.0, fuel=0.5, on_ground=False)
+    flight = weak_flight(50.0)
+    fm.fly(flight, state, lambda now: fm.Controls(throttle=1.0), 2.0)
+    assert not state.lit and state.thrust == 0.0 and state.fuel_flow == 0.0
+    before = state.power
+    fm.fly(flight, state, lambda now: fm.Controls(throttle=1.0), flight.table.tau)
+    assert state.power == pytest.approx(before * math.exp(-1.0), rel=1e-6)

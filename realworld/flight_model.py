@@ -311,6 +311,92 @@ def fly(flight, state, pilot, seconds, dt=DT, until=None):
     return state
 
 
+# --- Can it take off? ----------------------------------------------------------------------------------
+
+ROTATE_SHARE = 0.97  # -, the stick comes back at this share of the lift-off speed, as alpha takes time to build
+ROLL_TIME_MAX = 240.0  # s, a takeoff roll that takes longer than this is hopeless
+STUCK_GAIN = 0.1  # m/s gained in STUCK_TIME: slower than this, the speed has settled
+STUCK_TIME = 5.0  # s
+CLEAR_HEIGHT = 15.0  # m, height that must be reached after lift-off
+TIGHT_SHARE = 0.85  # -, a roll longer than this share of the runway leaves little room for error
+
+
+@dataclass(frozen=True)
+class Takeoff:
+    """What a full-throttle takeoff would look like (takeoff_check).
+
+    Fields:
+        verdict: "ok", "tight" (uses most of the runway), "long" (lifts off beyond its end),
+            "stuck" (never reaches lift-off speed), "no_climb" (lifts off but cannot climb)
+            or "no_thrust".
+        distance: ground roll on an endless runway [m], or None if it never lifts off.
+        speed: lift-off speed, or the speed it needs if it never gets there [m/s].
+        top_speed: highest speed reached on the ground [m/s].
+        thrust: static thrust of all engines [N]; weight [N].
+    """
+
+    verdict: str
+    distance: float | None
+    speed: float
+    top_speed: float
+    thrust: float
+    weight: float
+
+    @property
+    def possible(self):
+        """Return True when the aircraft gets airborne on its runway."""
+        return self.verdict in ("ok", "tight")
+
+
+def unstick_speed(aircraft, handling, mass, thrust):
+    """Return the speed where the rotated wing carries the weight [m/s]: L + T*sin(alpha) = W."""
+    alpha = handling.alpha_ground + handling.alpha_rotate
+    CL = lift_coefficient(aircraft, alpha)
+    rho, _ = air(0.0)
+    return math.sqrt(2.0 * max(mass * G - thrust * math.sin(alpha), 0.0) / (rho * aircraft.wing_area * CL))
+
+
+def takeoff_check(flight, fuel):
+    """Fly a full-throttle takeoff with the same equations as the game and judge it.
+
+    Inputs:
+        flight: Flight. fuel: fuel on board [kg].
+    Output:
+        Takeoff.
+    """
+    craft = flight.aircraft
+    weight = (craft.empty_mass + fuel) * G
+    thrust = flight.engines * flight.table.static_thrust
+    need = unstick_speed(craft, flight.handling, craft.empty_mass + fuel, thrust)
+    if thrust <= 0.0:
+        return Takeoff("no_thrust", None, need, 0.0, 0.0, weight)
+    endless = replace(flight, aircraft=replace(craft, runway_length=math.inf))
+    state, controls = start_on_runway(fuel), Controls(throttle=1.0)
+    mark, top = 0.0, 0.0
+    for count in range(round(ROLL_TIME_MAX / DT)):
+        controls.pitch = 1.0 if state.V >= ROTATE_SHARE * need else 0.0
+        step(endless, state, controls)
+        top = max(top, state.V)
+        if not state.on_ground:
+            break
+        if count % round(STUCK_TIME / DT) == 0 and count * DT > 4.0 * flight.table.tau:
+            if state.V - mark < STUCK_GAIN:
+                break
+            mark = state.V
+    if state.on_ground:
+        return Takeoff("stuck", None, need, top, thrust, weight)
+    distance, speed = state.x, state.V
+    controls.pitch = 0.2
+    fly(endless, state, lambda now: controls, 30.0, until=lambda now: now.h >= CLEAR_HEIGHT or now.on_ground)
+    if distance > craft.runway_length:
+        verdict = "long"
+    elif state.h < CLEAR_HEIGHT:
+        verdict = "no_climb"
+    else:
+        verdict = "tight" if distance > TIGHT_SHARE * craft.runway_length else "ok"
+    return Takeoff(verdict, distance, speed, top, thrust, weight)
+
+
 # --- Closed forms the simulation is checked against ---------------------------------------------------
 
 

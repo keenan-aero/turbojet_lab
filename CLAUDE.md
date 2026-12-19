@@ -370,3 +370,11 @@ This project is a turbojet engine test cell simulator for AME 310 (Engineering T
 - **For checks:** `window.__flight` {game, state, read(), notes(), info(), advance(seconds)}. Headless 3D is software-rendered at about 5-10 fps, so frame rate can only be judged on a real screen.
 - **Tests:** `test_flight_page.py` and `test_browser_flight_page.py` (keys, readout against the physics, messages, rerun, phone). Run the latter in groups with `-k` in parallel; each group takes about 40 s (over a minute inside the full suite). 1277 tests pass on both versions.
 - **Next, only after the user's feedback:** F3 (engine picker, HUD), then pause again.
+
+### Step F3: engine picker and HUD (2026-12-19, branch `flight-hud`; SPEC Rev 26)
+- **User's check of F2:** handling and controls stay as they are; about 120 fps on their laptop.
+- **Built:** `ui/flight_engines.py` (picker, specs, takeoff text, remedies), `flight_model.takeoff_check` (verdicts ok, tight, long, stuck, no_climb, no_thrust; about 20 ms), `ui/frontend/flight_hud.js` (console, live T-s canvas for Engineer), `flight.hud_cells` (which instruments, units and scales per level). `budget_view.last_choices(level)` remembers the last Budget Engine design.
+- **Tables:** 48 Budget designs and 50 random Free Play setups surveyed; every engine with static thrust is within 0.4 %. Engines with none are tabulated on the coarse grid only.
+- **Component height:** a hidden frame no longer reports its height (`host.js`). Streamlit replaces the frame when the number of elements above it changes, so the picker sits in one `st.container()`; keep it that way, or the 3D view reloads.
+- **Budget designs:** Pilot's all take off; Engineer's weakest one (cast, basic, 4 stages) with full tanks and one engine is the demo case for "can't take off".
+- **Frame loop:** while a card is up (start, paused, crashed) the view redraws 10 times a second. At full rate the hidden drawing flooded the headless software renderer until the browser stopped sending frames.

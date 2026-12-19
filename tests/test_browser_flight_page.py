@@ -12,6 +12,7 @@ import time
 import pytest
 
 from browser import open_app
+from analysis import flight_table
 from realworld import aircraft
 from thermo import EngineInputs
 from thermo.constants import SPOOL_TAU_DEFAULT
@@ -42,6 +43,7 @@ class Cockpit:
 
     def start(self):
         """Press Start with a real click, so the keyboard goes to the flight."""
+        self.js(f"({FRAME}).document.querySelector('.go').scrollIntoView({{block: 'center'}})")
         spot = json.loads(self.js(
             f"(() => {{ const w = {FRAME}, f = w.frameElement.getBoundingClientRect(),"
             " b = w.document.querySelector('.go').getBoundingClientRect();"
@@ -114,6 +116,74 @@ def test_frames_advance_and_the_readout_matches_the_physics(cockpit):
     assert number["thrust"] == pytest.approx(state["thrust"] / 1000, abs=0.051)
     assert number["fuel"] == pytest.approx(state["fuel"], abs=0.51)
     assert number["throttle"] == pytest.approx(throttle * 100, abs=0.51)
+
+
+def test_the_hud_matches_run_cycle(page):
+    view = Cockpit(page)
+    view.open("engineer")
+    view.start()
+    view.put(0.5, h=6000.0, V=200.0, power=1.0, **AIR)
+    view.get("(game.paused = true)")
+    frames = view.get("game.frames")
+    view.until(f"game.frames > {frames + 1}")
+    read, state, cycle, size = view.get("[flight.read(), s, flight.hud().cycle(s),"
+                                        " Array.from(document.querySelectorAll('.diagram')).length]".replace(
+                                            "document.", f"({FRAME}).document."))
+    number = {key: float(text.replace(",", "")) for key, text in read.items()}
+    exact = flight_table.run_at(EngineInputs(**INPUT_DEFAULTS), state["power"], state["h"], state["V"])
+    assert number["thrust"] == pytest.approx(exact.performance.thrust / 1000.0, rel=0.006)
+    assert number["fuel_flow"] == pytest.approx(exact.m_dot_f, abs=0.006)
+    assert number["tsfc"] == pytest.approx(exact.performance.tsfc_g_per_kN_s, rel=0.01)
+    assert number["T4"] == pytest.approx(exact.stations["4"].T, abs=1.0)
+    assert number["T3"] == pytest.approx(exact.stations["3"].T, rel=0.01)
+    assert size == 1
+    for name, (s, T) in cycle.items():
+        assert T == pytest.approx(exact.stations[name].T, rel=0.01)
+        assert s == pytest.approx(exact.stations[name].s - exact.stations["0"].s, abs=0.01)
+    assert page.exceptions() == 0 and page.tools.errors == []
+
+
+def test_hud_colors_and_warnings_for_heat_and_low_fuel(page):
+    view = Cockpit(page)
+    view.open("pilot")
+    hot = flight.flight_payload(EngineInputs(**{**INPUT_DEFAULTS, "T4": 1700.0}), SPOOL_TAU_DEFAULT, 1, 1000.0, levels.PILOT)
+    view.js(f"({FRAME}).postMessage({{type: 'streamlit:render', args: {{kind: 'flight', payload: {json.dumps(json.dumps(hot))}}}}}, '*')")
+    view.until(f"game.id === {json.dumps(hot['id'])}")
+    view.start()
+    view.put(0.5, h=2000.0, V=150.0, power=1.0, **AIR)
+    view.note("Overtemperature")
+    assert view.get("flight.hud().tone('T4')") == "red"
+    view.shot("f3_overtemperature")
+    view.js(f"({HERE}).game.controls.throttle = 0.5; null")
+    view.put(9.0, throttle=0.5)
+    view.until("flight.hud().tone('T4') === '' && !flight.notes().some(n => n.indexOf('Overtemperature') >= 0)")
+    view.put(0.5, fuel=100.0, power=1.0)
+    view.note("Low fuel")
+    assert view.get("flight.hud().tone('fuel')") == "amber"
+    view.put(1.0, fuel=0.2)
+    view.note("Flameout")
+    view.until("flight.hud().tone('fuel') === 'red' && flight.read().T4 === '--'")
+    assert page.exceptions() == 0 and page.tools.errors == []
+
+
+def test_an_aircraft_that_cannot_take_off_says_so_before_and_during_the_roll(page):
+    view = Cockpit(page)
+    view.open("engineer")
+    for text in ("Budget Engine", "Cast alloy", "Basic", "4 stages", "Full ("):
+        page.until("Array.from(document.querySelectorAll('[data-testid=\"stRadio\"] label'))"
+                   f".some(l => l.innerText.indexOf({json.dumps(text)}) >= 0)")
+        page.click_text('[data-testid="stRadio"] label', text)
+        page.settle(0.3)
+    view.until("game.cover === 'start' && s.fuel > 4000", 60)
+    assert "can't take off" in view.js(f"({FRAME}).document.querySelector('.card').innerText")
+    assert view.js(f"({FRAME}).frameElement.offsetHeight") > 400  # the frame keeps its height when the engine changes
+    view.start()
+    view.put(10.0, throttle=1.0)
+    view.note("too short for lift-off")
+    view.put(34.0, throttle=1.0)
+    view.note("Off the runway")
+    assert view.get("s.on_ground")
+    assert page.exceptions() == 0 and page.tools.errors == []
 
 
 def test_every_key_changes_the_flight(cockpit):
